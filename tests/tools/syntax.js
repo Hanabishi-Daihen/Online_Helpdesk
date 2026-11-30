@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 const ROOT = path.resolve(__dirname, '../..'), OUT = path.join(__dirname, '../out');
 fs.mkdirSync(OUT, { recursive: true });
-const s = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+const s = require('./page.js')();   // index.html + its ui_*.html parts, as the server joins them
 const mod = [...s.matchAll(/<script type="module"[^>]*>([\s\S]*?)<\/script>/g)].map(x => x[1]).sort((a, b) => b.length - a.length)[0];
 fs.writeFileSync(path.join(OUT, 'm.mjs'), mod);
 const i = s.indexOf('<!-- zq-auth:start'), j = s.indexOf('<!-- zq-auth:end');

@@ -34,7 +34,7 @@ const SEED = ctx.LUG_SEED;
   }, SEED);
   // the fit rules on their own
   // the fit rules, taken from index.html and run here
-  const html = fs.readFileSync(__dirname + '/../../index.html', 'utf8'), a0 = html.indexOf('zqLugKind='), a1 = html.indexOf('zqLugSvg=');
+  const html = require('../tools/page.js')(), a0 = html.indexOf('zqLugKind='), a1 = html.indexOf('zqLugSvg=');
   const E = {}; vm.runInNewContext('var ' + html.slice(a0, a1).replace(/^\/\*.*\*\/$/gm, '').trim().replace(/,$/, ';') + 'R={zqLugFit};', E);
   const G = SEED, TT = id => G.T.find(x => x.id === id), FIT = E.R.zqLugFit;
   const fit = { ring_m3_pyf: FIT(G.F.PYF14A, TT('47280021'), G)[0], ring_m3_finger: FIT(G.F.PYF14A_N, TT('47280021'), G)[0], too_wide: FIT(G.F.PYF14A, TT('47280030'), G), spade_finger: FIT(G.F.PYF14A_N, TT('47280022'), G)[0],

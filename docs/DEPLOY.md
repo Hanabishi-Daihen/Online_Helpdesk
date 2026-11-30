@@ -8,7 +8,7 @@
 |---|---|
 | `.github/workflows/test.yml` | รันชุดทดสอบทุกครั้งที่ push และเมื่อมี Pull request |
 | `.github/workflows/deploy.yml` | กดรันเอง: ทดสอบ → `clasp push` → `clasp deploy` ไปที่ Deployment เดิม (ลิงก์เว็บไม่เปลี่ยน) |
-| `.claspignore` | ส่งขึ้น Apps Script เฉพาะ `*.gs`, `index.html`, `OrderApprovalPage.html`, `appsscript.json` |
+| `.claspignore` | ส่งขึ้น Apps Script เฉพาะ `*.gs`, `index.html` + ไฟล์ส่วนของหน้าเว็บ `ui_*.html`, `OrderApprovalPage.html`, `appsscript.json` |
 | `.clasp.json.example` | ตัวอย่างสำหรับใช้ clasp บนเครื่องตัวเอง (ไฟล์จริง `.clasp.json` ไม่ถูก commit) |
 
 ## ตั้งค่าครั้งเดียว (เจ้าของ Apps Script ทำ)

@@ -1,0 +1,1171 @@
+<!-- zq-auth:start · sign-in page (see Auth.gs) -->
+<style id="zq-auth-css">
+/* ── sign-in page: the app's own light theme (cream, ink, terracotta) · DAIHEN-blue transformer ── */
+#zq-auth{--za-bg:#faf9f5;--za-bg2:#f2ede4;--za-ink:#141413;--za-ink2:#3d3d3a;--za-mute:#6c6a64;--za-line:#e6dfd8;--za-acc:#cc785c;--za-acc2:#a9583e;--za-blue:#0292d8;--za-card:#ffffff;--za-in:#faf9f5;--za-bad:#9f1239;--za-ok:#065f46;
+  position:fixed;inset:0;z-index:2147480000;background:var(--za-bg);color:var(--za-ink);font-family:Sarabun,"Leelawadee UI",Tahoma,sans-serif;overflow:hidden;overscroll-behavior:contain;-webkit-font-smoothing:antialiased}
+#zq-auth *{box-sizing:border-box}
+#zq-auth.za-out{opacity:0;transform:scale(1.01);transition:opacity .5s ease,transform .5s ease;pointer-events:none}
+.za-bg{position:absolute;inset:0;background:radial-gradient(1100px 700px at 68% 30%,#ffffff 0%,rgba(255,255,255,0) 60%),radial-gradient(900px 600px at 15% 95%,rgba(204,120,92,.10),transparent 60%),linear-gradient(180deg,#fbfaf7,#f2ede4);pointer-events:none}
+.za-cv{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity 1s ease;touch-action:none}
+.za-cv.on{opacity:1}
+@keyframes za-cue{0%{opacity:0;transform:translateY(-2px)}40%{opacity:1}100%{opacity:0;transform:translateY(7px)}}
+/* the form panel (second page) */
+/* header: brand + title · live stats · sign-in buttons */
+.za-top{position:absolute;top:0;left:0;right:0;z-index:6;display:flex;align-items:center;gap:18px;padding:14px max(20px,env(safe-area-inset-right,0px)) 10px max(20px,env(safe-area-inset-left,0px));pointer-events:none}
+.za-top>*{pointer-events:auto}.za-top .sp{flex:1;pointer-events:none}
+.za-brand{display:flex;align-items:center;gap:14px;min-width:0}
+.za-brand img{height:44px;width:auto;border-radius:6px;display:block;box-shadow:0 6px 16px -10px rgba(2,146,216,.8)}
+.za-brand small{display:block;font-size:.62rem;letter-spacing:.22em;color:var(--za-acc);font-weight:700}
+.za-brand h1{font-family:"Instrument Serif","Newsreader",Georgia,serif;font-weight:400;font-size:clamp(1.35rem,2.1vw,1.95rem);line-height:1.05;margin:.1rem 0;white-space:nowrap;color:var(--za-ink)}
+.za-brand h1 em{font-style:italic;color:var(--za-acc)}
+.za-brand span{display:block;font:500 .6rem/1.3 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.14em;color:var(--za-mute)}
+.za-stats{display:flex;gap:0;border-left:1px solid var(--za-line)}
+.za-stats>div{padding:0 16px;border-right:1px solid var(--za-line)}
+.za-stats small{display:block;font:500 .58rem/1.3 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.16em;color:var(--za-mute);text-transform:uppercase}
+.za-stats b{font:600 .86rem/1.5 "JetBrains Mono",ui-monospace,monospace;color:var(--za-ink);white-space:nowrap}
+.za-stats b.acc,.za-p .acc{color:var(--za-acc)}
+.za-back{font:inherit;font-size:.82rem;font-weight:600;color:var(--za-ink2);background:#fff;border:1px solid var(--za-line);border-radius:999px;padding:.42rem .95rem;cursor:pointer;display:none}
+#zq-auth[data-mode=form] .za-back{display:inline-block}
+#zq-auth[data-mode=form] .za-stats{display:none}
+.za-back:hover{background:#f5f0e8}.za-back:focus-visible{outline:2px solid var(--za-acc);outline-offset:2px}
+/* panel columns */
+.za-col{position:absolute;z-index:4;top:86px;bottom:104px;width:clamp(232px,19vw,284px);display:flex;flex-direction:column;gap:10px;overflow:hidden;transition:opacity .45s ease,transform .45s ease}
+.za-col.l{left:max(18px,env(safe-area-inset-left,0px))}.za-col.r{right:max(18px,env(safe-area-inset-right,0px))}
+/* the form page keeps the console: the form takes the right column's place */
+#zq-auth[data-mode=form] .za-col.r{opacity:0;transform:translateX(24px);pointer-events:none}
+#zq-auth[data-mode=form] .za-cur{opacity:0}
+#zq-auth[data-mode=form] .za-log{left:calc(clamp(232px,19vw,284px) + 40px);right:min(480px,36vw);width:auto;transform:none}
+/* sign-in card: the strongest thing on the page */
+.za-p.za-gocard{background:#141413;border-color:#141413;color:#fff;padding:16px 16px 14px;box-shadow:0 22px 50px -22px rgba(20,20,19,.7)}
+.za-gocard small{display:block;font:600 .6rem/1.3 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.16em;color:#f0b79f}
+.za-gocard h2{font-family:"Instrument Serif","Newsreader",Georgia,serif;font-weight:400;font-size:1.65rem;line-height:1.1;margin:.3rem 0 .2rem;color:#fff}
+.za-gocard p{font-size:.76rem;color:#c9c4ba;margin:0 0 .8rem;line-height:1.45}
+.za-gocard .za-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:.5rem;font-size:1.05rem;padding:.85rem 1rem;border-radius:12px}
+.za-go1{background:var(--za-acc);box-shadow:0 0 0 0 rgba(204,120,92,.6);animation:za-call 2.4s ease-out infinite}
+.za-go1 i{font-style:normal;transition:transform .25s}.za-go1:hover i{transform:translateX(4px)}
+.za-gocard .za-go2{margin-top:8px;background:transparent;border:1.5px solid rgba(255,255,255,.55);color:#fff;font-size:.95rem;padding:.7rem 1rem}
+.za-gocard .za-go2:hover{background:rgba(255,255,255,.1);border-color:#fff}
+.za-gol{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:.7rem;font-size:.68rem;color:#a8a296}
+.za-gol button{font:inherit;font-size:.72rem;font-weight:600;color:#f0b79f;background:none;border:0;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
+@keyframes za-call{0%{box-shadow:0 0 0 0 rgba(204,120,92,.55)}70%{box-shadow:0 0 0 12px rgba(204,120,92,0)}100%{box-shadow:0 0 0 0 rgba(204,120,92,0)}}
+.za-p{background:rgba(255,255,255,.86);border:1px solid var(--za-line);border-radius:12px;padding:10px 12px 11px;box-shadow:0 14px 34px -26px rgba(20,20,19,.35);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);flex:none}
+.za-p>header{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font:600 .6rem/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.16em;color:var(--za-ink)}
+.za-p>header i{font-style:normal;color:var(--za-mute);font-weight:500}
+.za-big{display:flex;align-items:baseline;gap:4px}.za-big .sp{flex:1}
+.za-big b{font:600 1.85rem/1.05 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.02em;color:var(--za-ink)}
+.za-big small{font:500 .7rem "JetBrains Mono",ui-monospace,monospace;color:var(--za-mute)}
+.za-big.sm b{font-size:1.1rem}
+.za-chart,.za-dial{display:block;width:100%;height:auto;margin:6px 0 4px}
+.za-tri{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.za-tri .za-kv{display:block}.za-tri .za-kv span{display:block}
+.za-kv{display:flex;justify-content:space-between;gap:8px;font-size:.72rem;color:var(--za-mute);padding:2px 0}
+.za-kv b{font:600 .74rem "JetBrains Mono",ui-monospace,monospace;color:var(--za-ink);white-space:nowrap}
+.za-tag{color:var(--za-acc)!important}
+.za-sl{display:flex;gap:8px;align-items:center;margin-top:6px}
+.za-sl input{flex:1;accent-color:var(--za-acc);min-width:0}
+.za-bars{display:grid;gap:6px;margin:2px 0 6px}
+.za-bar{display:grid;grid-template-columns:76px 1fr 62px;gap:8px;align-items:center;font-size:.7rem;color:var(--za-mute)}
+.za-bar>div{position:relative;height:8px;border-radius:2px;background:repeating-linear-gradient(90deg,#efe9df 0 9px,transparent 9px 11px)}
+.za-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:2px;background:var(--za-ink);transition:width .4s ease}
+.za-bar i.hot{background:var(--za-acc)}
+.za-bar u{position:absolute;left:81.6%;top:-3px;bottom:-3px;width:2px;background:var(--za-acc);text-decoration:none}
+.za-bar b{font:600 .72rem "JetBrains Mono",ui-monospace,monospace;color:var(--za-ink);text-align:right}
+.za-chips{display:flex;flex-wrap:wrap;gap:5px}
+.za-chip{font:600 .66rem/1 "JetBrains Mono","Sarabun",ui-monospace,monospace;letter-spacing:.04em;border:1px solid var(--za-line);background:#fff;color:var(--za-ink2);border-radius:6px;padding:.42rem .55rem;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.za-chip:hover{border-color:var(--za-acc);color:var(--za-ink)}
+.za-chip.on{background:var(--za-acc);border-color:var(--za-acc);color:#fff}
+.za-chip:focus-visible{outline:2px solid var(--za-acc);outline-offset:2px}
+.za-subs{display:grid;gap:5px}
+.za-sub{display:grid;grid-template-columns:20px 1fr auto;gap:6px;align-items:center}
+.za-sub>i{font:500 .62rem "JetBrains Mono",ui-monospace,monospace;font-style:normal;color:var(--za-mute)}
+.za-sub b{display:block;font-size:.72rem;color:var(--za-ink);line-height:1.2}.za-sub small{display:block;font-size:.62rem;color:var(--za-mute);line-height:1.2}
+.za-sub em{font:600 .58rem/1 "JetBrains Mono",ui-monospace,monospace;font-style:normal;letter-spacing:.06em;padding:.3rem .42rem;border-radius:4px;border:1px solid var(--za-line);color:var(--za-mute);background:#fff}
+.za-sub em.ok{color:#065f46;border-color:#a7dcc4;background:#ecfdf5}.za-sub em.on{color:#fff;background:var(--za-acc);border-color:var(--za-acc)}
+/* mode label, operator log */
+.za-mode{position:absolute;z-index:4;left:calc(clamp(232px,19vw,284px) + 46px);bottom:118px;max-width:min(430px,34vw);pointer-events:none;transition:opacity .4s}
+.za-mode small{font:600 .6rem "JetBrains Mono",ui-monospace,monospace;letter-spacing:.18em;color:var(--za-mute)}
+.za-mode b{display:block;font:700 clamp(1.25rem,2vw,1.85rem)/1.05 "JetBrains Mono",ui-monospace,monospace;letter-spacing:-.01em;color:var(--za-acc);margin:.25rem 0}
+.za-mode .th{display:block;font-size:.8rem;color:var(--za-ink2)}
+.za-mode p{font-size:.76rem;color:var(--za-mute);line-height:1.5;margin:.35rem 0 0}
+.za-log{position:absolute;z-index:5;left:50%;transform:translateX(-50%);bottom:26px;width:min(760px,calc(100% - 2 * clamp(232px,19vw,284px) - 60px));display:flex;gap:12px;align-items:center;background:rgba(255,255,255,.9);border:1px solid var(--za-line);border-radius:14px;padding:10px 14px;box-shadow:0 18px 40px -28px rgba(20,20,19,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);transition:opacity .4s}
+.za-pp{flex:none;width:40px;height:40px;border-radius:50%;border:0;background:var(--za-acc);cursor:pointer;position:relative}
+.za-pp i:before,.za-pp i:after{content:"";position:absolute;top:13px;width:4px;height:14px;background:#fff;border-radius:1px}.za-pp i:before{left:14px}.za-pp i:after{left:22px}
+.za-pp.paused i:before{left:16px;width:0;height:0;background:none;border-left:12px solid #fff;border-top:8px solid transparent;border-bottom:8px solid transparent;top:12px}.za-pp.paused i:after{display:none}
+.za-pp:focus-visible{outline:2px solid var(--za-ink);outline-offset:2px}
+.za-lg{flex:1;min-width:0}
+.za-lh{display:flex;justify-content:space-between;gap:10px;font:600 .58rem/1.4 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.12em;color:var(--za-mute)}
+.za-lh b{color:var(--za-acc);letter-spacing:.08em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.za-lh.sm{font-weight:500;letter-spacing:.06em}
+.za-tl{position:relative;height:16px;margin:4px 0 2px;cursor:pointer}
+.za-tl:before{content:"";position:absolute;left:0;right:0;top:7px;height:2px;background:var(--za-line)}
+.za-tl i{position:absolute;left:0;top:7px;height:2px;background:var(--za-acc)}
+.za-tl u{position:absolute;top:4px;width:2px;height:8px;background:#c9c2b6}
+.za-tl:focus-visible{outline:2px solid var(--za-acc);outline-offset:2px}
+/* 3D labels with leaders */
+.za-lbls{position:absolute;inset:0;z-index:3;pointer-events:none;transition:opacity .3s}
+.za-lbls svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.za-lbls line{stroke:#141413;stroke-width:1;opacity:.55}.za-lbls circle{fill:var(--za-acc)}
+.za-lb{position:absolute;left:0;top:0;pointer-events:auto;cursor:pointer;display:flex;gap:6px;align-items:baseline;white-space:nowrap;background:rgba(255,255,255,.92);border:1px solid var(--za-line);border-radius:6px;padding:.28rem .5rem;font-size:.7rem;box-shadow:0 8px 18px -14px rgba(0,0,0,.4)}
+.za-lb i{font:600 .6rem "JetBrains Mono",ui-monospace,monospace;font-style:normal;color:var(--za-acc)}
+.za-lb b{color:var(--za-ink);font-weight:600}.za-lb span{font:500 .64rem "JetBrains Mono",ui-monospace,monospace;color:var(--za-mute)}
+.za-lb.hov{border-color:var(--za-acc);box-shadow:0 0 0 3px rgba(204,120,92,.16)}
+/* the tour's cursor */
+.za-cur{position:absolute;left:0;top:0;z-index:7;width:22px;height:22px;pointer-events:none;opacity:0;transition:transform .7s cubic-bezier(.65,0,.35,1),opacity .3s;
+  background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 22'%3E%3Cpath d='M3 2l14 8-6 1.6L8.5 18z' fill='%23141413' stroke='%23fff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat}
+.za-cur.on{opacity:1}
+.za-cur:after{content:"";position:absolute;left:-9px;top:-9px;width:22px;height:22px;border-radius:50%;border:2px solid var(--za-acc);opacity:0}
+.za-cur.tap:after{animation:za-tap .6s ease-out}
+@keyframes za-tap{0%{opacity:.9;transform:scale(.3)}100%{opacity:0;transform:scale(1.6)}}
+.za-cv{cursor:grab}.za-cv:active{cursor:grabbing}
+@media (max-height:940px){.za-p-sub{display:none}}
+@media (max-height:800px){.za-p-el{display:none}}
+@media (max-height:700px){.za-chart{display:none}.za-dial{max-height:80px;width:auto;margin:0 auto}}
+@media (max-width:1180px) and (min-width:901px){.za-stats{display:none}.za-col{width:220px}.za-mode{left:250px}.za-log{width:calc(100% - 520px)}#zq-auth[data-mode=form] .za-log{left:260px}}
+.za-caps{color:#92400e;font-size:.72rem;display:none}.za-caps.on{display:block}
+.za-side{position:absolute;z-index:6;top:0;bottom:0;right:0;width:min(460px,100%);display:flex;align-items:center;padding:76px max(28px,4vw) 28px 12px;overflow-y:auto;transform:translateX(105%);transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+#zq-auth[data-mode=form] .za-side{transform:none}
+.za-card{width:100%;background:var(--za-card);border:1px solid var(--za-line);border-radius:20px;padding:26px 26px 22px;box-shadow:0 30px 70px -34px rgba(20,20,19,.38);display:grid;gap:14px;min-width:0}
+.za-card h2{font-family:"Instrument Serif","Newsreader",Georgia,serif;font-weight:400;font-size:1.9rem;margin:0;line-height:1.1}
+.za-card h2 small{display:block;font-family:Sarabun,sans-serif;font-size:.84rem;color:var(--za-mute);margin-top:.35rem;line-height:1.5}
+.za-tabs{display:grid;grid-template-columns:1fr 1fr;background:var(--za-bg2);border-radius:12px;padding:3px}
+.za-tabs button{all:unset;text-align:center;padding:.5rem;border-radius:9px;font-size:.86rem;font-weight:600;color:var(--za-mute);cursor:pointer}
+.za-tabs button[aria-selected=true]{background:#fff;color:var(--za-ink);box-shadow:0 1px 3px rgba(20,20,19,.12)}
+.za-tabs button:focus-visible{outline:2px solid var(--za-acc)}
+.za-f{display:grid;gap:5px}
+.za-f label{font-size:.76rem;color:var(--za-mute);display:flex;justify-content:space-between;gap:8px;font-weight:600}
+.za-f input{width:100%;font:inherit;font-size:.95rem;color:var(--za-ink);background:var(--za-in);border:1px solid var(--za-line);border-radius:11px;padding:.66rem .8rem;outline:none;transition:border-color .2s,box-shadow .2s,background .2s}
+.za-f input::placeholder{color:#a8a296}
+.za-f input:focus{border-color:var(--za-acc);background:#fff;box-shadow:0 0 0 3px rgba(204,120,92,.2)}
+.za-pw{position:relative}.za-pw input{padding-right:3rem}
+.za-eye{all:unset;position:absolute;right:.55rem;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--za-mute);font-size:.74rem;padding:.25rem .35rem;border-radius:6px}
+.za-eye:focus-visible{outline:2px solid var(--za-acc)}
+.za-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;font-size:.82rem}
+.za-chk{display:flex;align-items:center;gap:.5rem;color:var(--za-mute);cursor:pointer}
+.za-chk input{accent-color:var(--za-acc);width:16px;height:16px}
+.za-link{all:unset;color:var(--za-acc2);cursor:pointer;font-size:.82rem;font-weight:700}
+.za-link:hover{text-decoration:underline}.za-link:focus-visible{outline:2px solid var(--za-acc);border-radius:4px}
+.za-link[disabled]{color:var(--za-mute);cursor:default;text-decoration:none}
+.za-btn{all:unset;box-sizing:border-box;text-align:center;padding:.78rem 1.2rem;border-radius:12px;font-weight:700;font-size:.95rem;color:#fff;cursor:pointer;background:var(--za-acc);box-shadow:0 10px 24px -14px rgba(169,88,62,.9);transition:background .2s,transform .1s}
+.za-card .za-btn{width:100%}
+.za-btn:hover{background:var(--za-acc2)}.za-btn:active{transform:translateY(1px)}
+.za-btn:focus-visible{outline:2px solid var(--za-ink);outline-offset:2px}
+.za-btn[disabled]{opacity:.6;cursor:wait}
+.za-btn.ghost{background:#fff;border:1px solid var(--za-line);box-shadow:none;color:var(--za-ink);font-weight:600}
+.za-btn.ghost:hover{background:#f5f0e8}
+.za-msg{font-size:.82rem;line-height:1.5;border-radius:10px;padding:.55rem .7rem;display:none}
+.za-msg.err{display:block;color:var(--za-bad);background:#fff1f2;border:1px solid #fecdd3}
+.za-msg.ok{display:block;color:var(--za-ok);background:#ecfdf5;border:1px solid #a7f3d0}
+.za-msg.info{display:block;color:var(--za-ink2);background:#f5f0e8;border:1px solid var(--za-line)}
+.za-rules{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.72rem;color:var(--za-mute)}
+.za-rules span:before{content:"○ "}.za-rules span.ok{color:var(--za-ok)}.za-rules span.ok:before{content:"● "}
+.za-meter{height:4px;border-radius:4px;background:var(--za-bg2);overflow:hidden}.za-meter i{display:block;height:100%;width:0;transition:width .3s,background .3s}
+.za-otp{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}
+.za-otp input{text-align:center;font-size:1.35rem;font-weight:700;padding:.6rem 0;font-family:"JetBrains Mono",ui-monospace,monospace}
+.za-note{font-size:.72rem;color:var(--za-mute);line-height:1.55;margin:0}
+.za-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.za-foot{position:absolute;z-index:3;left:0;right:0;bottom:10px;text-align:center;font-size:.68rem;color:#a8a296;pointer-events:none}
+.za-flash{position:absolute;left:58%;top:52%;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:50%;border:2px solid var(--za-acc);opacity:0;pointer-events:none;z-index:2}
+.za-flash.go{animation:za-ring .9s cubic-bezier(.2,.7,.2,1)}
+/* signing in: the ride along the line */
+.za-trav{position:absolute;inset:0;z-index:30;background:#f5f2ec;opacity:0;transition:opacity .4s ease}.za-trav.on{opacity:1}
+.za-trav canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.za-trav-hd{position:absolute;left:max(24px,5vw);top:max(28px,8vh);display:grid;gap:4px;max-width:min(560px,86vw)}
+.za-trav-hd small{font:600 .66rem "JetBrains Mono",ui-monospace,monospace;letter-spacing:.16em;color:var(--za-acc)}
+.za-trav-hd b{font-family:"Instrument Serif","Newsreader",Georgia,serif;font-weight:400;font-size:clamp(1.8rem,4vw,2.8rem);line-height:1.05;color:var(--za-ink)}.za-trav-hd b.bad{color:#9f1239}
+.za-trav-hd span{font:500 .82rem "JetBrains Mono",ui-monospace,monospace;color:var(--za-mute)}
+.za-trav-st{position:absolute;left:50%;transform:translateX(-50%);bottom:max(24px,5vh);width:min(620px,calc(100% - 32px));display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.za-trav-st span{font:600 .7rem "JetBrains Mono",ui-monospace,monospace;padding:.3rem .6rem;border-radius:999px;background:rgba(255,255,255,.9);border:1px solid var(--za-line);color:var(--za-mute);white-space:nowrap}
+.za-trav-st span.now{border-color:var(--za-acc);color:var(--za-ink)}.za-trav-st span.done{background:#d1fae5;border-color:#a7dcc4;color:#065f46}.za-trav-st span.bad{background:#ffe4e6;border-color:#fecdd3;color:#9f1239}
+.za-trav-st i{flex:1 1 80px;height:2px;background:var(--za-line);position:relative;overflow:hidden;min-width:60px}.za-trav-st i b{position:absolute;inset:0 auto 0 0;width:0;background:var(--za-acc);transition:width .3s}
+@keyframes za-ring{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(16)}}
+/* account panel (opened from the sidebar card) */
+#zq-me-p{position:fixed;left:16px;bottom:96px;z-index:71;width:min(300px,calc(100vw - 32px));background:#fff;color:#141413;border:1px solid #e6dfd8;border-radius:14px;box-shadow:0 20px 50px -20px rgba(0,0,0,.4);padding:14px;display:none;gap:10px;font-family:Sarabun,sans-serif;font-size:.86rem}
+#zq-me-p.on{display:grid}
+#zq-me-p b{font-size:.95rem}#zq-me-p small{color:#6c6a64}
+#zq-me-p button{font:inherit;font-size:.84rem;font-weight:600;border:1px solid #e6dfd8;background:#faf9f5;border-radius:10px;padding:.5rem .7rem;cursor:pointer;text-align:left;color:#141413}
+#zq-me-p button:hover{background:#f0ebe3}
+#zq-me-p input{font:inherit;border:1px solid #e6dfd8;border-radius:9px;padding:.45rem .6rem;width:100%}
+#zq-me-p .m{font-size:.78rem}#zq-me-p .m.err{color:#9f1239}#zq-me-p .m.ok{color:#065f46}
+@media print{#zq-me-p{display:none!important}}
+@media (max-width:900px){
+  .za-top{flex-wrap:nowrap;gap:10px;padding:12px 14px 6px}.za-brand{flex:1;min-width:0}.za-top .sp{display:none}.za-back{flex:none}.za-brand img{height:34px}.za-brand small,.za-brand span,.za-stats{display:none}.za-brand>div{min-width:0}.za-brand h1{font-size:1.08rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #zq-auth[data-mode=form] .za-brand h1{font-size:1.05rem}
+  .za-col.l{display:none}
+  .za-col.r{top:auto;bottom:86px;left:12px;right:12px;width:auto;gap:0}.za-col.r>.za-p{display:none}.za-col.r>.za-gocard,.za-col.r>.za-p-asm{display:block}.za-col.r>.za-p-asm{margin-top:8px}.za-gocard h2{font-size:1.35rem}.za-gocard p,.za-gol span{display:none}
+  .za-asm{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.za-asm .za-chip{flex:none}
+  .za-mode{left:16px;right:16px;top:146px;bottom:auto;max-width:none}.za-mode p{display:none}.za-mode b{font-size:1.1rem}
+  .za-log{left:12px;right:12px;width:auto;transform:none;bottom:12px;padding:8px 10px}.za-lh.sm span:last-child{display:none}
+  .za-side{width:100%;padding:72px 16px 20px;align-items:flex-start}
+  #zq-auth[data-mode=form] .za-cv.on{opacity:.25}
+  #zq-auth[data-mode=form] .za-mode,#zq-auth[data-mode=form] .za-log,#zq-auth[data-mode=form] .za-lbls{opacity:0;pointer-events:none}
+@media (max-width:480px){.za-card{padding:20px 16px 16px;border-radius:16px}.za-two{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){#zq-auth *,#zq-auth *:before,#zq-auth *:after{animation:none!important;transition:none!important}}
+</style>
+<script>
+/* ══ Sign-in gate + sign-in page ══════════════════════════════════════════════════════════════════
+   window.zqAuth: every server call of the app waits at gate() until there is a session (zqWlRaw in the app),
+   and is sent through api(token, fn, args) in Auth.gs. The forms are plain DOM, so signing in works even when
+   the 3D library cannot load. The 3D transformer (three.js) plays by itself: part after part comes off and goes
+   back; the mouse wheel / a swipe speeds it up. "เข้าสู่ระบบ" moves the model aside and slides the form in. */
+(function () {
+  "use strict";
+  var K = "zqSes", OPEN = { authLogin: 1, authRegisterStart: 1, authRegisterVerify: 1, authForgotStart: 1, authForgotReset: 1, authMe: 1, authInfo: 1, getAppUrl: 1 };
+  var LOGO = "data:image/webp;base64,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";
+  var st = { tok: "", user: null, on: null, info: null, infoP: null, lost: false, waiters: [], el: null, view: "login", three: null, mode: "intro" };
+  function ls(k, v, sess) { try { var S = sess ? sessionStorage : localStorage; if (v === undefined) return S.getItem(k) || ""; v === null ? S.removeItem(k) : S.setItem(k, v); } catch (e) { return ""; } }
+  st.tok = ls(K) || ls(K, undefined, 1);
+  try { st.user = JSON.parse(ls("zqSesUser") || ls("zqSesUser", undefined, 1) || "null"); } catch (e) {}
+  function run() { var g = window.google && window.google.script && window.google.script.run; if (!g) throw new Error("Not running inside Google Apps Script"); return g; }
+  var NOAPI = "ฝั่งเซิร์ฟเวอร์ยังไม่มีระบบเข้าสู่ระบบ (ไม่พบ Auth.gs) — Admin: เพิ่มไฟล์ Auth.gs และแทนที่ไฟล์ .gs ทุกไฟล์ แล้ว Deploy → Manage deployments → New version";
+  function call(fn, args) {
+    return new Promise(function (ok, no) {
+      try { var r = run().withSuccessHandler(ok).withFailureHandler(function (e) { no(new Error(e && e.message || String(e))); }); if (typeof r.api !== "function") return no(new Error(NOAPI)); r.api(st.tok, fn, args || []); } catch (e) { no(e); }
+    });
+  }
+  function emit(n, d) { try { window.dispatchEvent(d === undefined ? new Event(n) : new CustomEvent(n, { detail: d })); } catch (e) {} }
+  function device() { var u = navigator.userAgent || ""; return (/Mobi|Android|iPhone/.test(u) ? "มือถือ" : "คอมพิวเตอร์") + " · " + (/Edg\//.test(u) ? "Edge" : /Chrome\//.test(u) ? "Chrome" : /Firefox\//.test(u) ? "Firefox" : /Safari\//.test(u) ? "Safari" : "Browser"); }
+  function admin(a) { if (!a) return; window.__zqAuthAdmin = a; emit("zq-auth-admin", a); }
+  function info() {
+    if (st.infoP) return st.infoP;
+    var b = window.__ZQ_BOOT__, ai = b && b.r && b.r.authInfo;
+    st.infoP = (ai ? Promise.resolve(ai) : call("authInfo", []).catch(function () { return { on: true }; })).then(function (i) {
+      st.info = i || { on: true }; st.on = st.info.on !== false;
+      if (st.on && st.tok) call("authMe", [st.tok]).then(function (m) { if (m && m.none) lost(); else if (m && m.user) { setUser(m.user); admin(m.admin); } }).catch(function () {});
+      if (st.on && !st.tok) show();
+      emit("zq-auth-state");
+      return st.info;
+    });
+    return st.infoP;
+  }
+  function gate(fn) {
+    if (OPEN[fn]) return Promise.resolve();
+    return info().then(function () {
+      if (!st.on || (st.tok && !st.lost)) return;
+      show();
+      return new Promise(function (ok) { st.waiters.push(ok); });
+    });
+  }
+  function lost() { if (!st.on) return; st.tok = ""; st.lost = true; ls(K, null); ls(K, null, 1); show("เซสชันหมดอายุ — กรุณาเข้าสู่ระบบอีกครั้ง", true); }
+  function setUser(u) { st.user = u; ls("zqSesUser", JSON.stringify(u), !ls(K)); emit("zq-auth-state"); }
+  /* start-up data that came with the sign-in answer: the held first calls (settings, templates, schedules, pulse) are answered locally */
+  function seed(bt) {
+    if (!bt || !bt.r) return;
+    var B = window.__ZQ_BOOT__ || {}, R = {}, k;
+    for (k in (B.r || {})) R[k] = B.r[k];
+    for (k in bt.r) if (bt.r[k] != null) R[k] = bt.r[k];
+    if (bt.v) R.getDataVers = bt.v;                                              // read before the data, like doGet
+    st.heldAt = Date.now();                                                     // only the calls released now use it (zqBootLate)
+    window.__ZQ_BOOT__ = { t: Date.now(), r: R, v: bt.v || B.v || null };
+  }
+  function done(r, remember) {
+    st.tok = r.token; st.lost = false; seed(r.boot);
+    ls(K, null); ls(K, null, 1); ls(K, r.token, !remember);
+    setUser(r.user);
+    try { if (r.user && r.user.name && !localStorage.getItem("zqOrDes")) localStorage.setItem("zqOrDes", r.user.name); } catch (e) {}
+    if (st.out) { travCancel(); topGo(function () { st.out = false; admin(r.admin); hide(); var W = st.waiters; st.waiters = []; W.forEach(function (f) { f(); }); }); return; }   // signed out earlier on this page: start clean
+    admin(r.admin);
+    var W = st.waiters; st.waiters = []; W.forEach(function (f) { f(); });   // the app loads behind the ride
+    travOk(r.user && r.user.name, hide);
+  }
+  /* Apps Script runs the page in nested iframes: location.reload() only reloads the inner frame and leaves a white page.
+     So: open the app URL in the top window (a link with target=_top, allowed after a click); if that is blocked, show the sign-in page in place. */
+  function appUrl() { var b = window.__ZQ_BOOT__; return (window.zqApp && window.zqApp.url) || (b && b.r && b.r.getAppUrl) || ""; }
+  function topGo(fallback) {
+    var u = appUrl();
+    if (u) { try { var a = document.createElement("a"); a.href = u; a.target = "_top"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); } catch (e) {} }
+    setTimeout(fallback, u ? 1500 : 0);                                         // still here → the navigation did not happen
+  }
+  function logout(all) {
+    var t = st.tok, p = document.getElementById("zq-me-p"); p && p.classList.remove("on");
+    ls(K, null); ls(K, null, 1); ls("zqSesUser", null); ls("zqSesUser", null, 1); st.tok = ""; st.user = null; window.__zqAuthAdmin = null;
+    var fin = false, go = function () { if (fin) return; fin = true; emit("zq-auth-out"); topGo(function () { st.out = true; show(); mode("intro"); }); };   /* signed out → back to the first page (START HERE · เข้าสู่ระบบ) */
+    setTimeout(go, 2500);                                                       // don't wait long for the server
+    return call("authLogout", [t, !!all]).catch(function () {}).then(go);
+  }
+  window.zqAuth = { gate: gate, tok: function () { return st.tok; }, lost: lost, open: function (fn) { return !!OPEN[fn]; }, user: function () { return st.user; },
+    on: function () { if (st.on !== null) return st.on; var b = window.__ZQ_BOOT__, ai = b && b.r && b.r.authInfo; return !!(ai && ai.on !== false && st.tok); },
+    held: function () { return Date.now() - (st.heldAt || 0) < 5000; }, logout: logout, show: function () { show(); }, menu: function (anchor) { menu(anchor); }, speed: function () { return st.ctl ? 1 + st.ctl.boost : 1; }, progress: function () { return st.ctl ? st.ctl.t : 0; },
+    view: function () { var C = st.ctl; return C ? { k: C.V.k, ex: C.V.ex, xr: C.V.xr, lb: C.V.lb, tt: C.V.tt, play: C.play, user: C.user, n: C.m.n, lv: C.m.lv, to: C.m.to, s: C.m.s } : null; } };
+
+  /* ── DOM helpers ── */
+  function h(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) { var v = attrs[k]; if (v == null || v === false) return; if (k === "text") e.textContent = v; else if (k === "html") e.innerHTML = v; else if (k.indexOf("on") === 0) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? "" : v); });
+    (kids || []).forEach(function (c) { c != null && e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+    return e;
+  }
+  function q(sel) { return st.el && st.el.querySelector(sel); }
+
+  /* ── the page ── */
+  var PARTS = [
+    ["01", "บุชชิ่งแรงสูง", "High-voltage bushings", "นำสาย 132 kV ผ่านฝาถังที่ต่อลงดินโดยไม่เกิดวาบไฟข้าม และปิดผนึกน้ำมันไว้ภายใน", "145 kV class · 3 เฟส + นิวทรัล · LV 33 kV × 3"],
+    ["02", "ถังพักน้ำมัน", "Conservator", "ถังขยายตัวแบ่ง 2 ห้อง: ห้องยาวของตัวถังหลัก (ท่อผ่านรีเลย์บุคโฮลซ์) และห้องสั้นของ OLTC (ท่อผ่านรีเลย์ป้องกัน OLTC) แต่ละห้องมีเกจระดับน้ำมันและ Silica gel breather ของตัวเอง", "Rubber-cell · 2 ห้อง Main / OLTC · น้ำมัน 18,700 L"],
+    ["03", "ครีบระบายความร้อนและพัดลม", "Radiators & fans", "น้ำมันร้อนลอยขึ้นสู่ครีบเหล็กชุบกัลวาไนซ์แล้วจมลงเมื่อเย็นตัว เมื่อโหลดสูงพัดลมเริ่มทำงาน เพิ่มพิกัดได้อีกครึ่งหนึ่ง", "4 ชุดครีบ · พัดลม 4 ตัว · ONAN 30 → ONAF 45 MVA"],
+    ["04", "ตัวถังหลัก", "Main tank", "ถังเหล็กเชื่อมทนสุญญากาศ บรรจุน้ำมันและชุดแกน–ขดลวด การยกตัวถังออกเรียกว่า Untanking", "น้ำหนักรวม 75,500 kg · ติดตั้งกลางแจ้ง"],
+    ["05", "ตัวเปลี่ยนแทปขณะจ่ายโหลด", "On-load tap changer", "เปลี่ยนอัตราส่วนรอบขดลวดทีละขั้นขณะจ่ายโหลดเต็ม เพื่อคุมแรงดันฝั่ง 33 kV ให้นิ่งเมื่อแรงดันกริดเปลี่ยน", "16 ตำแหน่ง · 1.67 % ต่อขั้น · +10 % / −15 %"],
+    ["06", "แกนเหล็กและขดลวด", "Core & windings", "แผ่นเหล็กซิลิคอนเกรนโอเรียนเต็ดนำฟลักซ์แม่เหล็ก ขดลวดทองแดงซ้อนกันแปลง 132 kV เป็น 33 kV · กด แยกแกน–ขดลวด เพื่อยกแอกบนและขดลวดออกจากขาแกน", "แกน 3 ขา · HV สตาร์ (YN) / LV เดลต้า · 40,500 kg"],
+    ["07", "ตู้ควบคุม", "Local control cabinet", "รวมอุปกรณ์ป้องกันและสัญญาณเตือน ป้าย Card holder, Annunciator และ Strip marker ในตู้นี้สั่งผ่านตัวช่วยหน้าแบบของระบบนี้", "OTI / WTI · Annunciator · Terminal"],
+    ["", "ประกอบครบ พร้อมจ่ายไฟ", "Assembled · Energized", "ทุกชิ้นกลับเข้าที่ หม้อแปลง 45 MVA พร้อมใช้งาน", "30/45 MVA · 132/33 kV · ONAN/ONAF · 50 Hz"]
+  ];
+  function show(note, direct) {
+    if (!document.body) { document.addEventListener("DOMContentLoaded", function () { show(note, direct); }); return; }
+    if (st.el) { st.el.classList.remove("za-out"); if (direct) mode("form"); note && msg(note, "info"); return; }
+    var el = st.el = h("div", { id: "zq-auth", role: "dialog", "aria-modal": "true", "aria-label": "เข้าสู่ระบบ DAIHEN Online Helpdesk", "data-mode": "intro" });
+    el.appendChild(h("div", { class: "za-bg" }));
+    el.appendChild(h("canvas", { class: "za-cv", "aria-hidden": "true" }));
+    st.ctl = ctl0(reduced(), matchMedia("(max-width: 900px), (pointer: coarse)").matches); hudBuild(el);
+    var card = h("div", { class: "za-card" });
+    el.appendChild(h("div", { class: "za-side" }, [card]));
+    el.appendChild(h("p", { class: "za-foot", text: "ภาพประกอบเพื่อการนำเสนอ ไม่ใช่แบบหรือสเปกของผลิตภัณฑ์จริง" }));
+    el.appendChild(h("div", { class: "za-flash" }));
+    document.body.appendChild(el);
+    st.card = card; loop();
+    if (!st.warmed) { st.warmed = 1; call("authWarm", []).catch(function () {}); }   // the server fills its caches while the person types (no data comes back)
+    form("login"); mode(direct ? "form" : "intro"); note && msg(note, "info");
+    el.addEventListener("keydown", function (e) { if (e.key === "Escape" && st.mode === "form") mode("intro"); });
+    setTimeout(function () { var b = q(st.mode === "form" ? ".za-card input" : "#za-go"); b && b.focus({ preventScroll: true }); }, 80);
+    setTimeout(load3D, 30);
+  }
+  function mode(m) {
+    st.mode = m; if (!st.el) return; st.el.setAttribute("data-mode", m);
+    st.three && st.three.mode(m);
+    setTimeout(function () { var f = q(m === "form" ? ".za-card input" : "#za-go"); f && f.focus({ preventScroll: true }); }, m === "form" ? 420 : 60);
+  }
+  function hide() {
+    var el = st.el; if (!el) return;
+    el.classList.add("za-out");
+    setTimeout(function () { try { st.three && st.three.dispose(); } catch (e) {} st.three = null; st.ctl = null; el.remove(); st.el = null; }, 550);
+  }
+  /* ══ the transformer's numbers — one model drives the panels, the labels and the 3D (fans, tap selector, glow) ══════
+     30/45 MVA ONAN/ONAF · 132/33 kV · OLTC 16 positions, 1.67 %/step, +10/−15 % (nominal = position 7)
+     losses P0 26 kW, Pk 190 kW at 45 MVA · top-oil rise 52 K at rating (IEC 60076-7 steady state, x = 0.8 ONAN / 0.9 ONAF)
+     hot-spot gradient H·gr = 26 K at 45 MVA, y = 1.3 · a day of load runs in 2 minutes */
+  var TR = { S: 45, Sn: 30, Vh: 132, Vl: 33, P0: 26, Pk: 190, dOr: 52, H: 26, taps: 16, nom: 7, step: .0167, day: 120 };
+  function prof(h) { return .4 + .2 * Math.exp(-Math.pow((h - 11) / 3.2, 2)) + .55 * Math.exp(-Math.pow((h - 19.5) / 2.4, 2)); }   // pu of 45 MVA
+  function amb(h) { return 28 + 5 * Math.sin((h - 9) / 24 * 2 * Math.PI); }
+  function grid(h) { return TR.Vh * (1 + .035 * Math.sin((h - 4) / 24 * 2 * Math.PI) + .012 * Math.sin(h / 2.7 * 2 * Math.PI)); }
+  function ratio(n) { return 1 + (TR.nom - n) * TR.step; }
+  function lvOf(vg, n, s) { return TR.Vl * vg / TR.Vh / ratio(n) * (1 - .055 * s / TR.S); }
+  function tapKv(n) { return TR.Vh * ratio(n); }
+  function tapText(n) { return "TAP " + ("0" + n).slice(-2) + " · " + tapKv(n).toFixed(1) + " kV"; }
+  function sim0(h) { var m = { h: h, s: prof(h) * TR.S, man: null, to: 0, onaf: 0, fan: 0, n: 10, tt: 0, dir: 0, ops: 0, mv: 0, mvT: 0 }; m.to = amb(h) + 30; simStep(m, 0, 0); for (var i = 0; i < 400; i++) simStep(m, .1, 0); m.ops = 0; return m; }
+  function simStep(m, dt, hrs) {
+    m.h = (m.h + hrs + 24) % 24;
+    var pu = m.man != null ? m.man : prof(m.h); m.s += (pu * TR.S - m.s) * Math.min(1, dt * 2);
+    var s = m.s, ta = amb(m.h);
+    if (!m.onaf && (m.to > 65 || s > 31.5)) m.onaf = 1; else if (m.onaf && m.to < 58 && s < 28.5) m.onaf = 0;
+    var K = m.onaf ? s / TR.S : s / TR.Sn, R = TR.Pk / TR.P0, ss = ta + TR.dOr * Math.pow((1 + R * K * K) / (1 + R), m.onaf ? .9 : .8);
+    m.to += (ss - m.to) * Math.min(1, dt / 6);
+    m.hs = m.to + TR.H * Math.pow(s / TR.S, 1.3) * (m.onaf ? 1 : 1.25);
+    m.fan += ((m.onaf ? 1 : 0) - m.fan) * Math.min(1, dt * .8);
+    m.vg = grid(m.h); m.lv = lvOf(m.vg, m.n, s);
+    // AVR: keeps the 33 kV side inside ±1.25 % — one tap step after 0.5 s outside the band (≈ 6 min of the compressed day)
+    var want = m.lv < TR.Vl * .9875 ? 1 : m.lv > TR.Vl * 1.0125 ? -1 : 0;
+    if (want && want === m.dir) { m.tt += dt; if (m.tt > .5 && m.n + want >= 1 && m.n + want <= TR.taps) { m.n += want; m.ops++; m.mv = want; m.mvT = .9; m.tt = 0; m.lv = lvOf(m.vg, m.n, s); } } else { m.tt = 0; m.dir = want; }
+    m.mvT = Math.max(0, m.mvT - dt); if (!m.mvT) m.mv = 0;
+    m.ih = s * 1e3 / (Math.sqrt(3) * m.vg); m.il = s * 1e3 / (Math.sqrt(3) * m.lv);
+    m.loss = TR.P0 + TR.Pk * Math.pow(s / TR.S, 2); m.p = s * .9; m.q = s * Math.sqrt(1 - .81); m.eff = m.p / (m.p + m.loss / 1e3) * 100;
+    m.oil = Math.max(10, Math.min(95, 30 + (m.to - 20) * .7)); m.ta = ta;
+    return m;
+  }
+
+  /* ══ the operator's tour: what the page does by itself; any click / drag / key takes over, 25 s of quiet gives it back ══ */
+  var SHORT = ["บุชชิ่ง", "ถังพักน้ำมัน", "ครีบ + พัดลม", "ตัวถัง", "แทป OLTC", "แกน + ขดลวด", "ตู้ควบคุม"];
+  var BEATS = [   // [s, assembly (0 = whole), exploded, x-ray, labels, turntable, operator action, core & windings apart]
+    [0, 0, 0, 0, 1, 1, "OVERVIEW · ENERGIZED"], [7, 1, 0, 0, 1, 0, "ISOLATE BUSHINGS"], [13, 2, 0, 0, 1, 0, "ISOLATE CONSERVATOR"],
+    [19, 3, 0, 0, 1, 0, "ISOLATE COOLING"], [25, 4, 0, 0, 1, 0, "ISOLATE MAIN TANK"], [31, 5, 0, 0, 1, 0, "ISOLATE OLTC"],
+    [37, 6, 0, 0, 1, 0, "ISOLATE CORE & WINDINGS"], [41, 6, 0, 0, 1, 0, "LIFT TOP YOKE · WINDINGS OFF THE CORE", 1], [47, 6, 0, 0, 1, 0, "RESTACK · CORE & WINDINGS ASSEMBLED"],
+    [50, 7, 0, 0, 1, 0, "OPEN CONTROL CABINET"], [56, 0, 1, 0, 1, 0, "EXPLODED VIEW"],
+    [63, 0, 0, 1, 1, 1, "X-RAY · ACTIVE PART"], [68, 0, 0, 0, 1, 1, "REASSEMBLE · RE-ENERGIZE"]], TOUR = 73;
+  function beatAt(t) { var b = 0; for (var i = 0; i < BEATS.length; i++) if (BEATS[i][0] <= t) b = i; return b; }
+  function ctl0(still, mobile) {
+    var C = { still: still, mobile: mobile, t: 0, play: !still, boost: 0, idle: 0, acts: 0, beat: -1, user: false, hover: 0,
+      V: { k: 0, ex: 0, xr: 0, lb: 1, tt: 0, sp: 0 }, m: sim0(8.5), act: BEATS[0][6], cam: 0, hudT: 0 };
+    return C;
+  }
+  function applyBeat(C, i, fromUser) {
+    var b = BEATS[i]; C.beat = i; C.V = { k: b[1], ex: b[2], xr: b[3], lb: b[4], tt: C.still ? 0 : b[5], sp: b[7] || 0 }; C.act = b[6]; C.cam++;
+    if (!fromUser) cursorTo(b[7] ? '[data-d="sp"]' : b[2] ? '[data-d="ex"]' : b[3] ? '[data-d="xr"]' : b[1] ? '[data-k="' + b[1] + '"]' : '[data-k="0"]');
+    if (/REASSEMBLE/.test(b[6])) setTimeout(function () { st.three && st.three.pop && st.three.pop(); }, 1500);
+  }
+  // a hand on the controls: stop the tour, count it, give the tour back after 25 s
+  function take(C, act) { C.play = false; C.user = true; C.idle = 0; C.acts++; if (act) C.act = act; cursorOff(); hudNow(); }
+  function setView(C, patch, act) { var V = C.V, k; for (k in patch) V[k] = patch[k]; if ("k" in patch && patch.k) V.ex = 0; if ("ex" in patch && patch.ex) V.k = 0;
+    if ("sp" in patch && patch.sp) { V.k = 6; V.ex = 0; } if (("k" in patch && patch.k !== 6) || ("ex" in patch && patch.ex)) V.sp = 0;   // core & windings apart only in the active-part view
+    C.cam++; take(C, act); }
+  function ctlTick(C, dt) {
+    var sp = 1 + C.boost; C.boost *= Math.exp(-dt * 1.4);
+    if (C.play) { C.t += dt * sp; if (C.t >= TOUR) C.t -= TOUR; var b = beatAt(C.t); if (b !== C.beat) applyBeat(C, b); }
+    else if (!C.play && C.user && !C.still) { C.idle += dt; if (C.idle > 25) { C.play = true; C.user = false; C.beat = -1; } }
+    simStep(C.m, dt, C.still ? dt * 24 / TR.day * .25 : dt * sp * 24 / TR.day);
+  }
+
+  /* ══ the console (DOM): header stats, left / right panels, mode, operator log, 3D labels ══ */
+  function P_(no, title, body, cls) { return h("section", { class: "za-p " + (cls || "") }, [h("header", {}, [h("span", { text: title }), h("i", { text: no })])].concat(body)); }
+  function row(k, v) { return h("div", { class: "za-kv" }, [h("span", { text: k }), h("b", { "data-v": v, text: "–" })]); }
+  function hudBuild(el) {
+    var C = st.ctl, top = h("header", { class: "za-top" }, [
+      h("div", { class: "za-brand" }, [h("img", { src: LOGO, alt: "DAIHEN" }), h("div", {}, [h("small", { text: "DAIHEN ELECTRIC · ระบบงานภายใน" }), h("h1", { html: "Online Helpdesk <em>&amp;</em> Schedule Portal" }), h("span", { text: "POWER TRANSFORMER 30/45 MVA · FIELD SIMULATOR" })])]),
+      h("span", { class: "sp" }),
+      h("div", { class: "za-stats" }, [h("div", {}, [h("small", { text: "SIM ID" }), h("b", { text: "TR-4500" })]), h("div", {}, [h("small", { text: "เวลาจำลอง" }), h("b", { "data-v": "clock", text: "08:30" })]),
+        h("div", {}, [h("small", { text: "สถานะ" }), h("b", { "data-v": "status", class: "acc", text: "● ONAN" })])]),
+      h("button", { type: "button", class: "za-back", text: "← ภาพรวม", onclick: function () { mode("intro"); } })]);
+    el.appendChild(top);
+    // left: load · temperature · electrical
+    var slider = h("input", { type: "range", min: 0, max: 120, step: 1, value: 50, "aria-label": "โหลด (% ของ 45 MVA)" });
+    slider.addEventListener("input", function () { C.m.man = slider.value / 100; take(C, "SET LOAD " + slider.value + " %"); });
+    var L = h("div", { class: "za-col l" }, [
+      P_("01", "LOAD · โหลด", [h("div", { class: "za-big" }, [h("b", { "data-v": "mva", text: "0.0" }), h("small", { text: "MVA" }), h("span", { class: "sp" }), h("b", { "data-v": "pct", class: "acc", text: "0" }), h("small", { text: "%" })]),
+        h("canvas", { class: "za-chart", width: 480, height: 120, "data-c": "load" }),
+        h("div", { class: "za-tri" }, [row("P", "p"), row("Q", "q"), row("PF", "pf")]),
+        h("div", { class: "za-sl" }, [slider, h("button", { type: "button", class: "za-chip", "data-v": "auto", text: "AUTO", onclick: function () { C.m.man = null; take(C, "LOAD · DAILY PROFILE"); } })])]),
+      P_("02", "TEMPERATURE · อุณหภูมิ", [h("div", { class: "za-bars" }, [["น้ำมันด้านบน", "to"], ["จุดร้อนขดลวด", "hs"], ["อากาศรอบ", "ta"]].map(function (r) {
+        return h("div", { class: "za-bar" }, [h("span", { text: r[0] }), h("div", {}, [h("i", { "data-b": r[1] })].concat(r[1] === "hs" ? [h("u", { title: "ขีดจำกัด 98 °C" })] : [])), h("b", { "data-v": r[1], text: "–" })]); })),
+        h("div", { class: "za-kv" }, [h("span", { text: "ระบายความร้อน" }), h("b", { "data-v": "cool", class: "za-tag", text: "ONAN" })])]),
+      P_("03", "ELECTRICAL · ไฟฟ้า", [row("HV 132 kV", "hv"), row("LV 33 kV", "lvv"), row("ความสูญเสีย", "loss"), row("ประสิทธิภาพ", "eff")], "za-p-el")]);
+    // right: tap changer · assemblies · display · subsystems
+    var asm = h("div", { class: "za-chips za-asm" }, [h("button", { type: "button", class: "za-chip", "data-k": "0", text: "ทั้งหมด", onclick: function () { setView(C, { k: 0, ex: 0, xr: 0 }, "SHOW WHOLE UNIT"); } })].concat(SHORT.map(function (s, i) {
+      return h("button", { type: "button", class: "za-chip", "data-k": String(i + 1), text: s, onclick: function () { setView(C, { k: C.V.k === i + 1 ? 0 : i + 1 }, "ISOLATE " + PARTS[i][2].toUpperCase()); } }); })));
+    var disp = h("div", { class: "za-chips za-disp" }, [["lb", "ป้ายชื่อ"], ["ex", "แยกชิ้น"], ["xr", "มองทะลุ"], ["tt", "หมุนรอบ"], ["sp", "แยกแกน–ขดลวด"]].map(function (d) {
+      return h("button", { type: "button", class: "za-chip", "data-d": d[0], text: d[1], "aria-pressed": "false", onclick: function () { var p = {}; p[d[0]] = C.V[d[0]] ? 0 : 1; setView(C, p, d[0] === "sp" ? (p.sp ? "LIFT TOP YOKE · WINDINGS OFF THE CORE" : "RESTACK · CORE & WINDINGS ASSEMBLED") : (p[d[0]] ? "" : "HIDE ") + { lb: "LABELS", ex: "EXPLODED VIEW", xr: "X-RAY", tt: "TURNTABLE" }[d[0]]); } }); }));
+    var subs = h("div", { class: "za-subs" }, [["01", "พัดลมระบายความร้อน", "4 ตัว · ONAF", "fan"], ["02", "รีเลย์บุคโฮลซ์", "ก๊าซในน้ำมัน", "buch"], ["03", "ตัวเปลี่ยนแทป", "AVR 33 kV ± 1.25 %", "oltc"],
+      ["04", "ระดับน้ำมัน", "ถังพักน้ำมัน", "oil"], ["05", "Silica gel", "สารดูดความชื้น", "gel"], ["06", "Pressure relief", "ระบายแรงดัน", "prd"]].map(function (r) {
+      return h("div", { class: "za-sub" }, [h("i", { text: r[0] }), h("div", {}, [h("b", { text: r[1] }), h("small", { "data-v": r[3] + "s", text: r[2] })]), h("em", { "data-v": r[3], text: "–" })]); }));
+    var go = function (v) { return function () { form(v); mode("form"); }; };
+    var GO = h("section", { class: "za-p za-gocard", "aria-label": "เข้าสู่ระบบ" }, [h("small", { text: "เริ่มใช้งานที่นี่ · START HERE" }), h("h2", { text: "เข้าสู่ระบบเพื่อใช้งาน" }),
+      h("p", { text: "แจ้งปัญหา · ตารางงานผลิต · ใบสั่ง · ติดตามของเข้า" }),
+      h("button", { type: "button", class: "za-btn za-go1", id: "za-go", onclick: go("login") }, [h("span", { text: "เข้าสู่ระบบ" }), h("i", { text: "→" })]),
+      h("button", { type: "button", class: "za-btn za-go2", onclick: go("reg") }, [h("span", { text: "สมัครใช้งานใหม่" })]),
+      h("div", { class: "za-gol" }, [h("span", { text: "ใช้อีเมลบริษัท หรือชื่อผู้ใช้ Admin" }), h("button", { type: "button", text: "ลืมรหัสผ่าน?", onclick: go("forgot") })])]);
+    var R = h("div", { class: "za-col r" }, [GO,
+      P_("04", "TAP CHANGER · OLTC", [h("canvas", { class: "za-dial", width: 440, height: 210, "data-c": "dial" }), h("div", { class: "za-big sm" }, [h("b", { "data-v": "tap", text: "TAP 10" }), h("span", { class: "sp" }), h("b", { "data-v": "tapkv", class: "acc", text: "–" })]),
+        h("div", { class: "za-kv" }, [h("span", { text: "AVR ฝั่ง 33 kV" }), h("b", { "data-v": "lv", text: "–" })]), h("div", { class: "za-kv" }, [h("span", { text: "จำนวนครั้งที่เปลี่ยน" }), h("b", { "data-v": "ops", text: "0" })])]),
+      P_("05", "ASSEMBLIES · ชิ้นส่วน", [asm], "za-p-asm"), P_("06", "DISPLAY · การแสดงผล", [disp])]);
+    L.appendChild(P_("07", "SUBSYSTEMS · ระบบย่อย", [subs], "za-p-sub"));
+    el.appendChild(L); el.appendChild(R);
+    el.appendChild(h("div", { class: "za-mode", "aria-live": "polite" }, [h("small", { text: "OPERATING MODE · โหมด" }), h("b", { text: "ENERGIZED" }), h("span", { class: "th", text: "" }), h("p", { text: "" })]));
+    // operator log: play / pause, the tour's beats on a bar you can click
+    var bar = h("div", { class: "za-tl", role: "slider", "aria-label": "ตำแหน่งในทัวร์", tabindex: "0" }, [h("i"), h("b")].concat(BEATS.map(function (b) { return h("u", { style: "left:" + (b[0] / TOUR * 100) + "%" }); })));
+    bar.addEventListener("click", function (e) { var r = bar.getBoundingClientRect(); C.t = Math.max(0, Math.min(TOUR - .01, (e.clientX - r.left) / r.width * TOUR)); C.play = true; C.user = false; applyBeat(C, beatAt(C.t), true); C.acts++; hudNow(); });
+    var pb = h("button", { type: "button", class: "za-pp", "aria-label": "หยุด / เล่นทัวร์", onclick: function () { if (C.play) take(C, "PAUSE TOUR"); else { C.play = true; C.user = false; C.beat = -1; } hudNow(); } }, [h("i")]);
+    el.appendChild(h("div", { class: "za-log" }, [pb, h("div", { class: "za-lg" }, [h("div", { class: "za-lh" }, [h("span", { text: "OPERATOR LOG · บันทึก" }), h("b", { "data-v": "act", text: "" }), h("span", { "data-v": "acts", text: "" })]), bar,
+      h("div", { class: "za-lh sm" }, [h("span", { "data-v": "tl", text: "00:00 / 01:13" }), h("span", { text: "ลากเพื่อหมุน · คลิกชิ้นส่วนเพื่อแยก · หมุนล้อเมาส์เพื่อเร่ง" })])])]));
+    el.appendChild(h("div", { class: "za-lbls", "aria-hidden": "true" }, [document.createElementNS("http://www.w3.org/2000/svg", "svg")]));
+    el.appendChild(h("div", { class: "za-cur", "aria-hidden": "true" }));
+    st.hud = el; hudNow();
+  }
+  function cursorTo(sel) {
+    var c = st.el && st.el.querySelector(".za-cur"), t = st.el && st.el.querySelector(sel);
+    if (!c || !t || !t.offsetParent || st.ctl.still || st.mode !== "intro") return;
+    var r = t.getBoundingClientRect(), o = st.el.getBoundingClientRect();
+    c.classList.add("on"); c.style.transform = "translate(" + (r.left - o.left + r.width * .6) + "px," + (r.top - o.top + r.height * .55) + "px)";
+    clearTimeout(c._t); c._t = setTimeout(function () { c.classList.remove("tap"); void c.offsetWidth; c.classList.add("tap"); }, 650);
+  }
+  function cursorOff() { var c = st.el && st.el.querySelector(".za-cur"); c && c.classList.remove("on"); }
+  var two = function (n) { return ("0" + Math.floor(n)).slice(-2); };
+  function hudNow() { if (st.ctl) st.ctl.hudAt = 0; }
+  function hudUpdate(C, dt) {
+    var now = performance.now(); if (now < (C.hudAt || 0) || !st.el) return; C.hudAt = now + 120;
+    var el = st.el, m = C.m, V = C.V, set = function (k, v) { var x = el.querySelectorAll('[data-v="' + k + '"]'); for (var i = 0; i < x.length; i++) if (x[i].textContent !== v) x[i].textContent = v; };
+    var pct = m.s / TR.S * 100, hh = Math.floor(m.h), mm = Math.floor((m.h - hh) * 60);
+    set("clock", two(hh) + ":" + two(mm)); set("status", "● " + (m.onaf ? "ONAF" : "ONAN") + " · " + pct.toFixed(0) + " %");
+    set("mva", m.s.toFixed(1)); set("pct", pct.toFixed(0)); set("p", m.p.toFixed(1) + " MW"); set("q", m.q.toFixed(1) + " Mvar"); set("pf", "0.90");
+    set("auto", m.man == null ? "AUTO ✓" : "AUTO");
+    var sl = el.querySelector('.za-sl input'); if (sl && document.activeElement !== sl) sl.value = Math.round(pct);
+    set("to", m.to.toFixed(1) + " °C"); set("hs", m.hs.toFixed(1) + " °C"); set("ta", m.ta.toFixed(1) + " °C"); set("cool", m.onaf ? "ONAF · พัดลมทำงาน" : "ONAN · ธรรมชาติ");
+    [["to", m.to], ["hs", m.hs], ["ta", m.ta]].forEach(function (b) { var i = el.querySelector('[data-b="' + b[0] + '"]'); if (i) { i.style.width = Math.max(2, Math.min(100, b[1] / 120 * 100)) + "%"; i.classList.toggle("hot", b[0] === "hs" && b[1] > 98); } });
+    set("hv", m.vg.toFixed(1) + " kV · " + m.ih.toFixed(0) + " A"); set("lvv", m.lv.toFixed(2) + " kV · " + m.il.toFixed(0) + " A"); set("loss", m.loss.toFixed(0) + " kW"); set("eff", m.eff.toFixed(2) + " %");
+    set("tap", "TAP " + two(m.n)); set("tapkv", tapKv(m.n).toFixed(1) + " kV"); set("lv", m.lv.toFixed(2) + " kV"); set("ops", String(m.ops));
+    var chip = function (k, t, c) { set(k, t); var e = el.querySelector('[data-v="' + k + '"]'); e && (e.className = c || ""); };
+    chip("fan", m.fan > .5 ? "RUNNING" : "STANDBY", m.fan > .5 ? "on" : ""); chip("buch", "NORMAL", "ok"); chip("oltc", m.mv ? (m.mv > 0 ? "RAISE" : "LOWER") : "IDLE", m.mv ? "on" : "");
+    chip("oil", m.oil.toFixed(0) + " %", "ok"); chip("gel", "82 %", "ok"); chip("prd", "CLOSED", "ok");
+    set("fans", m.fan > .5 ? "4 ตัว · " + Math.round(m.fan * 100) + " %" : "4 ตัว · หยุด (ONAN)"); set("oltcs", "AVR 33 kV ± 1.25 % · TAP " + two(m.n));
+    // mode · log
+    var md = el.querySelector(".za-mode"), p = V.k ? PARTS[V.k - 1] : null, b = md && md.querySelector("b"), th = md && md.querySelector(".th"), ds = md && md.querySelector("p");
+    var big = V.ex ? "EXPLODED VIEW" : V.sp ? "CORE & WINDINGS · APART" : p ? p[2].toUpperCase() : V.xr ? "X-RAY · ACTIVE PART" : "ENERGIZED · " + (m.onaf ? "ONAF" : "ONAN");
+    var sub = V.ex ? "แยกชิ้นทั้งหมด · " + Math.round(C.apart || 0) + " %" : V.sp ? "ยกแอกบน (Top yoke) และขดลวด HV / LV ออกจากขาแกน · " + Math.round((C.sep || 0) * 100) + " %" : p ? p[1] + " · " + p[4] : V.xr ? "มองทะลุตัวถัง · แกนเหล็กและขดลวด" : "หม้อแปลง 30/45 MVA · 132/33 kV · โหลด " + pct.toFixed(0) + " %";
+    if (b && b.textContent !== big) b.textContent = big; if (th && th.textContent !== sub) th.textContent = sub;
+    var dsc = p ? p[3] + (V.k === 5 ? " · " + tapText(m.n) : "") : ""; if (ds && ds.textContent !== dsc) ds.textContent = dsc;
+    set("act", (C.user ? "USER · " : "OPERATOR · ") + C.act); set("acts", C.user && !C.play ? "ทัวร์อัตโนมัติกลับมาใน " + Math.max(0, Math.ceil(25 - C.idle)) + " วินาที" : C.acts + " USER ACTIONS");
+    set("tl", two(C.t / 60) + ":" + two(C.t % 60) + " / " + two(TOUR / 60) + ":" + two(TOUR % 60)); var tl = el.querySelector(".za-tl i"); tl && (tl.style.width = (C.t / TOUR * 100) + "%");
+    var pp = el.querySelector(".za-pp"); pp && pp.classList.toggle("paused", !C.play);
+    [].forEach.call(el.querySelectorAll(".za-asm .za-chip"), function (c) { var on = +c.getAttribute("data-k") === (V.ex ? -1 : V.k); c.classList.toggle("on", on); c.setAttribute("aria-pressed", String(on)); });
+    [].forEach.call(el.querySelectorAll(".za-disp .za-chip"), function (c) { var on = !!V[c.getAttribute("data-d")]; c.classList.toggle("on", on); c.setAttribute("aria-pressed", String(on)); });
+    chart(el.querySelector('[data-c="load"]'), m); dial(el.querySelector('[data-c="dial"]'), m);
+  }
+  function chart(c, m) {
+    if (!c || !c.offsetParent) return; var x = c.getContext("2d"), w = c.width, hh = c.height, pad = 14, X = function (h) { return pad + h / 24 * (w - 2 * pad); }, Y = function (pu) { return hh - 18 - pu / 1.2 * (hh - 30); };
+    x.clearRect(0, 0, w, hh); x.strokeStyle = "#e6dfd8"; x.lineWidth = 1; x.font = "18px ui-monospace,monospace"; x.fillStyle = "#a8a296";
+    [0, 6, 12, 18, 24].forEach(function (h) { x.beginPath(); x.moveTo(X(h), 6); x.lineTo(X(h), hh - 18); x.stroke(); x.fillText(two(h % 24 === 0 && h ? 24 : h), X(h) - 10, hh - 1); });
+    x.setLineDash([6, 6]); x.strokeStyle = "#c9c2b6"; x.beginPath(); x.moveTo(pad, Y(30 / 45)); x.lineTo(w - pad, Y(30 / 45)); x.stroke(); x.setLineDash([]);
+    x.strokeStyle = "#141413"; x.lineWidth = 2.5; x.beginPath(); for (var i = 0; i <= 96; i++) { var h = i / 4; i ? x.lineTo(X(h), Y(prof(h))) : x.moveTo(X(h), Y(prof(h))); } x.stroke();
+    if (m.man != null) { x.strokeStyle = "#cc785c"; x.lineWidth = 2; x.beginPath(); x.moveTo(pad, Y(m.man)); x.lineTo(w - pad, Y(m.man)); x.stroke(); }
+    x.fillStyle = "#cc785c"; x.beginPath(); x.arc(X(m.h), Y(m.s / TR.S), 7, 0, 7); x.fill(); x.strokeStyle = "rgba(204,120,92,.35)"; x.lineWidth = 2; x.beginPath(); x.moveTo(X(m.h), 6); x.lineTo(X(m.h), hh - 18); x.stroke();
+    x.fillStyle = "#a8a296"; x.fillText("ONAN 30", w - pad - 84, Y(30 / 45) - 6);
+  }
+  function dial(c, m) {
+    if (!c || !c.offsetParent) return; var x = c.getContext("2d"), w = c.width, hh = c.height, cx = w / 2, cy = hh - 22, r = hh - 50, a = function (n) { return Math.PI + (n - 1) / 15 * Math.PI; };
+    x.clearRect(0, 0, w, hh); x.lineCap = "round";
+    x.strokeStyle = "#ece5da"; x.lineWidth = 16; x.beginPath(); x.arc(cx, cy, r, Math.PI, 2 * Math.PI); x.stroke();
+    x.strokeStyle = "rgba(204,120,92,.28)"; x.beginPath(); x.arc(cx, cy, r, a(Math.max(1, m.n - 1)), a(Math.min(16, m.n + 1))); x.stroke();
+    x.font = "17px ui-monospace,monospace"; x.textAlign = "center";
+    for (var n = 1; n <= 16; n++) { var aa = a(n), on = n === m.n; x.strokeStyle = on ? "#cc785c" : n === TR.nom ? "#141413" : "#b9b1a4"; x.lineWidth = on ? 4 : 2;
+      x.beginPath(); x.moveTo(cx + Math.cos(aa) * (r - 22), cy + Math.sin(aa) * (r - 22)); x.lineTo(cx + Math.cos(aa) * (r - 8), cy + Math.sin(aa) * (r - 8)); x.stroke();
+      if (n === 1 || n === 7 || n === 16) { x.fillStyle = "#a8a296"; x.fillText(n === 1 ? "+10%" : n === 7 ? "0" : "−15%", cx + Math.cos(aa) * (r + 2) * 1.0, cy + Math.sin(aa) * (r + 2) - 14); } }
+    var na = a(m.n); x.strokeStyle = "#141413"; x.lineWidth = 4; x.beginPath(); x.moveTo(cx, cy); x.lineTo(cx + Math.cos(na) * (r - 30), cy + Math.sin(na) * (r - 30)); x.stroke();
+    x.fillStyle = "#cc785c"; x.beginPath(); x.arc(cx, cy, 9, 0, 7); x.fill();
+  }
+  /* the loop: tour + model + console; the 3D draws from the same state when it is loaded (the console runs without it) */
+  function loop() {
+    var C = st.ctl, last = performance.now();
+    (function f(now) {
+      if (!st.el || st.ctl !== C) return; requestAnimationFrame(f);
+      var dt = Math.min(.05, (now - last) / 1000); last = now;
+      ctlTick(C, dt); hudUpdate(C, dt);
+      st.three && !(TV && TV.cover) && st.three.draw(C, dt, now);
+    })(last);
+  }
+
+  /* ── forms ── */
+  function msg(t, k) { var m = st.card && st.card.querySelector(".za-msg"); if (!m) return; m.className = "za-msg" + (t ? " " + (k || "err") : ""); m.textContent = t || ""; }
+  function field(label, attrs, extra) {
+    var id = "za-" + attrs.name, inp = h("input", Object.assign({ id: id }, attrs));
+    var box = attrs.type === "password" ? h("div", { class: "za-pw" }, [inp, h("button", { type: "button", class: "za-eye", "aria-label": "แสดงรหัสผ่าน", text: "แสดง", onclick: function (e) { var on = inp.type === "password"; inp.type = on ? "text" : "password"; e.currentTarget.textContent = on ? "ซ่อน" : "แสดง"; e.currentTarget.setAttribute("aria-label", on ? "ซ่อนรหัสผ่าน" : "แสดงรหัสผ่าน"); } })]) : inp;
+    var caps = attrs.type === "password" ? h("div", { class: "za-caps", text: "Caps Lock เปิดอยู่" }) : null;
+    if (caps) inp.addEventListener("keyup", function (e) { caps.classList.toggle("on", !!(e.getModifierState && e.getModifierState("CapsLock"))); });
+    return h("div", { class: "za-f" }, [h("label", { for: id }, [label, extra || null]), box, caps]);
+  }
+  function rules(pwName, cfName) {
+    var meter = h("div", { class: "za-meter" }, [h("i")]), list = h("div", { class: "za-rules" }, [h("span", { "data-r": "len", text: "8 ตัวอักษรขึ้นไป" }), h("span", { "data-r": "mix", text: "มีตัวอักษรและตัวเลข" }), h("span", { "data-r": "same", text: "ยืนยันรหัสตรงกัน" })]);
+    var upd = function () {
+      var f = st.card, p = (f.querySelector('[name="' + pwName + '"]') || {}).value || "", c = (f.querySelector('[name="' + cfName + '"]') || {}).value || "";
+      var ok = { len: p.length >= 8, mix: /[A-Za-z]/.test(p) && /\d/.test(p), same: !!p && p === c };
+      Object.keys(ok).forEach(function (k) { list.querySelector('[data-r="' + k + '"]').classList.toggle("ok", ok[k]); });
+      var sc = (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + /\d/.test(p) + /[^A-Za-z0-9]/.test(p), bar = meter.firstChild;
+      bar.style.width = (p ? Math.max(12, sc / 5 * 100) : 0) + "%"; bar.style.background = sc <= 2 ? "#e11d48" : sc === 3 ? "#d97706" : "#059669";
+    };
+    setTimeout(function () { [pwName, cfName].forEach(function (n) { var i = st.card.querySelector('[name="' + n + '"]'); i && i.addEventListener("input", upd); }); }, 0);
+    return h("div", { style: "display:grid;gap:6px" }, [meter, list]);
+  }
+  function otpBox() {
+    var g = h("div", { class: "za-otp", role: "group", "aria-label": "รหัส 6 หลักจากอีเมล" });
+    for (var i = 0; i < 6; i++) g.appendChild(h("input", { inputmode: "numeric", autocomplete: i ? "off" : "one-time-code", "aria-label": "รหัสหลักที่ " + (i + 1), "data-o": i }));
+    g.addEventListener("input", function (e) {
+      var t = e.target, v = t.value.replace(/\D/g, "");
+      if (v.length > 1) { v.split("").slice(0, 6).forEach(function (d, k) { var x = g.children[k]; x && (x.value = d); }); g.children[Math.min(5, v.length - 1)].focus(); return; }
+      t.value = v; v && t.nextSibling && t.nextSibling.focus();
+    });
+    g.addEventListener("keydown", function (e) { if (e.key === "Backspace" && !e.target.value && e.target.previousSibling) e.target.previousSibling.focus(); });
+    g.addEventListener("paste", function (e) { var t = (e.clipboardData && e.clipboardData.getData("text") || "").replace(/\D/g, "").slice(0, 6); if (!t) return; e.preventDefault(); t.split("").forEach(function (d, k) { g.children[k].value = d; }); g.children[Math.min(5, t.length - 1)].focus(); });
+    return g;
+  }
+  function code() { return [].map.call(st.card.querySelectorAll(".za-otp input"), function (i) { return i.value; }).join(""); }
+  function val(n) { var i = st.card.querySelector('[name="' + n + '"]'); return i ? i.value.trim() : ""; }
+  function raw(n) { var i = st.card.querySelector('[name="' + n + '"]'); return i ? i.value : ""; }
+  function busy(on, label) { var b = st.card.querySelector(".za-btn[type=submit]"); if (!b) return; b.disabled = !!on; if (on) { b.dataset.t = b.textContent; b.textContent = label || "กำลังตรวจสอบ..."; } else if (b.dataset.t) b.textContent = b.dataset.t; }
+  function submit(fn) { return function (e) { e.preventDefault(); msg(""); fn(); }; }
+  function resend(kind) {
+    var b = h("button", { type: "button", class: "za-link", text: "ส่งรหัสอีกครั้ง" }), left = 60;
+    var tick = function () { if (!st.el) return; if (left > 0) { b.disabled = true; b.textContent = "ส่งรหัสอีกครั้งได้ใน " + left + " วินาที"; left--; setTimeout(tick, 1000); } else { b.disabled = false; b.textContent = "ส่งรหัสอีกครั้ง"; } };
+    b.addEventListener("click", function () { if (b.disabled) return; var p = kind === "reg" ? call("authRegisterStart", [st.pend.email, st.pend.name, st.pend.dept, st.pend.pass]) : call("authForgotStart", [st.pend.email]);
+      p.then(function (r) { if (r && r.err) return msg(r.err); msg("ส่งรหัสใหม่ไปที่ " + st.pend.email + " แล้ว", "ok"); left = 60; tick(); }).catch(function (e) { msg(e.message); }); });
+    tick(); return b;
+  }
+  function form(view) {
+    st.view = view; var c = st.card; c.innerHTML = "";
+    var remember = function () { return h("label", { class: "za-chk" }, [h("input", { type: "checkbox", name: "remember", checked: true }), "จดจำการเข้าสู่ระบบในเครื่องนี้ (" + ((st.info && st.info.days) || 30) + " วัน)"]); };
+    var tabs = h("div", { class: "za-tabs", role: "tablist" }, [h("button", { type: "button", role: "tab", "aria-selected": String(view === "login"), text: "เข้าสู่ระบบ", onclick: function () { form("login"); } }),
+      h("button", { type: "button", role: "tab", "aria-selected": String(view.indexOf("reg") === 0), text: "สมัครใช้งาน", onclick: function () { form("reg"); } })]);
+    var m = h("div", { class: "za-msg", role: "alert", "aria-live": "polite" });
+    var f;
+    if (view === "login") {
+      f = h("form", { style: "display:grid;gap:12px", novalidate: true, onsubmit: submit(doLogin) }, [
+        field("อีเมล หรือชื่อผู้ใช้ Admin", { name: "id", type: "text", autocomplete: "username", placeholder: "อีเมลบริษัทของคุณ", required: true, value: ls("zqSesLast") }),
+        field("รหัสผ่าน", { name: "pw", type: "password", autocomplete: "current-password", required: true }, h("button", { type: "button", class: "za-link", text: "ลืมรหัสผ่าน?", onclick: function () { form("forgot"); } })),
+        st.first ? field("ตั้งรหัสผ่านส่วนตัว (Admin ครั้งแรก)", { name: "np", type: "password", autocomplete: "new-password" }) : null,
+        h("div", { class: "za-row" }, [remember()]), m,
+        h("button", { type: "submit", class: "za-btn", text: st.first ? "บันทึกและเข้าสู่ระบบ" : "เข้าสู่ระบบ" })]);
+      c.appendChild(h("h2", { html: "ยินดีต้อนรับ<small>เข้าสู่ระบบเพื่อใช้งาน Online Helpdesk &amp; Schedule Portal</small>" }));
+      c.appendChild(tabs); c.appendChild(f);
+    } else if (view === "reg") {
+      var dl = h("datalist", { id: "za-depts" }, ["DS11", "DS13", "DS21", "QC", "MF", "PH", "PL2", "Purchasing"].map(function (d) { return h("option", { value: d }); }));
+      f = h("form", { style: "display:grid;gap:11px", novalidate: true, onsubmit: submit(doRegister) }, [
+        h("div", { class: "za-two" }, [field("ชื่อที่ใช้ในระบบ", { name: "name", type: "text", autocomplete: "name", placeholder: "เช่น S.Somchai", required: true }), field("หน่วยงาน", { name: "dept", type: "text", list: "za-depts", placeholder: "เช่น DS13" })]), dl,
+        field("อีเมลบริษัท", { name: "email", type: "email", autocomplete: "email", placeholder: "อีเมลบริษัทของคุณ", required: true }),
+        field("รหัสผ่าน", { name: "pw", type: "password", autocomplete: "new-password", required: true }),
+        field("ยืนยันรหัสผ่าน", { name: "pw2", type: "password", autocomplete: "new-password", required: true }), rules("pw", "pw2"), m,
+        h("button", { type: "submit", class: "za-btn", text: "ส่งรหัสยืนยันไปที่อีเมล" }),
+        h("p", { class: "za-note", text: st.info && st.info.approve ? "หลังยืนยันอีเมล บัญชีจะรอ Admin อนุมัติก่อนใช้งาน" + (st.info.domains && st.info.domains.length ? " (อีเมล @" + st.info.domains.join(", @") + " ใช้งานได้ทันที)" : "") : "ยืนยันอีเมลแล้วใช้งานได้ทันที" })]);
+      c.appendChild(h("h2", { html: "สมัครใช้งาน<small>ใช้อีเมลของคุณเพื่อยืนยันตัวตน และใช้เมื่อลืมรหัสผ่าน</small>" }));
+      c.appendChild(tabs); c.appendChild(f);
+    } else if (view === "reg2" || view === "forgot2") {
+      var reg = view === "reg2";
+      f = h("form", { style: "display:grid;gap:12px", novalidate: true, onsubmit: submit(reg ? doRegVerify : doReset) }, [
+        h("div", { class: "za-f" }, [h("label", { text: "รหัส 6 หลักจากอีเมล" }), otpBox()]),
+        reg ? null : field("รหัสผ่านใหม่", { name: "pw", type: "password", autocomplete: "new-password", required: true }),
+        reg ? null : field("ยืนยันรหัสผ่านใหม่", { name: "pw2", type: "password", autocomplete: "new-password", required: true }), reg ? null : rules("pw", "pw2"),
+        h("div", { class: "za-row" }, [remember(), resend(reg ? "reg" : "pw")]), m,
+        h("button", { type: "submit", class: "za-btn", text: reg ? "ยืนยันอีเมล" : "ตั้งรหัสผ่านใหม่และเข้าสู่ระบบ" }),
+        h("button", { type: "button", class: "za-link", text: "← กลับ / แก้อีเมล", onclick: function () { form(reg ? "reg" : "forgot"); } })]);
+      c.appendChild(h("h2", { html: (reg ? "ยืนยันอีเมล" : "ตั้งรหัสผ่านใหม่") + "<small>ส่งรหัสไปที่ <b></b> แล้ว รหัสใช้ได้ 15 นาที (ดูในกล่องจดหมายขยะด้วย)</small>" }));
+      c.querySelector("h2 small b").textContent = st.pend.email;
+      c.appendChild(f);
+      setTimeout(function () { var i = c.querySelector(".za-otp input"); i && i.focus(); }, 30);
+    } else if (view === "forgot") {
+      f = h("form", { style: "display:grid;gap:12px", novalidate: true, onsubmit: submit(doForgot) }, [
+        field("อีเมลที่ใช้สมัคร", { name: "email", type: "email", autocomplete: "email", required: true, value: ls("zqSesLast").indexOf("@") > 0 ? ls("zqSesLast") : "" }), m,
+        h("button", { type: "submit", class: "za-btn", text: "ส่งรหัสสำหรับตั้งรหัสผ่านใหม่" }),
+        h("button", { type: "button", class: "za-link", text: "← กลับไปหน้าเข้าสู่ระบบ", onclick: function () { form("login"); } }),
+        h("p", { class: "za-note", text: "บัญชี Admin (ชื่อผู้ใช้ไม่มี @) ให้ Admin คนอื่นกด “รีเซ็ตรหัส” ที่ ตั้งค่าระบบ → บัญชี Admin แล้วรับ “รหัสตั้งค่าครั้งแรก” มาใส่ช่องรหัสผ่าน" })]);
+      c.appendChild(h("h2", { html: "ลืมรหัสผ่าน<small>ระบบจะส่งรหัส 6 หลักไปที่อีเมลของคุณ เพื่อยืนยันตัวตนก่อนตั้งรหัสผ่านใหม่</small>" }));
+      c.appendChild(f);
+    } else if (view === "pending") {
+      c.appendChild(h("h2", { html: "ยืนยันอีเมลแล้ว<small>บัญชีของคุณรอ Admin อนุมัติ เมื่ออนุมัติแล้วเข้าสู่ระบบด้วยอีเมลและรหัสผ่านที่ตั้งไว้ได้เลย</small>" }));
+      c.appendChild(h("div", { class: "za-msg ok", text: "✓ สมัครเรียบร้อย — แจ้ง Admin ของระบบเพื่ออนุมัติบัญชี " + (st.pend && st.pend.email || "") }));
+      c.appendChild(h("button", { type: "button", class: "za-btn ghost", text: "กลับไปหน้าเข้าสู่ระบบ", onclick: function () { form("login"); } }));
+    }
+  }
+  function remembered() { var x = st.card.querySelector('[name="remember"]'); return !x || x.checked; }
+  function doLogin() {
+    var id = val("id"), pw = raw("pw"), np = raw("np");
+    if (!id || !pw) return msg("กรอกอีเมลและรหัสผ่าน");
+    busy(1); travStart();
+    call("authLogin", [id, pw, remembered(), device(), np]).then(function (r) {
+      busy(0);
+      if (r && r.first) { travCancel(); st.first = true; form("login"); st.card.querySelector('[name="id"]').value = id; st.card.querySelector('[name="pw"]').value = pw; msg(r.err || "ครั้งแรกของบัญชี Admin " + (r.name || "") + " — ตั้งรหัสผ่านส่วนตัว (8 ตัวอักษรขึ้นไป)", r.err ? "err" : "info"); st.card.querySelector('[name="np"]').focus(); return; }
+      if (!r || r.err || !r.token) { var em = r && r.err || "เข้าสู่ระบบไม่สำเร็จ"; return travTrip(em, function () { msg(em); }); }
+      st.first = false; ls("zqSesLast", id); done(r, remembered());
+    }).catch(function (e) { busy(0); travTrip(e.message, function () { msg(e.message); }); });
+  }
+  function doRegister() {
+    var p = { name: val("name"), dept: val("dept"), email: val("email").toLowerCase(), pass: raw("pw") };
+    if (!p.name || !p.email || !p.pass) return msg("กรอกชื่อ อีเมล และรหัสผ่าน");
+    if (p.pass !== raw("pw2")) return msg("รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน");
+    busy(1, "กำลังส่งรหัส...");
+    call("authRegisterStart", [p.email, p.name, p.dept, p.pass]).then(function (r) { busy(0); if (!r || r.err) return msg(r && r.err || "ส่งรหัสไม่สำเร็จ"); st.pend = p; form("reg2"); }).catch(function (e) { busy(0); msg(e.message); });
+  }
+  function doRegVerify() {
+    var cd = code(); if (cd.length !== 6) return msg("กรอกรหัส 6 หลักให้ครบ");
+    busy(1);
+    call("authRegisterVerify", [st.pend.email, cd, remembered(), device()]).then(function (r) {
+      busy(0); if (!r || r.err) return msg(r && r.err || "ยืนยันไม่สำเร็จ");
+      ls("zqSesLast", st.pend.email);
+      if (r.pending) return form("pending");
+      travStart(); done(r, remembered());
+    }).catch(function (e) { busy(0); msg(e.message); });
+  }
+  function doForgot() {
+    var em = val("email").toLowerCase(); if (!em) return msg("กรอกอีเมล");
+    busy(1, "กำลังส่งรหัส...");
+    call("authForgotStart", [em]).then(function (r) { busy(0); if (!r || r.err) return msg(r && r.err || "ส่งรหัสไม่สำเร็จ"); st.pend = { email: em }; form("forgot2"); msg("ถ้าอีเมลนี้มีบัญชีอยู่ จะได้รับรหัสภายใน 1–2 นาที", "info"); }).catch(function (e) { busy(0); msg(e.message); });
+  }
+  function doReset() {
+    var cd = code(), pw = raw("pw");
+    if (cd.length !== 6) return msg("กรอกรหัส 6 หลักให้ครบ");
+    if (pw !== raw("pw2")) return msg("รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน");
+    busy(1);
+    call("authForgotReset", [st.pend.email, cd, pw, remembered(), device()]).then(function (r) { busy(0); if (!r || r.err) return msg(r && r.err || "ตั้งรหัสผ่านไม่สำเร็จ"); ls("zqSesLast", st.pend.email); travStart(); done(r, remembered()); }).catch(function (e) { busy(0); msg(e.message); });
+  }
+
+  /* ══ signing in: a ride along the 132 kV line into the substation (chosen design D). The steps are the real ones:
+     1 the password is accepted · 2 the app's first data requests have gone quiet · 3 the station, then the page ════════ */
+  var TV = null;
+  function travStart() {
+    if (!st.el) return; travCancel();
+    var RM = reduced(), lay = h("div", { class: "za-trav", role: "status", "aria-live": "polite" }), cv = h("canvas", { "aria-hidden": "true" });
+    var hd = h("div", { class: "za-trav-hd" }, [h("small", { text: "กำลังเข้าสู่ระบบ · สายส่ง 132 kV" }), h("b", { text: "ตรวจรหัสผ่าน…" }), h("span", { text: "" })]);
+    var chips = ["ตรวจรหัสผ่าน", "รับข้อมูลหน้าแรก", "เปิดหน้าแรก"].map(function (t, i) { return h("span", { text: (i + 1) + " " + t }); }), bar = h("b");
+    lay.appendChild(cv); lay.appendChild(hd); lay.appendChild(h("div", { class: "za-trav-st" }, chips.concat([h("i", {}, [bar])])));
+    st.el.appendChild(lay); requestAnimationFrame(function () { lay.classList.add("on"); });
+    setTimeout(function () { if (TV === T) T.cover = true; }, 420);                        // faded in: the 3D scene behind can rest
+    var T = TV = { lay: lay, cv: cv, x: cv.getContext("2d"), hd: hd, chips: chips, bar: bar, ph: "run", step: 0, st: 0, at: 0, t: 0, run: 0, vel: 0, sp: [], RM: RM, cover: false, fin: null, quiet: 0, name: "" };
+    var last = performance.now();
+    (function f(now) {
+      if (TV !== T) return; requestAnimationFrame(f);
+      var raw = Math.min(.5, (now - last) / 1000), dt = Math.min(.05, raw); last = now; T.t += raw;   // the steps follow the clock, the drawing stays smooth
+      travTick(T, raw); travDraw(T, now / 1000, dt);
+    })(last);
+  }
+  function travCancel() { if (!TV) return; var L = TV.lay; TV = null; L.classList.remove("on"); setTimeout(function () { L.remove(); }, 400); }
+  function travOk(name, fin) {
+    if (!TV) return fin(); TV.step = 1; TV.st = 0; TV.name = name || ""; TV.fin = fin;
+    window.__zqNetE = 0; window.__zqNetEarly = true; setTimeout(function () { window.__zqNetEarly = false; }, 400);   // count the calls of the first screen
+  }
+  function travTrip(text, after) {
+    if (!TV) return after(); var T = TV; T.ph = "trip"; T.at = 0; T.trip = text;
+    for (var i = 0; i < 26; i++) { var a = Math.random() * Math.PI * 2, v = 80 + Math.random() * 260; T.sp.push({ x: 0, y: 0, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 120, l: .5 + Math.random() * .5 }); }
+    setTimeout(function () { if (TV === T) travCancel(); after(); }, T.RM ? 600 : 1500);
+  }
+  function travTick(T, dt) {
+    T.st += dt; T.sp.forEach(function (s) { s.x += s.vx * dt; s.y += s.vy * dt; s.vy += 500 * dt; s.l -= dt; }); T.sp = T.sp.filter(function (s) { return s.l > 0; });
+    if (T.ph === "run" && T.step === 1) {                       // password accepted → wait for the first screen's requests (sent in the first 0.4 s) to finish, at most 4 s
+      if ((T.st > .45 && (window.__zqNetE || 0) <= 0) || T.st > 4) { T.step = 2; T.st = 0; }   // background prefetch / usage log / pulse do not hold the ride
+    } else if (T.ph === "run" && T.step === 2 && T.st > .3 && T.t > 1.1) { T.ph = "arrive"; T.at = 0; }
+    else if (T.ph === "arrive") { T.at += dt; if (T.at > (T.RM ? .3 : 1.05) && T.fin) { var f = T.fin; T.fin = null; T.ph = "done"; f(); setTimeout(function () { if (TV === T) { TV = null; T.lay.remove(); } }, 700); } }
+    var p = T.ph === "arrive" || T.ph === "done" ? 3 : T.ph === "trip" ? .95 : T.step + .9 * (1 - Math.exp(-T.st / .7));
+    T.p = p;
+    T.chips.forEach(function (c, i) { c.className = T.ph === "trip" && i === 0 ? "bad" : p >= i + 1 ? "done" : Math.floor(p) === i ? "now" : ""; });
+    T.bar.style.width = Math.min(100, p / 3 * 100) + "%";
+    var b = T.hd.querySelector("b"), sp = T.hd.querySelector("span");
+    var tx = T.ph === "trip" ? (T.trip || "เข้าสู่ระบบไม่สำเร็จ") : T.ph === "arrive" || T.ph === "done" ? "ถึงสถานีแล้ว" + (T.name ? " · ยินดีต้อนรับ " + T.name : "") : ["ตรวจรหัสผ่าน…", "รับข้อมูลหน้าแรก…", "เปิดหน้าแรก…"][T.step];
+    if (b.textContent !== tx) b.textContent = tx; b.className = T.ph === "trip" ? "bad" : "";
+    var km = T.ph === "trip" ? null : Math.max(0, 18.6 * (1 - p / 3)), s2 = km == null ? "สวิตช์ตัดตอนเปิดอยู่" : "ระยะถึงสถานี " + km.toFixed(1) + " km";
+    if (sp.textContent !== s2) sp.textContent = s2;
+  }
+  function travDraw(T, t, dt) {
+    var cv = T.cv, W = cv.clientWidth, H = cv.clientHeight, D = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * D) || cv.height !== Math.round(H * D)) { cv.width = Math.round(W * D); cv.height = Math.round(H * D); }
+    var c = T.x; c.setTransform(D, 0, 0, D, 0, 0); c.fillStyle = "#f5f2ec"; c.fillRect(0, 0, W, H);
+    var gY = H * .78, sp = Math.max(220, Math.min(420, W * .3)), want = T.ph === "trip" ? 0 : T.ph === "done" ? 0 : 170 + T.p * 170;
+    T.vel += (want - T.vel) * Math.min(1, dt * (T.ph === "trip" ? 5 : 1.5)); if (T.RM) T.vel = 0; T.run += T.vel * dt;
+    var R = T.run;
+    c.fillStyle = "#ece5da"; c.beginPath(); c.moveTo(0, gY); for (var X = 0; X <= W; X += 8) c.lineTo(X, gY - 50 - Math.sin((X + R * .25) / 110) * 22 - Math.sin((X + R * .25) / 41) * 7); c.lineTo(W, gY); c.fill();
+    c.fillStyle = "#e3dbcd"; c.fillRect(0, gY, W, H - gY);
+    var top = gY - H * .5, tw = function (X) { c.strokeStyle = "#7d7a73"; c.lineWidth = 1.8; c.beginPath(); c.moveTo(X - 22, gY); c.lineTo(X - 5, top); c.lineTo(X + 5, top); c.lineTo(X + 22, gY); c.stroke();
+      for (var k = 1; k < 8; k++) { var y1 = gY - (gY - top) * k / 8, y2 = gY - (gY - top) * (k + 1) / 8, a1 = 22 - 17 * k / 8, a2 = 22 - 17 * (k + 1) / 8; c.beginPath(); c.moveTo(X - a1, y1); c.lineTo(X + a2, y2); c.moveTo(X + a1, y1); c.lineTo(X - a2, y2); c.stroke(); }
+      [[12, 42], [40, 32], [66, 37]].forEach(function (a) { c.beginPath(); c.moveTo(X - a[1], top + a[0]); c.lineTo(X + a[1], top + a[0]); c.stroke(); }); };
+    var arr = T.ph === "arrive" || T.ph === "done" ? Math.min(1, T.at / 1.05) : 0, ez = arr < .5 ? 4 * arr * arr * arr : 1 - Math.pow(-2 * arr + 2, 3) / 2;
+    var k = Math.min(1, W / 760), station = arr > 0 ? W * .66 - (1 - ez) * W * .5 : null, gx = station != null ? station - 43 * k : 0, gy = gY - 180 * k, tops = [];
+    for (var X0 = -(R % sp) - sp; X0 < W + sp; X0 += sp) { if (station != null && X0 > gx - 60) break; tw(X0); tops.push(X0); }
+    // conductors: tower to tower; the last span drops onto the substation gantry
+    var span = function (a, ay, b, by2) { return function (u) { var mx = (a + b) / 2, my = (ay + by2) / 2 + 34; return [(1 - u) * (1 - u) * a + 2 * u * (1 - u) * mx + u * u * b, (1 - u) * (1 - u) * ay + 2 * u * (1 - u) * my + u * u * by2]; }; };
+    c.strokeStyle = "#5b5953"; c.lineWidth = 1.3;
+    [12, 40, 66].forEach(function (yo, n) { for (var i = 0; i < tops.length; i++) { var a = tops[i], last = tops[i + 1] == null, b = last ? (station != null ? gx : a + sp) : tops[i + 1], y2 = last && station != null ? gy + n * 14 * k : top + yo;
+      c.beginPath(); c.moveTo(a, top + yo); c.quadraticCurveTo((a + b) / 2, (top + yo + y2) / 2 + 34, b, y2); c.stroke(); } });
+    // the pulse rides the top conductor; it stays put on screen while the line moves, and rides the last span into the station
+    if (T.ph !== "done") {
+      var px = W * .38, la = tops.length ? tops[tops.length - 1] : px - sp, pt;
+      if (station != null && px >= la) { pt = span(la, top + 12, gx, gy)(Math.max(0, Math.min(1, ((px + (gx - px) * ez) - la) / Math.max(1, gx - la)))); }
+      else { var i = 0; while (i < tops.length && tops[i] <= px) i++; var a = tops[i - 1] != null ? tops[i - 1] : px - sp, b = tops[i] != null ? tops[i] : a + sp; pt = span(a, top + 12, b, top + 12)(Math.max(0, Math.min(1, (px - a) / (b - a)))); }
+      px = pt[0]; var py = pt[1];
+      var col = T.ph === "trip" ? "#e11d48" : "#0292d8"; c.save(); c.shadowColor = col; c.shadowBlur = 24; c.fillStyle = col; c.beginPath(); c.arc(px, py, 8, 0, 7); c.fill(); c.restore();
+      if (!T.RM && T.ph !== "trip") for (var q = 1; q < 10; q++) { c.fillStyle = "rgba(2,146,216," + (.36 - q * .034) + ")"; c.beginPath(); c.arc(px - q * (7 + T.vel * .03), py - q * (arr ? .8 : 0), 7 - q * .55, 0, 7); c.fill(); }
+      if (T.ph === "trip") { c.strokeStyle = "#e11d48"; c.lineWidth = 3; c.beginPath(); c.moveTo(px + 26, py - 16); c.lineTo(px + 46, py + 4); c.moveTo(px + 46, py - 16); c.lineTo(px + 26, py + 4); c.stroke();
+        T.sp.forEach(function (s2) { c.globalAlpha = Math.max(0, Math.min(1, s2.l * 2)); c.fillStyle = s2.l > .4 ? "#ffd166" : "#e11d48"; c.beginPath(); c.arc(px + 36 + s2.x, py + s2.y, 2.2, 0, 7); c.fill(); }); c.globalAlpha = 1; }
+    }
+    // the substation: gantry and a DAIHEN transformer (scaled to the screen)
+    if (station != null) {
+      c.save(); c.translate(station, gY); c.scale(k, k); c.strokeStyle = "#7d7a73"; c.lineWidth = 2; c.strokeRect(-60, -180, 34, 180); c.beginPath(); c.moveTo(-60, -180); c.lineTo(170, -180); c.stroke();
+      [0, 1, 2].forEach(function (n) { c.beginPath(); c.moveTo(-43 + 0, -180 + n * 14); c.lineTo(23 + n * 44, -134); c.stroke(); });              // droppers to the bushings
+      c.fillStyle = "#0b4d8a"; c.fillRect(-10, -84, 150, 84); c.fillStyle = "#a3acb6"; for (var f2 = 0; f2 < 7; f2++) c.fillRect(146 + f2 * 8, -72, 5, 66);
+      c.fillStyle = "#7c4a2e"; [18, 62, 106].forEach(function (bx) { c.fillRect(bx, -134, 11, 52); });
+      c.font = "700 18px Sarabun,'Leelawadee UI',Tahoma,sans-serif"; c.textAlign = "center"; c.fillStyle = "#fff"; c.fillText("DAIHEN", 65, -36); c.restore();
+      if (arr > .7 && !T.RM) { c.fillStyle = "rgba(2,146,216," + Math.min(.9, (arr - .7) / .3 * .9) + ")"; c.fillRect(0, 0, W, H); }
+    }
+  }
+
+  /* ── account panel (opened from the sidebar card): change password, sign out ── */
+  function menu(anchor) {
+    var p = document.getElementById("zq-me-p");
+    if (!p) { p = h("div", { id: "zq-me-p", role: "dialog", "aria-label": "บัญชีของฉัน" }); document.body.appendChild(p); }
+    var on = !p.classList.contains("on"); p.classList.toggle("on", on); on && meFill();
+    if (on && anchor && anchor.getBoundingClientRect) { var r = anchor.getBoundingClientRect(); p.style.left = Math.max(16, Math.min(r.left - 200, innerWidth - 316)) + "px"; p.style.bottom = Math.max(16, innerHeight - r.top + 10) + "px"; }
+  }
+  function meFill(view) {
+    var p = document.getElementById("zq-me-p"), u = st.user || {}; p.innerHTML = "";
+    p.appendChild(h("div", {}, [h("b", { text: u.name || "" }), h("br"), h("small", { text: (u.admin ? "บทบาท Admin" : "ผู้ใช้งาน") + (u.email && u.email.indexOf("admin:") ? " · " + u.email : "") + (u.dept && u.dept !== "Admin" ? " · " + u.dept : "") })]));
+    var m = h("div", { class: "m", role: "status" });
+    if (view === "pw") {
+      var o = h("input", { type: "password", placeholder: "รหัสผ่านเดิม", autocomplete: "current-password", "aria-label": "รหัสผ่านเดิม" }), n1 = h("input", { type: "password", placeholder: "รหัสผ่านใหม่ (8 ตัวขึ้นไป มีตัวอักษรและตัวเลข)", autocomplete: "new-password", "aria-label": "รหัสผ่านใหม่" }), n2 = h("input", { type: "password", placeholder: "ยืนยันรหัสผ่านใหม่", autocomplete: "new-password", "aria-label": "ยืนยันรหัสผ่านใหม่" });
+      p.appendChild(o); p.appendChild(n1); p.appendChild(n2); p.appendChild(m);
+      p.appendChild(h("button", { type: "button", text: "บันทึกรหัสผ่านใหม่", onclick: function () { if (n1.value !== n2.value) { m.className = "m err"; m.textContent = "รหัสผ่านใหม่ไม่ตรงกัน"; return; } m.className = "m"; m.textContent = "กำลังบันทึก...";
+        call("authChangePassword", [st.tok, o.value, n1.value]).then(function (r) { if (r && r.err) { m.className = "m err"; m.textContent = r.err; return; } m.className = "m ok"; m.textContent = "✓ เปลี่ยนรหัสผ่านแล้ว — เครื่องอื่นถูกออกจากระบบ"; o.value = n1.value = n2.value = ""; }).catch(function (e) { m.className = "m err"; m.textContent = e.message; }); } }));
+      p.appendChild(h("button", { type: "button", text: "← กลับ", onclick: function () { meFill(); } }));
+      return;
+    }
+    u.email && u.email.indexOf("admin:") ? p.appendChild(h("button", { type: "button", text: "🔑 เปลี่ยนรหัสผ่าน", onclick: function () { meFill("pw"); } })) : p.appendChild(h("small", { text: "บัญชี Admin เปลี่ยนรหัสที่ ตั้งค่าระบบ → บัญชี Admin" }));
+    p.appendChild(h("button", { type: "button", text: "↩ ออกจากระบบ", onclick: function () { logout(false); } }));
+    p.appendChild(h("button", { type: "button", text: "⎋ ออกจากระบบทุกเครื่อง", onclick: function () { logout(true); } }));
+    p.appendChild(m);
+  }
+  document.addEventListener("click", function (e) { var p = document.getElementById("zq-me-p"); if (p && p.classList.contains("on") && !p.contains(e.target) && !(e.target.closest && e.target.closest("#zq-me"))) p.classList.remove("on"); });
+
+  /* ══ 3D: the transformer comes apart and goes back by itself ════════════════════════════════════ */
+  var LIB = "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js",
+    LIB2 = ["https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/BokehShader.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"],
+    LIB3 = ["https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js", "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/BokehPass.js"];
+  var libP = null;
+  function js(src) { return new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.async = false; s.onload = ok; s.onerror = function () { no(new Error("load " + src)); }; document.head.appendChild(s); }); }
+  function libs() { return libP || (libP = js(LIB).then(function () { return Promise.all(LIB2.map(js)).catch(function () {}); }).then(function () { return Promise.all(LIB3.map(js)).catch(function () {}); })); }
+  function reduced() { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } }
+  function load3D() {
+    if (!st.el) return;
+    var mobile = matchMedia("(max-width: 900px), (pointer: coarse)").matches;
+    libs().then(function () { if (st.el && window.THREE) { st.three = build(st.el.querySelector(".za-cv"), mobile, reduced()); st.three && st.three.mode(st.mode); } }).catch(function (e) { console.warn("3D", e); });
+  }
+  function build(cv, mobile, still) {
+    var T = window.THREE, R;
+    try { R = new T.WebGLRenderer({ canvas: cv, antialias: !mobile, powerPreference: "high-performance" }); } catch (e) { return null; }
+    R.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75)); R.outputEncoding = T.sRGBEncoding; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.0;
+    R.shadowMap.enabled = !mobile; R.shadowMap.type = T.PCFSoftShadowMap;
+    var scene = new T.Scene(), cam = new T.PerspectiveCamera(mobile ? 40 : 32, 1, .05, 100);
+    scene.background = new T.Color(0xf5f2ec); scene.fog = new T.Fog(0xf5f2ec, 16, 42);          // the page's cream, so the edges melt into it
+    var pm = new T.PMREMGenerator(R), env = T.RoomEnvironment ? pm.fromScene(new T.RoomEnvironment(), .04).texture : null; scene.environment = env;
+    // bright studio: soft sky light, a warm key with soft shadows, a cool fill
+    scene.add(new T.HemisphereLight(0xffffff, 0xd9d2c5, .85));
+    var key = new T.DirectionalLight(0xfff6ec, 1.25); key.position.set(4, 9, 6); key.castShadow = !mobile; key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = -6.5; key.shadow.camera.right = 5; key.shadow.camera.top = 6; key.shadow.camera.bottom = -4; key.shadow.radius = 6; key.shadow.bias = -.0005; key.shadow.normalBias = .02; scene.add(key);
+    var fill = new T.DirectionalLight(0xdfeeff, .5); fill.position.set(-6, 3, 3); scene.add(fill);
+    var floor = new T.Mesh(new T.PlaneGeometry(60, 60), new T.ShadowMaterial({ opacity: .12 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; scene.add(floor);
+    var disc = new T.Mesh(new T.CircleGeometry(4.3, 64), new T.MeshBasicMaterial({ color: 0xece5da, transparent: true, opacity: .9, toneMapped: false, fog: false })); disc.rotation.x = -Math.PI / 2; disc.position.y = .001; disc.position.x = -.6; scene.add(disc);
+    // materials (PBR) — satin paint and galvanized steel stay rough enough not to streak under the key light
+    var paint = new T.MeshPhysicalMaterial({ color: 0x0f5ea8, metalness: .15, roughness: .5, clearcoat: .35, clearcoatRoughness: .35, envMapIntensity: .6 });
+    var paintD = new T.MeshPhysicalMaterial({ color: 0x0b4d8a, metalness: .15, roughness: .55, clearcoat: .25, clearcoatRoughness: .4, envMapIntensity: .55 });
+    var galv = new T.MeshStandardMaterial({ color: 0xc3c9ce, metalness: .85, roughness: .45, envMapIntensity: .7 });
+    var steel = new T.MeshStandardMaterial({ color: 0xd9dde2, metalness: 1, roughness: .32 });
+    var alu = new T.MeshStandardMaterial({ color: 0xcfd4d8, metalness: .9, roughness: .38 });
+    var dark = new T.MeshStandardMaterial({ color: 0x252b33, metalness: .4, roughness: .5 });
+    var porcelain = new T.MeshPhysicalMaterial({ color: 0x5d3420, roughness: .28, metalness: 0, clearcoat: 1, clearcoatRoughness: .1 });
+    var copper = new T.MeshStandardMaterial({ color: 0xc8733a, metalness: 1, roughness: .3 });
+    var board = new T.MeshStandardMaterial({ color: 0x6b4426, roughness: .75 });                 // pressboard
+    var resin = new T.MeshStandardMaterial({ color: 0xd9cfb6, roughness: .5, metalness: 0 });     // OLTC oil compartment (glass-fibre)
+    var glass = new T.MeshStandardMaterial({ color: 0xcfe6f2, metalness: 0, roughness: .05, transparent: true, opacity: .35 });
+    var gel = new T.MeshStandardMaterial({ color: 0xf08a24, roughness: .85 });
+    function tex(w, hh, draw, rx, ry) { var c = document.createElement("canvas"); c.width = w; c.height = hh; draw(c.getContext("2d"), w, hh); var t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 4; if (rx) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry || 1); } return t; }
+    // windings: kraft paper with the disc gaps and axial spacers showing
+    var paperT = tex(128, 256, function (x, w, hh) { x.fillStyle = "#c9a66f"; x.fillRect(0, 0, w, hh); x.fillStyle = "#9a7845"; for (var j = 0; j < hh; j += 5) x.fillRect(0, j, w, 1); x.fillStyle = "#8a6a3c"; for (var i = 0; i < w; i += 64) x.fillRect(i, 0, 5, hh); }, 4, 1);
+    var paper = new T.MeshStandardMaterial({ map: paperT, roughness: .8 }), paperL = new T.MeshStandardMaterial({ color: 0xc9a66f, roughness: .8 });
+    // core: grain-oriented steel laminations
+    var lamT = tex(64, 64, function (x, w, hh) { for (var i = 0; i < hh; i += 2) { x.fillStyle = i % 4 ? "#79828c" : "#6a737d"; x.fillRect(0, i, w, 2); } }, 1, 4);
+    var core = new T.MeshStandardMaterial({ color: 0xffffff, map: lamT, metalness: .7, roughness: .42, emissive: 0x0292d8, emissiveIntensity: 0 });
+    var root = new T.Group(); scene.add(root);
+    var plateM = function (map) { return new T.MeshStandardMaterial({ map: map, roughness: .4, metalness: .1, polygonOffset: true, polygonOffsetFactor: -2 }); };
+    function M(g, m, x, y, z, p) { var o = new T.Mesh(g, m); o.position.set(x || 0, y || 0, z || 0); (p || root).add(o); return o; }
+    function B(w, hh, d, m, x, y, z, p) { return M(new T.BoxGeometry(w, hh, d), m, x, y, z, p); }
+    function C(r, hh, m, x, y, z, p, seg, r2) { return M(new T.CylinderGeometry(r2 == null ? r : r2, r, hh, seg || 32), m, x, y, z, p); }
+    function X(o) { o.rotation.z = Math.PI / 2; return o; }                                          // lay a cylinder along x
+    function Z(o) { o.rotation.x = Math.PI / 2; return o; }                                          // … along z
+    function pipe(pts, r, m, p) { return M(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(function (a) { return new T.Vector3(a[0], a[1], a[2]); }), false, "catmullrom", .08), 48, r, 10), m, 0, 0, 0, p); }
+    function rr(w, d, r) { var s = new T.Shape(), x = -w / 2, y = -d / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r); s.lineTo(x + w, y + d - r); s.quadraticCurveTo(x + w, y + d, x + w - r, y + d); s.lineTo(x + r, y + d); s.quadraticCurveTo(x, y + d, x, y + d - r); s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; }
+    function slab(w, d, r, hh, m, y, p, hole) { var s = rr(w, d, r); if (hole) s.holes.push(rr(w - 2 * hole, d - 2 * hole, Math.max(.01, r - hole))); var o = M(new T.ExtrudeGeometry(s, { depth: hh, bevelEnabled: false, curveSegments: 6 }), m, 0, y, 0, p); o.rotation.x = -Math.PI / 2; return o; }
+    function bolts(w, d, y, n, p) { var g = new T.CylinderGeometry(.013, .013, .025, 6), I = new T.InstancedMesh(g, steel, n), o = new T.Object3D(), per = 2 * (w + d); for (var i = 0; i < n; i++) { var s = i / n * per, x, z; if (s < w) { x = -w / 2 + s; z = d / 2; } else if (s < w + d) { x = w / 2; z = d / 2 - (s - w); } else if (s < 2 * w + d) { x = w / 2 - (s - w - d); z = -d / 2; } else { x = -w / 2; z = -d / 2 + (s - 2 * w - d); } o.position.set(x, y, z); o.updateMatrix(); I.setMatrixAt(i, o.matrix); } p.add(I); return I; }
+    function wheel(x, y, z, ax, p) { var w = M(new T.TorusGeometry(.035, .007, 6, 18), dark, x, y, z, p); ax === "x" ? (w.rotation.y = Math.PI / 2) : ax === "y" ? (w.rotation.x = Math.PI / 2) : 0; return w; }
+    // a part = a group with way-points: [stop, offset]; the last way-point at or before the current stop decides where it is
+    var P = [], ZERO = new T.Vector3();
+    function part(wp) { var g = new T.Group(); root.add(g); P.push({ g: g, w: wp.map(function (a) { return [a[0], new T.Vector3(a[1], a[2], a[3])]; }) }); return g; }
+    function disp(q, s) { if (s <= 0 || s >= 8) return ZERO; var v = ZERO; q.w.forEach(function (a) { if (a[0] <= s) v = a[1]; }); return v; }
+    var LIFT = 4.6;                                                                                  // the crane takes a finished part up and out of the picture
+    var TL = 2.5, TW = 1.15, TR = .13, COV = 1.66;                                                   // tank: 2.5 × 1.15, cover at 1.66 (1 unit ≈ 2.4 m)
+
+    // ── fixed: skids + bottom tank (bell-type tank: only the bell lifts) ──
+    [-.42, .42].forEach(function (z) { B(TL + .2, .03, .14, dark, 0, .015, z); B(TL + .2, .1, .025, dark, 0, .08, z); B(TL + .2, .03, .14, dark, 0, .145, z); });
+    slab(TL, TW, TR, .14, paintD, .16); slab(TL + .08, TW + .08, TR + .04, .03, paintD, .27);
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (c) { B(.12, .1, .12, paintD, c[0] * (TL / 2 - .05), .21, c[1] * (TW / 2 + .03)); });    // jacking pads
+
+    // 01 · bushings (layout as drawing PP0889D): 3 HV + neutral, staggered on tall CT turrets; 3 LV bushings with palm pads on a raised terminal box
+    var RISE = .2, ROFF = .24;                                                                       // the OLTC end of the cover is a step higher
+    var HZ = -.12, HV = [[-.9, HZ, .45, 1.2], [-.3, HZ, .45, 1.2], [.3, HZ, .45, 1.2]], NEU = [.95, HZ, .3, .8], LVB = [[-.35, .4], [-.2, .4], [-.05, .4]];
+    function ringBolts(r, n, x, y, z, p, axis) { var I = new T.InstancedMesh(new T.CylinderGeometry(.011, .011, .022, 6), steel, n), o = new T.Object3D(); for (var k = 0; k < n; k++) { var a = k / n * Math.PI * 2; if (axis === "x") { o.position.set(x, y + Math.cos(a) * r, z + Math.sin(a) * r); o.rotation.set(0, 0, Math.PI / 2); } else o.position.set(x + Math.cos(a) * r, y, z + Math.sin(a) * r); o.updateMatrix(); I.setMatrixAt(k, o.matrix); } p.add(I); return I; }
+    var g1 = part([[1, 0, .45, 1.5], [2, 0, .45 + LIFT, 1.5]]);
+    function bushing(x, z, base, len, rc, rb, rs, pitch, shank) {
+      var b = new T.Group(); b.position.set(x, base, z); g1.add(b);
+      C(rc * 1.9, .035, alu, 0, .018, 0, b, 28); ringBolts(rc * 1.6, 10, 0, .04, 0, b);
+      if (shank) { C(rc * .62, shank, alu, 0, -shank / 2, 0, b, 20); C(rc * .5, .05, alu, 0, -shank - .02, 0, b, 16, rc * .3); }   // oil end: hidden in the turret until lifted out
+      var pts = [new T.Vector2(.001, .035), new T.Vector2(rc, .035)], y = .09, i = 0;
+      M(new T.CylinderGeometry(rc * .78, rc * .9, .1, 24), alu, 0, .085, 0, b);
+      while (y < len - .14) { var r = i++ % 2 ? rs : rb; pts.push(new T.Vector2(rc, y), new T.Vector2(r, y + pitch * .25), new T.Vector2(r * .95, y + pitch * .4), new T.Vector2(rc, y + pitch * .65)); y += pitch; }
+      pts.push(new T.Vector2(rc, len - .1), new T.Vector2(.001, len - .1));
+      M(new T.LatheGeometry(pts, 36), porcelain, 0, 0, 0, b);
+      C(rc * 1.1, .03, glass, 0, len - .085, 0, b, 24); C(rc * 1.15, .07, alu, 0, len - .035, 0, b, 24, rc * .85); C(rc * .3, .08, alu, 0, len + .03, 0, b, 12);
+      B(.07, .018, .05, alu, 0, len + .07, 0, b);
+    }
+    HV.forEach(function (h) { bushing(h[0], h[1], COV + .05 + h[2], h[3], .068, .118, .094, .046, .32); });
+    bushing(NEU[0], NEU[1], COV + .05 + ROFF + NEU[2], NEU[3], .055, .1, .08, .046, .22);
+    // LV: short bulb bushings with flat palm terminals
+    LVB.forEach(function (l) { var b = new T.Group(); b.position.set(l[0], COV + .05 + .14, l[1]); g1.add(b);
+      C(.06, .03, alu, 0, .015, 0, b, 20); var pts = [new T.Vector2(.001, .03), new T.Vector2(.045, .03), new T.Vector2(.065, .07), new T.Vector2(.045, .1), new T.Vector2(.07, .14), new T.Vector2(.045, .18), new T.Vector2(.06, .22), new T.Vector2(.035, .26), new T.Vector2(.001, .26)];
+      M(new T.LatheGeometry(pts, 24), porcelain, 0, 0, 0, b); C(.016, .07, copper, 0, .29, 0, b, 10); B(.05, .07, .012, copper, 0, .35, 0, b); });
+    // leads to the bushings belong to the active part, the turrets to the tank (below)
+
+    // 02 · conservator — on the OLTC end of the tank, axis across the tank. One shell, two compartments behind a welded diaphragm:
+    //      the long one feeds the main tank through the Buchholz relay, the short one (front, nearest the OLTC head) feeds the tap changer
+    //      through its protective relay. Each has its own magnetic oil-level gauge and silica-gel breather (rubber cell inside).
+    var g2 = part([[2, .9, .7, 0], [3, .9, .7 + LIFT, 0]]), cx = TL / 2 + .42, cy = 2.42, cr = .21, cl = 1.5, cz = 0, zP = cl / 2 - .4, V3 = T.Vector3, UP = new V3(0, 1, 0);
+    function seg(a, b, r, m, p) { var d = new V3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), o = C(r, d.length(), m, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, p, 14); o.quaternion.setFromUnitVectors(UP, d.normalize()); return o; }
+    function run(pts, r, m, p) { for (var i = 1; i < pts.length; i++) seg(pts[i - 1], pts[i], r, m, p); for (var j = 1; j < pts.length - 1; j++) M(new T.SphereGeometry(r * 1.08, 14, 10), m, pts[j][0], pts[j][1], pts[j][2], p); }
+    function valve(x, y, z, ax, p) { var v = C(.042, .07, dark, x, y, z, p, 14); ax === "z" ? Z(v) : X(v); [-1, 1].forEach(function (s) { var f = C(.05, .014, paintD, ax === "z" ? x : x + s * .042, y, ax === "z" ? z + s * .042 : z, p, 16); ax === "z" ? Z(f) : X(f); }); C(.008, .07, steel, x, y + .065, z, p, 6); wheel(x, y + .1, z, "y", p); return v; }
+    function breather(x, yt, z, k, p) {                                                              // cap · glass body with orange gel · base · oil-seal cup
+      var hb = .24 * k; C(.07 * k, .03, alu, x, yt, z, p, 20); C(.058 * k, hb, glass, x, yt - .015 - hb / 2, z, p, 24); C(.047 * k, hb - .02, gel, x, yt - .015 - hb / 2, z, p, 16);
+      C(.07 * k, .03, alu, x, yt - .03 - hb, z, p, 20); C(.042 * k, .07, glass, x, yt - .08 - hb, z, p, 18); C(.03 * k, .03, new T.MeshStandardMaterial({ color: 0xb98a2a, roughness: .3, transparent: true, opacity: .8 }), x, yt - .09 - hb, z, p, 14); }
+    function tag(t, w) { return tex(256, 64, function (x) { x.fillStyle = "#e9ebe6"; x.fillRect(0, 0, 256, 64); x.strokeStyle = "#333"; x.lineWidth = 4; x.strokeRect(3, 3, 250, 58); x.fillStyle = "#111"; x.font = "700 " + (w || 30) + "px Arial"; x.textAlign = "center"; x.fillText(t, 128, 43); }); }
+    Z(C(cr, cl, paint, cx, cy, cz, g2, 48));
+    [-1, 1].forEach(function (s) { var e = M(new T.SphereGeometry(cr, 40, 16), paint, cx, cy, cz + s * cl / 2, g2); e.scale.set(1, 1, .32); });
+    [zP - .014, zP + .014].forEach(function (z) { M(new T.TorusGeometry(cr + .004, .007, 6, 48), paintD, cx, cy, z, g2); });       // the diaphragm's two weld seams
+    M(new T.TorusGeometry(cr + .006, .01, 6, 48), paintD, cx, cy, -cl / 2 + .03, g2); M(new T.TorusGeometry(cr + .006, .01, 6, 48), paintD, cx, cy, cl / 2 - .03, g2);
+    C(.07, .03, paintD, cx, cy + cr + .01, -.15, g2, 20); C(.05, .03, paintD, cx, cy + cr + .01, zP + .2, g2, 20);                    // filling / air-release flanges, one per compartment
+    // two saddles on posts, arms bolted to the end wall, diagonal braces down to the lower belt
+    [-.25, .45].forEach(function (z) {
+      M(new T.TorusGeometry(cr + .01, .016, 6, 48), paintD, cx, cy, z, g2); B(.24, .04, .1, paintD, cx, cy - cr - .02, z, g2);
+      B(.07, cy - cr - .04 - 1.27, .07, paintD, cx, (cy - cr - .04 + 1.27) / 2, z, g2); B(cx - TL / 2 - .03, .07, .07, paintD, (cx + TL / 2 + .03) / 2, 1.3, z, g2);
+      B(.025, .14, .12, paintD, TL / 2 + .06, 1.3, z, g2); seg([TL / 2 + .06, .86, z], [cx, 1.27, z], .022, paintD, g2); B(.025, .1, .1, paintD, TL / 2 + .06, .86, z, g2); });
+    // magnetic oil-level gauges: main compartment on the outer side, OLTC compartment on the front head
+    var dial = tex(64, 64, function (x) { x.fillStyle = "#f4f4ef"; x.beginPath(); x.arc(32, 32, 30, 0, 7); x.fill(); x.strokeStyle = "#111"; x.lineWidth = 2; for (var i = 0; i < 9; i++) { var a = Math.PI * (.8 + i * .175); x.beginPath(); x.moveTo(32 + Math.cos(a) * 22, 32 + Math.sin(a) * 22); x.lineTo(32 + Math.cos(a) * 28, 32 + Math.sin(a) * 28); x.stroke(); } x.strokeStyle = "#c0392b"; x.lineWidth = 3; x.beginPath(); x.moveTo(32, 32); x.lineTo(50, 22); x.stroke(); });
+    var dialM = new T.MeshStandardMaterial({ map: dial, roughness: .4 });
+    X(C(.08, .04, alu, cx + cr + .01, cy, -.35, g2, 28)); var mf = M(new T.CircleGeometry(.066, 28), dialM, cx + cr + .031, cy, -.35, g2); mf.rotation.y = Math.PI / 2;
+    var mt = M(new T.PlaneGeometry(.2, .05), plateM(tag("MAIN TANK", 28)), cx + cr - .02, cy - .12, -.35, g2); mt.rotation.y = Math.PI / 2;
+    Z(C(.065, .035, alu, cx, cy + .02, cl / 2 + cr * .32 + .01, g2, 28)); M(new T.CircleGeometry(.054, 28), dialM, cx, cy + .02, cl / 2 + cr * .32 + .029, g2);
+    M(new T.PlaneGeometry(.14, .045), plateM(tag("OLTC", 34)), cx, cy - .11, cl / 2 + cr * .32 - .005, g2);
+    // main pipe: cover → isolating valve → Buchholz relay (rising ≈ 4°) → valve → main compartment
+    var bz = -.5, by0 = 2.02, by1 = 2.1, bx0 = .5, bx1 = 1.55, slope = Math.atan2(by1 - by0, bx1 - bx0), byAt = function (x) { return by0 + (x - bx0) * (by1 - by0) / (bx1 - bx0); };
+    C(.06, .035, paintD, bx0, COV + .075, bz, g2, 18); run([[bx0, COV + .06, bz], [bx0, by0, bz], [bx1, by1, bz], [bx1, cy - .16, bz]], .03, paintD, g2);
+    valve(.72, byAt(.72), bz, "x", g2); valve(1.36, byAt(1.36), bz, "x", g2);
+    var bu = new T.Group(); bu.position.set(1.04, byAt(1.04), bz); bu.rotation.z = slope; g2.add(bu);
+    B(.2, .15, .13, dark, 0, 0, 0, bu); [-1, 1].forEach(function (s) { X(C(.058, .02, paintD, s * .11, 0, 0, bu, 18)); Z(C(.038, .012, glass, -.03, .005, s * .067, bu, 18)); Z(C(.045, .006, alu, -.03, .005, s * .066, bu, 18)); });
+    B(.13, .05, .1, paintD, 0, .1, 0, bu); C(.012, .05, steel, .04, .15, 0, bu, 8); C(.02, .04, dark, -.05, .14, 0, bu, 10);           // terminal box, test cock, cable gland
+    var bt = M(new T.PlaneGeometry(.12, .03), plateM(tag("BUCHHOLZ", 30)), 0, -.056, .066, bu);
+    // OLTC pipe: OLTC head → protective relay → valve → OLTC compartment
+    var oz1 = .6, ox1 = 1.5;
+    run([[1.1, COV + ROFF + .16, .24], [1.1, 2.15, .24], [ox1, 2.16, .24], [ox1, 2.16, oz1], [ox1, cy - .15, oz1]], .024, paintD, g2);
+    var rs = X(C(.05, .13, dark, 1.3, 2.155, .24, g2, 18)); [-1, 1].forEach(function (s) { X(C(.055, .016, paintD, 1.3 + s * .07, 2.155, .24, g2, 18)); });
+    Z(C(.03, .01, glass, 1.3, 2.16, .292, g2, 16)); B(.07, .045, .07, paintD, 1.3, 2.215, .24, g2);
+    valve(ox1, 2.16, .43, "z", g2);
+    // breather pipes from the top of each compartment down to the breathers at hand height, clamped to the posts
+    var bxp = cx + .32;
+    run([[cx, cy + cr - .02, -.6], [cx, cy + cr + .07, -.6], [bxp, cy + cr + .07, -.6], [bxp, 1.07, -.6]], .016, paintD, g2); breather(bxp, 1.05, -.6, 1, g2);
+    run([[cx, cy + cr - .02, .62], [cx, cy + cr + .05, .62], [bxp, cy + cr + .05, .62], [bxp, 1.2, .62]], .014, paintD, g2); breather(bxp, 1.18, .62, .78, g2);
+    seg([cx + .035, 1.55, -.25], [bxp, 1.55, -.6], .01, galv, g2); seg([cx + .035, 1.62, .45], [bxp, 1.62, .62], .01, galv, g2);
+
+    // 03 · radiators (as drawing PP0889D): one bank of 4 panel blocks off the end of the tank, headers with valves, braces, 4 fans 2 × 2 on the far face
+    var g3l = part([[3, 0, 0, -1.15], [4, 0, LIFT, -1.15]]), g3r = part([[3, 0, 0, 0]]), fans = [];
+    var nF = mobile ? 8 : 13, BX0 = -TL / 2 - .16, BD = .3, BG = .36, BW = .66, yT = 1.56, yB = .42, bxs = [0, 1, 2, 3].map(function (k) { return BX0 - BD / 2 - k * BG; }), bEnd = bxs[3] - BD / 2;
+    // plates stand across the bank (edges face the front, as drawn); each block has its own top / bottom header
+    var fins = new T.InstancedMesh(new T.BoxGeometry(.012, yT - yB - .06, BW), galv, nF * 4), fo = new T.Object3D(), fk = 0;
+    bxs.forEach(function (xc) {
+      for (var j = 0; j < nF; j++) { fo.position.set(xc + (j - (nF - 1) / 2) * (BD - .03) / (nF - 1), (yT + yB) / 2, 0); fo.updateMatrix(); fins.setMatrixAt(fk++, fo.matrix); }
+      [yT, yB].forEach(function (y) { [-.2, .2].forEach(function (z) { X(C(.026, BD + .03, galv, xc, y, z, g3l, 12)); }); });
+      [-1, 1].forEach(function (s) { B(.03, yT - yB + .08, .03, galv, xc + s * (BD / 2 + .005), (yT + yB) / 2, BW / 2 - .02, g3l); B(.03, yT - yB + .08, .03, galv, xc + s * (BD / 2 + .005), (yT + yB) / 2, -BW / 2 + .02, g3l); });
+      C(.03, .03, dark, xc, yB - .06, BW / 2 - .06, g3l, 12);                                                       // drain plug
+    });
+    g3l.add(fins);
+    [yT, yB].forEach(function (y) { var L = BX0 - bEnd + .1; [-.2, .2].forEach(function (z) { X(C(.036, L, galv, (BX0 + bEnd) / 2 + .05, y, z, g3l, 16)); }); });
+    [-1, 1].forEach(function (s) { B(BX0 - bEnd, .03, .03, paintD, (BX0 + bEnd) / 2, yT + .1, s * .22, g3l); });
+    // 4 fans, 2 × 2 on the front face of the outer two blocks, blowing between the plates
+    var FZ = BW / 2 + .1, fcx = (bxs[2] + bxs[3]) / 2;
+    [bxs[2], bxs[3]].forEach(function (xc) { [.56, 1.42].forEach(function (y) { B(BD + .05, .03, .02, galv, xc, y, FZ - .05, g3l); [-1, 1].forEach(function (s) { B(.03, .03, FZ - BW / 2 - .02, galv, xc + s * (BD / 2 + .005), y, (FZ - .05 + BW / 2 - .02) / 2, g3l); }); });
+      B(.03, .9, .02, galv, xc, .99, FZ - .05, g3l); });                                                              // fan rails on stand-offs, no backing plate
+    [[.76, bxs[3]], [.76, bxs[2]], [1.22, bxs[3]], [1.22, bxs[2]]].forEach(function (f) {
+      var fan = new T.Group(); fan.position.set(f[1], f[0], FZ); fan.rotation.y = Math.PI / 2; g3l.add(fan);     // local −x (the guard) faces out
+      var ring = M(new T.TorusGeometry(.155, .014, 8, 40), dark, 0, 0, 0, fan); ring.rotation.y = Math.PI / 2;
+      var sleeve = M(new T.CylinderGeometry(.157, .157, .08, 40, 1, true), new T.MeshStandardMaterial({ color: 0x252b33, metalness: .4, roughness: .5, side: T.DoubleSide }), 0, 0, 0, fan); sleeve.rotation.z = Math.PI / 2;
+      [.055, .11].forEach(function (r) { var w = M(new T.TorusGeometry(r, .004, 4, 32), steel, -.045, 0, 0, fan); w.rotation.y = Math.PI / 2; });
+      for (var q = 0; q < 4; q++) { var sp = B(.004, .31, .006, steel, -.045, 0, 0, fan); sp.rotation.x = q * Math.PI / 4; }
+      X(C(.045, .09, dark, 0, 0, 0, fan, 20));
+      var blades = new T.Group(); fan.add(blades);
+      for (var bq = 0; bq < 5; bq++) { var pv = new T.Group(); pv.rotation.x = bq / 5 * Math.PI * 2; blades.add(pv); var bl = B(.008, .12, .06, alu, 0, .078, 0, pv); bl.rotation.y = .55; }
+      fans.push(blades);
+    });
+    fins.castShadow = !mobile;
+    // the bank stands parallel to the back wall (built along −x above, turned half a turn: blocks run along the tank, fans face out)
+    var RGAP = .2, RZ = -(TW / 2 + RGAP) - BW / 2, RXC = -.15, g3i = new T.Group(); g3i.rotation.y = Math.PI; g3i.position.set(RXC + (BX0 + bEnd) / 2, 0, RZ);
+    while (g3l.children.length) g3i.add(g3l.children[0]); g3l.add(g3i);
+    // each block has its own top and bottom connection to the tank wall: flange · butterfly valve · flange, into the inner common header
+    var rzh = RZ + .2;                                                                                 // the common header on the wall side
+    bxs.forEach(function (xc) { var x = RXC + (BX0 + bEnd) / 2 - xc;
+      [yT, yB].forEach(function (y) { seg([x, y, -TW / 2], [x, y, rzh], .034, galv, g3l); Z(C(.055, .025, paintD, x, y, -TW / 2 - .015, g3l, 18)); Z(C(.044, .05, dark, x, y, -TW / 2 - .1, g3l, 16));
+        Z(C(.055, .016, steel, x, y, -TW / 2 - .07, g3l, 18)); Z(C(.055, .016, steel, x, y, -TW / 2 - .13, g3l, 18)); B(.012, .07, .012, steel, x, y + .065, -TW / 2 - .1, g3l); B(.09, .012, .012, steel, x + .03, y + .1, -TW / 2 - .1, g3l); }); });
+    [RXC - .5, RXC + .5].forEach(function (x) { seg([x, COV - .12, -TW / 2], [x, yT + .1, RZ - .22], .012, paintD, g3l); B(.06, .06, .02, paintD, x, COV - .12, -TW / 2 - .01, g3l); });   // top stays
+
+    // 04 · main tank (bell): walls, cover, stiffeners, flanges, turrets, plates, OLTC head + drive shaft, ladder
+    var g4 = part([[4, 0, 2.55, 0], [5, 0, 2.55 + LIFT, 0]]);
+    slab(TL, TW, TR, COV - .3, paint, .3, g4, .03);
+    slab(TL + .08, TW + .08, TR + .04, .03, paint, .3, g4, .07); bolts(TL + .04, TW + .04, .315, mobile ? 40 : 72, g4);
+    slab(TL + .07, TW + .07, TR + .035, .05, paint, COV, g4); bolts(TL + .035, TW + .035, COV + .062, mobile ? 40 : 72, g4);
+    [-1.05, -.35, .35].forEach(function (x) { B(.07, COV - .45, .05, paintD, x, (COV + .45) / 2, TW / 2 + .025, g4); });
+    [-1.05, -.51, -.15, .21, .65, 1.05].forEach(function (x) { B(.07, COV - .45, .05, paintD, x, (COV + .45) / 2, -TW / 2 - .025, g4); });   // between the radiator connections
+    B(TL - .3, .05, .04, paintD, 0, .52, TW / 2 + .02, g4);
+    [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(function (c) { var l = B(.05, .16, .12, paintD, c[0] * (TL / 2 + .02), COV - .1, c[1] * (TW / 2 - .18), g4); var e = M(new T.TorusGeometry(.03, .012, 6, 14), paintD, c[0] * (TL / 2 + .05), COV - .06, c[1] * (TW / 2 - .18), g4); e.rotation.y = Math.PI / 2; });
+    // raised compartment at the OLTC end
+    var rx0 = .72, rw = TL / 2 - rx0, rcx = rx0 + rw / 2;
+    B(rw, RISE, TW - .02, paint, rcx, COV + .05 + RISE / 2, 0, g4); B(rw + .05, .04, TW + .05, paint, rcx, COV + .05 + RISE + .02, 0, g4);
+    var rg = new T.Group(); rg.position.x = rcx; g4.add(rg); bolts(rw + .02, TW + .02, COV + .05 + RISE + .045, mobile ? 18 : 30, rg);
+    // HV / neutral turrets: tall cylinders, bolted flange rings, a CT terminal box on the side
+    HV.concat([NEU]).forEach(function (h, i) { var y0 = COV + .05 + (i === 3 ? ROFF : 0), th = h[2], r = i === 3 ? .11 : .15;
+      C(r, th, paint, h[0], y0 + th / 2, h[1], g4, 36); C(r + .045, .035, paint, h[0], y0 + th - .017, h[1], g4, 36); C(r + .04, .03, paint, h[0], y0 + .015, h[1], g4, 36);
+      ringBolts(r + .025, 16, h[0], y0 + th + .005, h[1], g4); ringBolts(r + .022, 14, h[0], y0 + .035, h[1], g4);
+      B(.09, .1, .06, paintD, h[0] + r * .7, y0 + th * .55, h[1] + r * .7, g4).rotation.y = -Math.PI / 4; });
+    // U-shaped oil pipes from the turrets down to the cover (as drawn)
+    [[HV[0][0], HZ, .15], [HV[2][0], HZ, .15]].forEach(function (u) { pipe([[u[0] + u[2], COV + .34, u[1]], [u[0] + u[2] + .1, COV + .36, u[1]], [u[0] + u[2] + .14, COV + .3, u[1]], [u[0] + u[2] + .14, COV + .06, u[1]]], .02, paint, g4); });
+    // LV terminal box (raised, bolted lid)
+    B(.48, .14, .22, paint, -.2, COV + .05 + .07, .4, g4); B(.52, .02, .26, paint, -.2, COV + .05 + .15, .4, g4);
+    var lb = new T.Group(); lb.position.set(-.2, 0, .4); g4.add(lb); bolts(.49, .23, COV + .05 + .165, 18, lb);
+    // bolted inspection covers on the cover
+    [[-.5, -.42, .26, .16], [.56, .42, .2, .14]].forEach(function (c) { B(c[2], .02, c[3], paintD, c[0], COV + .06, c[1], g4); var cg = new T.Group(); cg.position.set(c[0], 0, c[1]); g4.add(cg); bolts(c[2] - .03, c[3] - .03, COV + .075, 14, cg); });
+    // belt stiffeners round the walls, end channels, a bolted manhole on the OLTC end
+    [.82, 1.3].forEach(function (y) { [-1, 1].forEach(function (s) { B(TL - .06, .05, .035, paintD, 0, y, s * (TW / 2 + .03), g4); }); B(.035, .05, TW - .1, paintD, TL / 2 + .03, y, 0, g4); });
+    [-.32, .32].forEach(function (z) { B(.05, COV - .45, .06, paintD, TL / 2 + .025, (COV + .45) / 2, z, g4); });
+    var mh = X(C(.24, .03, paint, TL / 2 + .035, 1.06, 0, g4, 40)); ringBolts(.215, 20, TL / 2 + .05, 1.06, 0, g4, "x"); B(.02, .07, .03, steel, TL / 2 + .055, 1.06, .14, g4); B(.02, .07, .03, steel, TL / 2 + .055, 1.06, -.14, g4);
+    C(.07, .06, paintD, -.75, COV + .08, .32, g4); C(.075, .05, dark, -.75, COV + .13, .32, g4, 20, .04);              // pressure relief device
+    [[.6, -.3], [-.45, -.32]].forEach(function (a) { C(.022, .07, steel, a[0], COV + .085, a[1], g4, 10); });                // thermometer pockets
+    wheel(.75, .42, TW / 2 + .07, "z", g4); Z(C(.03, .07, paintD, .75, .42, TW / 2 + .035, g4, 12));                   // drain valve
+    var ldx = -TL / 2 - .11, ldz = -.12;                                                                          // ladder on the free end wall (HV side)
+    [-.1, .1].forEach(function (dz) { B(.025, COV - .38, .025, galv, ldx, (COV + .38) / 2 + .06, ldz + dz, g4); [.55, COV - .05].forEach(function (y) { B(.11, .02, .02, galv, ldx + .055, y, ldz + dz, g4); }); });
+    for (var lr = 0; lr < 9; lr++) B(.015, .015, .2, galv, ldx, .5 + lr * .135, ldz, g4);
+    var hk = M(new T.TorusGeometry(.1, .012, 6, 20, Math.PI), galv, ldx, COV + .07, ldz, g4); hk.rotation.y = Math.PI / 2;   // grab hoop over the top
+    var lp = new T.TextureLoader().load(LOGO, function (tx) { tx.encoding = T.sRGBEncoding; });
+    M(new T.PlaneGeometry(.5, .23), plateM(lp), 0, 1.17, TW / 2 + .003, g4);
+    var rate = tex(256, 160, function (x) { x.fillStyle = "#d9dcd6"; x.fillRect(0, 0, 256, 160); x.strokeStyle = "#333"; x.lineWidth = 3; x.strokeRect(4, 4, 248, 152); x.fillStyle = "#111"; x.textAlign = "center"; x.font = "700 17px Arial"; x.fillText("POWER TRANSFORMER", 128, 30);
+      x.font = "13px Arial"; ["30 / 45 MVA   ONAN / ONAF", "132 / 33 kV   50 Hz   YNd1", "OLTC 16 POS  +10 / -15 %", "TOTAL MASS 75,500 kg"].forEach(function (t, i) { x.fillText(t, 128, 58 + i * 24); }); });
+    M(new T.PlaneGeometry(.34, .21), plateM(rate), 0, .67, TW / 2 + .003, g4);
+    // OLTC head on the cover, bevel gear box, drive shaft down the front wall to the motor-drive unit
+    var ox0 = 1.1, oz0 = .32;
+    C(.15, .07, paint, ox0, COV + ROFF + .085, oz0, g4, 32); C(.13, .05, paint, ox0, COV + ROFF + .14, oz0, g4, 32, .1); ringBolts(.135, 14, ox0, COV + ROFF + .125, oz0, g4); B(.08, .07, .07, paintD, ox0, COV + ROFF + .2, oz0 + .1, g4);
+    Z(C(.012, TW / 2 - oz0 + .03, steel, ox0, COV + ROFF + .2, (TW / 2 + oz0) / 2 + .07, g4, 8)); B(.06, .06, .06, paintD, ox0, COV + ROFF + .2, TW / 2 + .07, g4);
+    C(.012, COV + ROFF + .2 - 1.2, steel, ox0, (COV + ROFF + .2 + 1.2) / 2, TW / 2 + .07, g4, 8);
+    var mdT = tex(128, 64, function () {}), mdC = mdT.image.getContext("2d");
+    function mdDraw(n) { mdC.fillStyle = "#e9ebe6"; mdC.fillRect(0, 0, 128, 64); mdC.fillStyle = "#111"; mdC.font = "700 34px Arial"; mdC.textAlign = "center"; mdC.fillText(("0" + n).slice(-2), 64, 40); mdC.font = "11px Arial"; mdC.fillText("TAP POSITION", 64, 58); mdT.needsUpdate = true; }
+    var gMD = part([[4, .62, -.74, .95]]);
+    B(.3, .44, .2, paint, ox0, .97, TW / 2 + .13, gMD); B(.34, .03, .24, paintD, ox0, 1.205, TW / 2 + .13, gMD);
+    M(new T.PlaneGeometry(.12, .06), plateM(mdT), ox0, 1.05, TW / 2 + .232, gMD); B(.02, .08, .02, steel, ox0 + .11, .95, TW / 2 + .24, gMD);
+
+    // 05 · OLTC insert (diverter oil compartment + tap selector cage) — hangs inside the tank, lifts out
+    var g5 = part([[5, .15, .25, 1.1], [6, .15, .25 + LIFT, 1.1]]);
+    C(.1, .38, resin, ox0, 1.42, oz0, g5, 32); C(.11, .03, alu, ox0, 1.62, oz0, g5, 32); C(.11, .03, alu, ox0, 1.22, oz0, g5, 32);
+    C(.012, .7, steel, ox0, .87, oz0, g5, 8);
+    for (var cb = 0; cb < 6; cb++) { var ca = cb / 6 * Math.PI * 2; C(.012, .66, board, ox0 + Math.cos(ca) * .1, .87, oz0 + Math.sin(ca) * .1, g5, 8); }
+    C(.115, .025, board, ox0, .55, oz0, g5, 32); C(.115, .025, board, ox0, 1.19, oz0, g5, 32);
+    function tapAng(n) { return (n - 8.5) * (Math.PI * 2 / 18); }
+    for (var tc = 1; tc <= 16; tc++) { var ta = tapAng(tc), st0 = X(C(.011, .045, copper, ox0 + Math.cos(ta) * .1, .7 + tc * .018, oz0 + Math.sin(ta) * .1, g5, 8)); st0.rotation.set(0, -ta, Math.PI / 2); }
+    var arm = new T.Group(); arm.position.set(ox0, .85, oz0); g5.add(arm); B(.1, .016, .022, copper, .05, 0, 0, arm); C(.025, .03, steel, 0, 0, 0, arm, 12);
+
+    // 06 · active part: 3-limb stepped core, clamps, windings (LV inner / HV outer), leads
+    // g6t (top yoke, top clamps, tie rods) and g6w (windings + leads) lift off for the "core & windings apart" view
+    var g6 = part([[6, 0, .2, 0]]), g6t = new T.Group(), g6w = new T.Group(); g6.add(g6t); g6.add(g6w);
+    var LX = [-.72, 0, .72], STEP = [[.3, .12], [.25, .22], [.18, .28], [.1, .31]];
+    STEP.forEach(function (sd) { B(1.78, .2, sd[1], core, 0, .42, 0, g6); B(1.78, .2, sd[1], core, 0, 1.52, 0, g6t);
+      LX.forEach(function (x) { B(sd[0], .9, sd[1], core, x, .97, 0, g6); }); });
+    [-1, 1].forEach(function (s) { B(2.24, .22, .035, paintD, 0, .42, s * .175, g6); B(2.24, .22, .035, paintD, 0, 1.52, s * .175, g6t); [-1.08, 1.08].forEach(function (x) { C(.014, 1.1, steel, x, .97, s * .175, g6t, 8); }); });   // tie rods outside the outer windings
+    LX.forEach(function (x) { C(.035, .04, steel, x, 1.44, 0, g6, 10); });                                                // leg tops (step-lap joint) show once the yoke is off
+    LX.forEach(function (x) {
+      var w = new T.Group(); w.position.set(x, .97, 0); g6w.add(w);
+      M(new T.CylinderGeometry(.33, .33, .84, 48, 1, true), paper, 0, 0, 0, w);
+      var inn = M(new T.CylinderGeometry(.25, .25, .84, 40, 1, true), paper, 0, 0, 0, w); inn.material = new T.MeshStandardMaterial({ map: paperT, roughness: .8, side: T.BackSide });
+      [-.43, .43].forEach(function (y) { var rg = M(new T.RingGeometry(.2, .35, 48), board, 0, y, 0, w); rg.rotation.x = y > 0 ? -Math.PI / 2 : Math.PI / 2; });
+      var cu = M(new T.RingGeometry(.205, .245, 40), copper, 0, .435, 0, w); cu.rotation.x = -Math.PI / 2;
+      for (var bk = 0; bk < 8; bk++) { var ba = bk / 8 * Math.PI * 2; B(.04, .05, .04, board, Math.cos(ba) * .3, .455, Math.sin(ba) * .3, w).rotation.y = -ba; }
+    });
+    HV.forEach(function (h, i) { pipe([[LX[i] + .2, 1.41, .2], [LX[i] + .12, 1.5, .24], [h[0], 1.6, h[1] + .02], [h[0], COV + .2, h[1]]], .016, paperL, g6w); });
+    pipe([[.72 + .3, 1.0, .1], [.95, 1.05, .25], [ox0 - .05, 1.0, oz0 - .06]], .012, copper, g6w);
+
+    // 07 · local control cabinet — unbolted with the tank lift, set down in front; its door opens on its own stop
+    var g7 = part([[4, -.35, -.5, 1.0]]), cw = .5, chh = .8, cd = .28, cxp = -.75, cyp = .95, czp = TW / 2 + cd / 2;
+    B(cw, chh, cd, paint, cxp, cyp, czp, g7); var hood = B(cw + .06, .03, cd + .08, paintD, cxp, cyp + chh / 2 + .03, czp + .02, g7); hood.rotation.x = .12;
+    B(.08, .05, cd, paintD, cxp - .17, cyp - chh / 2 - .025, czp, g7); B(.08, .05, cd, paintD, cxp + .17, cyp - chh / 2 - .025, czp, g7);
+    var face = document.createElement("canvas"); face.width = 256; face.height = 410; var fx = face.getContext("2d");
+    fx.fillStyle = "#d6d8d3"; fx.fillRect(0, 0, 256, 410); fx.fillStyle = "#111"; fx.font = "700 15px Arial"; fx.textAlign = "center"; fx.fillText("LOCAL CONTROL CABINET", 128, 26);
+    for (var r3 = 0; r3 < 3; r3++) for (var c3 = 0; c3 < 6; c3++) { fx.fillStyle = r3 ? "#fde8c8" : "#fbd9de"; fx.fillRect(18 + c3 * 37, 44 + r3 * 26, 33, 22); }
+    for (var mm = 0; mm < 3; mm++) { fx.fillStyle = "#f4f4f0"; fx.fillRect(22 + mm * 76, 140, 60, 60); fx.strokeStyle = "#111"; fx.strokeRect(22 + mm * 76, 140, 60, 60); fx.fillStyle = "#111"; fx.fillRect(28 + mm * 76, 208, 48, 9); }
+    ["#2aa65a", "#d93a3a", "#2aa65a", "#d93a3a", "#e7a91a"].forEach(function (cc, i) { fx.fillStyle = cc; fx.beginPath(); fx.arc(36 + i * 46, 252, 11, 0, 7); fx.fill(); fx.fillStyle = "#111"; fx.fillRect(22 + i * 46, 228, 28, 8); });
+    fx.fillStyle = "#2b333c"; fx.fillRect(16, 300, 224, 90); for (var tb = 0; tb < 24; tb++) { fx.fillStyle = "#bfbaad"; fx.fillRect(20 + tb * 9, 320, 8, 50); fx.fillStyle = "#fff"; fx.fillRect(20 + tb * 9, 338, 8, 10); fx.fillStyle = "#e8792b"; fx.fillRect(21 + tb * 9, 324, 6, 6); }
+    var ft = new T.CanvasTexture(face); ft.encoding = T.sRGBEncoding; ft.anisotropy = 4;
+    M(new T.PlaneGeometry(cw - .04, chh - .04), new T.MeshStandardMaterial({ map: ft, roughness: .55, metalness: .05 }), cxp, cyp, czp + cd / 2 + .002, g7);
+    var door = new T.Group(); door.position.set(cxp - cw / 2, cyp, czp + cd / 2 + .02); g7.add(door);
+    B(cw, chh, .025, paint, cw / 2, 0, 0, door); B(.02, .1, .03, steel, cw - .05, 0, .02, door);
+    [-.1, .1].forEach(function (dx) { var gg = Z(C(.07, .02, alu, cw / 2 + dx, .17, .018, door, 24)); var fc = M(new T.CircleGeometry(.06, 24), dialM, cw / 2 + dx, .17, .029, door); });
+    var cap2 = tex(128, 32, function (x) { x.fillStyle = "#f2f2ee"; x.fillRect(0, 0, 128, 32); x.fillStyle = "#111"; x.font = "700 13px Arial"; x.textAlign = "center"; x.fillText("OTI        WTI", 64, 21); });
+    M(new T.PlaneGeometry(.26, .05), plateM(cap2), cw / 2, .06, .014, door);
+
+    root.traverse(function (o) { if (o.isMesh) { o.castShadow = !mobile; o.receiveShadow = !mobile; o.userData.m0 = o.material; } });
+    // assemblies: 1 bushings · 2 conservator · 3 radiators (2 groups) · 4 tank · 5 OLTC (motor drive + insert) · 6 active part · 7 cabinet
+    // iso = where a part goes when it is isolated, ex = in the exploded view (the tank lifts — untanking — and the wall-mounted units are set down)
+    var KP = [1, 2, 3, 3, 4, 5, 5, 6, 7];
+    P.forEach(function (q, i) { q.k = KP[i]; q.ex = q.w[0][1].clone(); q.iso = q.k === 4 || i === 5 || q.k === 7 ? new T.Vector3() : q.ex.clone(); q.g.userData.k = q.k; q.gh = false; });
+    var GHOST = new T.MeshBasicMaterial({ color: 0x7f9bb8, transparent: true, opacity: .07, depthWrite: false, fog: false });
+    function ghost(q, on) { if (q.gh === on) return; q.gh = on; q.g.traverse(function (o) { if (o.isInstancedMesh) o.visible = !on; else if (o.isMesh) { o.material = on ? GHOST : o.userData.m0; o.castShadow = !on && !mobile; } }); }   // fins / bolts drop out: dozens of see-through layers read as fog
+    // label anchors, in each assembly's own frame (they travel with it)
+    var ANC = { 1: [g1, [-.3, COV + .05 + .45 + 1.3, HZ]], 2: [g2, [cx, cy + cr + .06, -.3]], 3: [g3i, [bxs[1], yT + .12, BW / 2]], 4: [g4, [-TL / 2 + .1, 1.5, TW / 2]], 5: [g5, [ox0, 1.66, oz0]], 6: [g6, [0, 1.64, .1]], 7: [g7, [cxp + cw / 2, cyp + chh / 2, czp + cd / 2]] };
+    var lbl = st.el.querySelector(".za-lbls"), svg = lbl && lbl.querySelector("svg"), LB = {}, NS = "http://www.w3.org/2000/svg";
+    Object.keys(ANC).forEach(function (k) {
+      var d = document.createElement("div"); d.className = "za-lb"; d.innerHTML = "<i>0" + k + "</i><b></b><span></span>"; d.querySelector("b").textContent = SHORT[k - 1];
+      d.addEventListener("click", function () { st.ctl && setView(st.ctl, { k: st.ctl.V.k === +k ? 0 : +k }, "ISOLATE " + PARTS[k - 1][2].toUpperCase()); });
+      var ln = document.createElementNS(NS, "line"), dot = document.createElementNS(NS, "circle"); dot.setAttribute("r", "3.5");
+      svg.appendChild(ln); svg.appendChild(dot); lbl.appendChild(d); LB[k] = { d: d, ln: ln, dot: dot, v: new T.Vector3() };
+    });
+    function labelText(k, m) { return k == 1 ? m.vg.toFixed(1) + " kV" : k == 2 ? "น้ำมัน " + m.oil.toFixed(0) + " %" : k == 3 ? (m.onaf ? "ONAF · พัดลม " + Math.round(m.fan * 100) + " %" : "ONAN") : k == 4 ? "น้ำมัน " + m.to.toFixed(0) + " °C" : k == 5 ? tapText(m.n) : k == 6 ? "จุดร้อน " + m.hs.toFixed(0) + " °C" : "OTI / WTI"; }
+    // camera presets per view: focus point + offset (→ yaw, pitch, distance); the visitor's drag / zoom adds to it
+    var PRE = { 0: [[-.1, 1.45, -.35], [8.2, 4.0, -7.4]], 1: [[-.3, 3.15, 1.4], [2.9, .7, 3.9]], 2: [[2.15, 2.55, -.1], [3.0, 1.5, 3.4]], 3: [[-.15, 1.0, -2.5], [2.2, 1.0, -3.6]], 4: [[-.2, 1.2, 0], [5.6, 2.6, 6.8]],
+      5: [[ox0 + .15, 1.15, 1.42], [2.0, .6, 2.7]], 6: [[0, 1.1, 0], [3.9, 1.7, 5.2]], 7: [[cxp, cyp, czp + .3], [1.3, .45, 2.5]], ex: [[.1, 2.1, -.3], [9.0, 4.6, 11.2]], sp: [[0, 1.9, 0], [4.4, 1.6, 6.4]], xr: [[0, 1.2, 0], [5.6, 2.6, 6.6]] };
+    function sph(o) { var d = Math.sqrt(o[0] * o[0] + o[1] * o[1] + o[2] * o[2]); return { yaw: Math.atan2(o[0], o[2]), pit: Math.asin(o[1] / d), d: d * (mobile ? 1.45 : 1) }; }
+    var CV = { f: new T.Vector3(0, 1.45, 0), yaw: 0, pit: 0, d: 10 }, TG = { f: new T.Vector3(), yaw: 0, pit: 0, d: 10 }, U = { yaw: 0, pit: 0, z: 1 }, camN = -1;
+    (function () { var s = sph(PRE[0][1]); CV.yaw = TG.yaw = s.yaw; CV.pit = TG.pit = s.pit; CV.d = TG.d = s.d; TG.f.set(-.1, 1.45, -.35); CV.f.set(-.1, 1.45, -.35); })();
+    function aim(V) { var p = PRE[V.ex ? "ex" : V.sp ? "sp" : V.k ? V.k : V.xr ? "xr" : 0], s = sph(p[1]); TG.f.set(p[0][0], p[0][1], p[0][2]); TG.yaw = s.yaw; TG.pit = s.pit; TG.d = s.d; if (!st.ctl.user) { U.yaw = 0; U.pit = 0; U.z = 1; } }
+    var comp = null, bokeh = null;
+    if (!mobile && !still && T.EffectComposer && T.BokehPass) { try { comp = new T.EffectComposer(R); comp.addPass(new T.RenderPass(scene, cam)); bokeh = new T.BokehPass(scene, cam, { focus: 8, aperture: .00008, maxblur: .004, width: 1, height: 1 }); comp.addPass(bokeh); } catch (e) { comp = null; } }
+    var W = 1, H = 1, ox = 0, oy = 0;
+    function size() { W = st.el ? st.el.clientWidth : innerWidth; H = st.el ? st.el.clientHeight : innerHeight; R.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); comp && comp.setSize(W, H); }
+    size(); addEventListener("resize", size);
+    // input: drag = orbit, click = isolate the part under the pointer, wheel = speed up the tour (ctrl / pinch = zoom), arrow keys = faster
+    var el = st.el, ray = new T.Raycaster(), pv = new T.Vector2(), drag = null, tick = 0, slow = 0, lastN = -1, popT = 0;
+    function pick(x, y) { var r = cv.getBoundingClientRect(); pv.set((x - r.left) / r.width * 2 - 1, -(y - r.top) / r.height * 2 + 1); ray.setFromCamera(pv, cam); var hit = ray.intersectObjects(root.children, true)[0], o = hit && hit.object; while (o && o.userData.k == null) o = o.parent; return o ? o.userData.k : 0; }
+    function onDown(e) { drag = { x: e.clientX, y: e.clientY, moved: 0 }; cv.setPointerCapture && cv.setPointerCapture(e.pointerId); }
+    function onMove(e) {
+      if (drag) { var dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.moved += Math.abs(dx) + Math.abs(dy); drag.x = e.clientX; drag.y = e.clientY;
+        if (drag.moved > 4) { U.yaw -= dx * .0065; U.pit = Math.max(-.5, Math.min(.9, U.pit + dy * .004)); if (!drag.took) { drag.took = 1; take(st.ctl, "ORBIT VIEW"); } } return; }
+      if (!mobile && ++tick % 3 === 0) { var k = pick(e.clientX, e.clientY); st.ctl.hover = k; cv.style.cursor = k ? "pointer" : "grab"; }
+    }
+    function onUp(e) { if (!drag) return; var d = drag; drag = null; if (d.moved <= 4) { var k = pick(e.clientX, e.clientY), C = st.ctl; setView(C, { k: k && C.V.k !== k ? k : 0 }, k ? "ISOLATE " + PARTS[k - 1][2].toUpperCase() : "SHOW WHOLE UNIT"); } }
+    function onWheel(e) { if (e.target.closest && e.target.closest(".za-side,.za-p")) return; e.preventDefault(); if (e.ctrlKey) { U.z = Math.max(.45, Math.min(1.8, U.z * Math.exp(e.deltaY * .004))); st.ctl.user || take(st.ctl, "ZOOM"); return; } st.ctl.boost = Math.min(10, st.ctl.boost + Math.min(120, Math.abs(e.deltaY || e.deltaX || 0)) * .03); }
+    var ty = null;
+    function onTouch(e) { if (st.mode !== "intro" || !e.touches[0] || e.target !== cv) return; var y = e.touches[0].clientY; if (ty !== null && !drag) st.ctl.boost = Math.min(10, st.ctl.boost + Math.abs(y - ty) * .06); ty = y; }
+    function onKey(e) { if (st.mode === "intro" && /Arrow(Down|Right)|PageDown/.test(e.key) && !/INPUT|TEXTAREA|BUTTON/.test(e.target.tagName)) st.ctl.boost = Math.min(10, st.ctl.boost + 2.5); }
+    cv.addEventListener("pointerdown", onDown); cv.addEventListener("pointermove", onMove); cv.addEventListener("pointerup", onUp); cv.addEventListener("pointercancel", function () { drag = null; });
+    cv.addEventListener("dblclick", function () { U.yaw = 0; U.pit = 0; U.z = 1; });
+    el.addEventListener("wheel", onWheel, { passive: false }); el.addEventListener("touchmove", onTouch, { passive: true }); el.addEventListener("touchend", function () { ty = null; }); el.addEventListener("keydown", onKey);
+    function pop() {
+      var fl = el.querySelector(".za-flash"); if (!fl) return; fl.classList.remove("go"); void fl.offsetWidth; fl.classList.add("go"); popT = 1;
+      try { var A = window.__zqAC || (window.__zqAC = new (window.AudioContext || window.webkitAudioContext)()); if (A.state === "running") { var o = A.createOscillator(), g = A.createGain(); o.type = "square"; o.frequency.value = 1900; g.gain.setValueAtTime(.06, A.currentTime); g.gain.exponentialRampToValueAtTime(.0001, A.currentTime + .06); o.connect(g).connect(A.destination); o.start(); o.stop(A.currentTime + .07); } } catch (e) {}
+    }
+    var pW = new T.Vector3();
+    function labels(C) {
+      if (!svg) return; var V = C.V, show = V.lb && !(mobile && st.mode === "form"), cxs = W / 2;
+      Object.keys(LB).forEach(function (k) {
+        var L = LB[k], a = ANC[k], vis = show && (!V.k || V.k === +k) && !(mobile && !V.k);
+        if (vis) { L.v.set(a[1][0], a[1][1], a[1][2]); a[0].localToWorld(L.v); pW.copy(L.v).project(cam); vis = pW.z < 1 && Math.abs(pW.x) < 1.05 && Math.abs(pW.y) < 1.05; }
+        L.d.style.display = vis ? "" : "none"; L.ln.style.display = L.dot.style.display = vis ? "" : "none"; if (!vis) return;
+        var x = (pW.x + 1) / 2 * W, y = (1 - pW.y) / 2 * H, right = x > cxs, lx = x + (right ? 46 : -46), ly = y - 42;
+        L.d.style.transform = "translate(" + (right ? lx : lx) + "px," + ly + "px) translate(" + (right ? "0" : "-100%") + ",-50%)";
+        L.d.classList.toggle("hov", C.hover === +k || V.k === +k);
+        var sp = L.d.querySelector("span"), t = labelText(k, C.m); sp.textContent !== t && (sp.textContent = t);
+        L.ln.setAttribute("x1", x); L.ln.setAttribute("y1", y); L.ln.setAttribute("x2", lx); L.ln.setAttribute("y2", ly); L.dot.setAttribute("cx", x); L.dot.setAttribute("cy", y);
+      });
+    }
+    var lastMode = "", sep = 0;
+    function draw(C, dt, now) {
+      var V = C.V;
+      if (st.mode !== lastMode) { lastMode = st.mode; camN = -1; }
+      var m = C.m, kk = still ? 1 : 1 - Math.exp(-dt * 3), apart = 0;
+      P.forEach(function (q) { var tg = V.ex ? q.ex : V.k === q.k ? q.iso : ZERO; q.g.position.lerp(tg, kk); var L = q.ex.length(); L && (apart = Math.max(apart, q.g.position.length() / L));
+        ghost(q, !V.ex && ((V.k && V.k !== q.k) || (q.k === 4 && V.xr && V.k !== 4))); });
+      C.apart = apart * 100;
+      door.rotation.y += ((V.k === 7 || V.ex ? -1.9 : 0) - door.rotation.y) * kk;
+      var spT = V.sp ? 1 : 0; sep = still ? spT : sep + Math.max(-dt / 2.6, Math.min(dt / 2.6, spT - sep)); C.sep = sep;
+      var e1 = Math.min(1, sep * 2), e2 = Math.max(0, sep * 2 - 1), es = function (t) { return t * t * (3 - 2 * t); };
+      g6t.position.y = 1.55 * es(e1); g6w.position.y = 1.02 * es(e2);
+      if (!still) fans.forEach(function (f, i) { f.rotation.x += dt * m.fan * (15 + i); });
+      arm.rotation.y += (-tapAng(m.n) - arm.rotation.y) * (still ? 1 : Math.min(1, dt * 8)); if (m.n !== lastN) { lastN = m.n; mdDraw(m.n); }
+      core.emissiveIntensity = (V.k === 6 || V.xr ? .12 + (still ? 0 : .06 * Math.sin(now / 160)) : 0) * Math.min(1.4, m.s / TR.S + .4);
+      if (popT) { popT = Math.max(0, popT - dt * 3); var sc = 1 + .025 * Math.sin(popT * Math.PI); root.scale.set(sc, sc, sc); }
+      // camera
+      if (C.cam !== camN) { camN = C.cam; aim(V); }
+      if (V.tt && !still && !drag) U.yaw += dt * .14;
+      var ck = still ? 1 : 1 - Math.exp(-dt * 2.2), dy = TG.yaw - CV.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      CV.f.lerp(TG.f, ck); CV.yaw += dy * ck; CV.pit += (TG.pit - CV.pit) * ck; CV.d += (TG.d - CV.d) * ck;
+      var yw = CV.yaw + U.yaw, pt = Math.max(-.2, Math.min(1.25, CV.pit + U.pit)), d = CV.d * U.z;
+      cam.position.set(CV.f.x + d * Math.cos(pt) * Math.sin(yw), Math.max(.15, CV.f.y + d * Math.sin(pt)), CV.f.z + d * Math.cos(pt) * Math.cos(yw)); cam.lookAt(CV.f);
+      // between the two panel columns on the first page, left of the form on the second, under the header on a phone
+      var oxT = mobile ? 0 : st.mode === "form" ? .07 : 0, oyT = mobile && st.mode === "intro" ? -.06 : 0;
+      ox += (oxT - ox) * (still ? 1 : Math.min(1, dt * 3)); oy += (oyT - oy) * (still ? 1 : Math.min(1, dt * 3));
+      ox || oy ? cam.setViewOffset(W, H, W * ox, H * oy, W, H) : cam.clearViewOffset();
+      if (bokeh) bokeh.uniforms.focus.value = cam.position.distanceTo(CV.f);
+      comp ? comp.render(dt) : R.render(scene, cam);
+      labels(C);
+      slow = slow * .95 + (dt > .024 ? 1 : 0) * .05;
+      if (++tick > 90 && slow > .5) { if (comp) { comp = null; bokeh = null; slow = 0; } else if (R.getPixelRatio() > 1) { R.setPixelRatio(1); size(); slow = 0; } }
+    }
+    requestAnimationFrame(function () { cv.classList.add("on"); });
+    return {
+      draw: draw, pop: pop, mode: function () {},
+      dispose: function () { try { removeEventListener("resize", size); el.removeEventListener("wheel", onWheel); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); env && env.dispose(); pm.dispose(); R.dispose(); R.forceContextLoss && R.forceContextLoss(); } catch (e) {} }
+    };
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", function () { info(); }); else info();
+})();
+</script>
+<!-- zq-auth:end -->

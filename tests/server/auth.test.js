@@ -105,7 +105,7 @@ c.authUserAction('ADM','somchai@example.co.th','user');
 c.authSaveCfg('ADM',{on:false});c=mk();c.getPulse=()=>({ok:2});T('sign-in off: pages work without a session',c.api('', 'getPulse',[]).ok===2);
 T('sign-in off: console call still refused',/AUTH_REQUIRED/.test(E(()=>mk().getSchedules())));
 // ── every page call is on the list ──
-const html=fs.readFileSync(path.join(ROOT,'index.html'),'utf8'),pub=new Set();fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).forEach(f=>{for(const m of fs.readFileSync(path.join(ROOT,f),'utf8').matchAll(/^function ([A-Za-z0-9]+)\(/gm))pub.add(m[1])});
+const html=require('../tools/page.js')(),pub=new Set();fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).forEach(f=>{for(const m of fs.readFileSync(path.join(ROOT,f),'utf8').matchAll(/^function ([A-Za-z0-9]+)\(/gm))pub.add(m[1])});
 const lits=new Set([...html.matchAll(/["']([A-Za-z][A-Za-z0-9]+)["']/g)].map(m=>m[1]));
 const miss=[...pub].filter(f=>lits.has(f)&&!c.API_FNS[f]&&!c.AUTH_OPEN[f]&&!c.AUTH_FNS[f]&&!['doGet','api','getOrderApprovalView','actOrderApproval'].includes(f));
 T('every function the page names is on API_FNS',!miss.length,miss);

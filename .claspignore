@@ -1,6 +1,8 @@
-# clasp pushes only what Apps Script runs: every .gs file, the two pages and the manifest
+# clasp pushes only what Apps Script runs: every .gs file, the page (index.html + its ui_*.html parts),
+# the order approval page and the manifest
 **/**
 !*.gs
 !index.html
+!ui_*.html
 !OrderApprovalPage.html
 !appsscript.json

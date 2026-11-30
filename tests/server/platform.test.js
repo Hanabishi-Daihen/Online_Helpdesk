@@ -79,4 +79,10 @@ T('unit: users read, only Admin saves',!!u3.getUnitCfg('').cfg&&/Admin only/.tes
  run({ok:false,msg:'x'});run({ok:true});T('sync alert: one failure then OK → no mail at all',M.length===2);
  x.isAdmin_=()=>true;x.audit_=()=>{};x.saveSyncAlertTo('','-');run({ok:false,msg:'a'});run({ok:false,msg:'b'});T('sync alert: switched off ("-") → no mail',M.length===2&&x.syncAlertInfo_().off);
  x.saveSyncAlertTo('','store@example.co.th, bad');T('sync alert: own recipients, bad addresses dropped',JSON.stringify(x.syncAlertTo_())==='["store@example.co.th"]');}
+// the page in parts: uiPage_() joins index.html + ui_*.html exactly like the tests' page.js (no templating)
+{const x=mk();x.HtmlService={createHtmlOutputFromFile:n=>({getContent:()=>fs.readFileSync(path.join(ROOT,n+'.html'),'utf8')})};
+ const pg=x.uiPage_(),want=require('../tools/page.js')();
+ T('page: the parts join into the whole page, nothing left to include',pg===want&&!/<!--@include/.test(pg)&&pg.length>1e6&&/zqStatPage=/.test(pg)&&/zq-auth:start/.test(pg),[pg.length,want.length]);
+ const parts=fs.readFileSync(path.join(ROOT,'index.html'),'utf8').match(/<!--@include ([\w-]+)-->/g).map(m=>m.slice(13,-3));
+ T('page: every part is pushed by clasp (.claspignore lets ui_*.html through)',parts.length===9&&parts.every(n=>/^ui_/.test(n))&&/!ui_\*\.html/.test(fs.readFileSync(path.join(ROOT,'.claspignore'),'utf8')),parts);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

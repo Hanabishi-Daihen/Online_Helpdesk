@@ -57,7 +57,7 @@ function ltLog_(rows, day) {
   if (log.length) { if (sh.getMaxRows() < log.length + 1) sh.insertRowsAfter(sh.getMaxRows(), log.length + 1 - sh.getMaxRows()); var rg = sh.getRange(2, 1, log.length, LT_HEAD.length); rg.setNumberFormat('@'); rg.setValues(log); }
   schedProp_('LT_PN', String(rows.length));
   if (!schedProp_('LT_START')) schedProp_('LT_START', day);
-  if (add || closed) dataBump_('LT_VER');
+  if (add || closed) { try { SpreadsheetApp.flush(); } catch (e) {} PropertiesService.getScriptProperties().setProperty('LT_VER', Utilities.getUuid().substring(0, 18)); }   // unique: two runs in one millisecond still differ
   __ltStats = null;
   return { add: add, closed: closed, rows: log.length, complete: complete };
 }

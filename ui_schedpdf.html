@@ -1,0 +1,321 @@
+  <script>/* Schedule PDF Export — ตารางงานการผลิต (ตาราง / ปฏิทิน / Gantt)
+ * window.zqExportPdf(mode, items, procMap, ctx)
+ *   mode    : 'table' | 'calendar' | 'gantt'  (current view)
+ *   items   : filtered ScheduleItem[] currently shown in the view
+ *   procMap : { CODE: {code,name,color} }
+ *   ctx     : { month: Date, from: 'yyyy-mm-dd', to: 'yyyy-mm-dd', q: string }
+ * Builds a print-ready report and opens the browser print dialog → "Save as PDF".
+ */
+(function () {
+  var DAY = 864e5;
+  var TH_MONTH = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+  var TH_MON = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  var TH_DOW = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'];
+  var MODE_LABEL = { table: 'ตาราง', calendar: 'ปฏิทิน', gantt: 'Gantt' };
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return (n < 10 ? '0' : '') + n; }
+  function day0(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
+  function parse(v) {
+    if (!v) return null;
+    if (v instanceof Date) return isNaN(v) ? null : day0(v);
+    var s = String(v).trim(), m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) return new Date(+m[1], +m[2] - 1, +m[3]).getTime();
+    m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})/);
+    if (m) { var y = +m[3]; if (y > 2400) y -= 543; else if (y < 100) y += 2000; return new Date(y, +m[2] - 1, +m[1]).getTime(); }
+    var d = new Date(s); return isNaN(d) ? null : day0(d);
+  }
+  function fmt(t) { if (t == null) return '–'; var d = new Date(t); return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear(); }
+  function fmtShort(t) { var d = new Date(t); return d.getDate() + ' ' + TH_MON[d.getMonth()]; }
+  function iso(t) { var d = new Date(t); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function today() { return day0(new Date()); }
+
+  function procOf(it, pm) {
+    var c = String(it.process || '').trim().toUpperCase();
+    return (pm && pm[c]) || { code: it.process || '-', name: it.processFull || it.process || '-', color: '#8e8b82' };
+  }
+  function norm(items) {
+    return (items || []).map(function (it) {
+      var s = parse(it.start), f = parse(it.finish);
+      if (s != null && f != null && f < s) { var x = s; s = f; f = x; }
+      return { it: it, s: s, f: f, dl: parse(it.newDelivery), ap: parse(it.actualPlanDelivery) };
+    });
+  }
+  function status(r, t) {
+    if (r.s == null && r.f == null) return { k: 'na', l: 'ไม่ระบุวัน' };
+    if (r.f != null && r.f < t) return { k: 'done', l: 'เสร็จตามแผน' };
+    if (r.s != null && r.s > t) return { k: 'wait', l: 'รอเริ่ม' };
+    return { k: 'run', l: 'กำลังผลิต' };
+  }
+  function risk(r) { return r.dl != null && r.f != null && r.f > r.dl; }
+  function overlaps(r, a, b) { var s = r.s != null ? r.s : r.f, f = r.f != null ? r.f : r.s; return s != null && s <= b && f >= a; }
+  function groupBy(rows) {
+    var map = {}, order = [];
+    rows.forEach(function (r) { var k = r.it.id || r.it.title || '-'; if (!map[k]) { map[k] = []; order.push(k); } map[k].push(r); });
+    return order.map(function (k) { return { id: k, rows: map[k] }; });
+  }
+  function sortRows(rows) { return rows.slice().sort(function (a, b) { return (a.s || 9e15) - (b.s || 9e15) || String(a.it.id).localeCompare(String(b.it.id)); }); }
+
+  /* ── shared pieces ─────────────────────────────────────────── */
+  function css(size, orient) {
+    return '@page{size:' + size + ' ' + orient + ';margin:10mm 9mm 12mm}' + (window.zqLogoCss || '') + 'table.zq-eq td,table.zq-eq th{overflow-wrap:anywhere}' +
+      '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      'body{margin:0;font-family:Sarabun,"Segoe UI",Tahoma,sans-serif;color:#141413;font-size:9pt;background:#fff}' +
+      '.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #cc785c;padding-bottom:6px;margin-bottom:8px}' +
+      '.hd .co{font-size:8pt;letter-spacing:.12em;color:#cc785c;font-weight:700}.hd h1{margin:2px 0 0;font-size:16pt;line-height:1.2}' +
+      '.hd .sub{color:#6c6a64;font-size:9pt}.hd .meta{text-align:right;font-size:8pt;color:#6c6a64;line-height:1.5}' +
+      '.kpi{display:flex;gap:6px;margin:0 0 8px}.kpi div{flex:1;border:1px solid #e6dfd8;border-radius:6px;padding:4px 8px;background:#faf9f5}' +
+      '.kpi b{display:block;font-size:14pt;line-height:1.1}.kpi small{color:#6c6a64;font-size:7.5pt}' +
+      '.kpi .run b{color:#2563eb}.kpi .done b{color:#059669}.kpi .wait b{color:#92400e}.kpi .risk b{color:#be123c}' +
+      '.lg{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:7.5pt;color:#3d3d3a;margin:0 0 8px}.lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:3px;vertical-align:-1px}' +
+      'table{border-collapse:collapse;width:100%}thead{display:table-header-group}tr{page-break-inside:avoid}' +
+      '.chip{display:inline-block;padding:0 5px;border-radius:3px;color:#fff;font-weight:700;font-size:7.5pt;white-space:nowrap}' +
+      '.st{display:inline-block;padding:0 5px;border-radius:9px;font-size:7pt;font-weight:700;white-space:nowrap}' +
+      '.st.done{background:#d1fae5;color:#065f46}.st.run{background:#dbeafe;color:#1e40af}.st.wait{background:#fef3c7;color:#92400e}.st.na{background:#eee;color:#666}' +
+      '.rk{color:#be123c;font-weight:700}' +
+      '.sign{display:flex;gap:18px;margin-top:16px;page-break-inside:avoid}.sign div{flex:1;text-align:center;font-size:8pt;color:#3d3d3a}' +
+      '.sign div:before{content:"";display:block;border-bottom:1px dotted #8e8b82;height:28px;margin-bottom:3px}' +
+      '.ft{margin-top:8px;font-size:7pt;color:#8e8b82;display:flex;justify-content:space-between}' +
+      '.pb{page-break-before:always}.empty{padding:30px;text-align:center;color:#6c6a64;border:1px dashed #e6dfd8;border-radius:8px}' +
+      '.mono{font-family:"JetBrains Mono",Consolas,monospace}';
+  }
+  function header(title, sub, opt) {
+    var d = new Date();
+    return (window.zqLogoHead ? window.zqLogoHead() : '') + '<div class="hd"><div><div class="co">PRODUCTION SCHEDULE</div><h1>' + esc(title) + '</h1>' +
+      '<div class="sub">' + esc(sub) + '</div></div><div class="meta">มุมมอง: ' + MODE_LABEL[opt.mode] +
+      (opt.q ? '<br>ค้นหา: “' + esc(opt.q) + '”' : '') +
+      '<br>พิมพ์เมื่อ ' + fmt(d.getTime()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + '</div></div>';
+  }
+  function kpis(rows, t) {
+    var c = { run: 0, done: 0, wait: 0 }, rk = 0, jobs = {};
+    rows.forEach(function (r) { var s = status(r, t).k; if (c[s] != null) c[s]++; if (risk(r) && s !== 'done') rk++; jobs[r.it.id] = 1; });
+    return '<div class="kpi"><div><b>' + Object.keys(jobs).length + '</b><small>งาน (Project)</small></div>' +
+      '<div><b>' + rows.length + '</b><small>รายการ Process</small></div>' +
+      '<div class="run"><b>' + c.run + '</b><small>กำลังผลิต</small></div>' +
+      '<div class="wait"><b>' + c.wait + '</b><small>รอเริ่ม</small></div>' +
+      '<div class="done"><b>' + c.done + '</b><small>เสร็จตามแผน</small></div>' +
+      '<div class="risk"><b>' + rk + '</b><small>เสี่ยงส่งมอบล่าช้า</small></div></div>';
+  }
+  function legend(rows, pm) {
+    var seen = {}, out = [];
+    rows.forEach(function (r) { var p = procOf(r.it, pm); if (!seen[p.code]) { seen[p.code] = 1; out.push(p); } });
+    return '<div class="lg">' + out.map(function (p) { return '<span><i style="background:' + esc(p.color) + '"></i><b>' + esc(p.code) + '</b> ' + esc(p.name) + '</span>'; }).join('') + '</div>';
+  }
+  function chip(p) { return '<span class="chip" style="background:' + esc(p.color) + '">' + esc(p.code) + '</span>'; }
+  function sign() { return '<div class="sign"><div>ผู้จัดทำ (Planner)</div><div>ผู้ตรวจสอบ (Production)</div><div>ผู้อนุมัติ (Manager)</div></div>'; }
+  function rangeText(a, b) { return a != null && b != null ? 'ช่วงวันที่ ' + fmt(a) + ' – ' + fmt(b) : 'ทุกช่วงวันที่'; }
+
+  /* ── 1) TABLE report: grouped by project, A4 landscape ─────── */
+  function tableReport(rows, pm, o) {
+    var t = today(), groups = groupBy(sortRows(rows));
+    var h = header(o.title || 'รายงานตารางงานการผลิต', rangeText(o.a, o.b), o) + kpis(rows, t) + legend(rows, pm);
+    if (!rows.length) return h + '<div class="empty">ไม่มีข้อมูลในช่วงที่เลือก</div>';
+    h += '<style>.tb th{background:#141413;color:#fff;font-size:7.5pt;padding:4px;text-align:left;font-weight:600}' +
+      '.tb td{border-bottom:1px solid #eee;padding:3px 4px;vertical-align:top;font-size:8pt}.tb .gp td{background:#f5f0e8;border-top:1.5px solid #cc785c;font-weight:700;font-size:8.5pt}' +
+      '.tb .gp span{font-weight:400;color:#6c6a64;margin-left:8px}.tb .n{text-align:right}.tb .nt{color:#6c6a64;font-size:7pt}</style>' +
+      '<table class="tb"><thead><tr><th style="width:24px">#</th><th>Process</th><th>เริ่ม</th><th>เสร็จ</th><th class="n">วัน</th><th>สถานะ</th><th>New Delivery</th><th>Actual Plan</th>' +
+      (o.notes ? '<th>หมายเหตุ</th>' : '') + '</tr></thead><tbody>';
+    var n = 0;
+    groups.forEach(function (g) {
+      var f = g.rows[0].it, mx = Math.max.apply(null, g.rows.map(function (r) { return r.f || 0; }));
+      h += '<tr class="gp"><td colspan="' + (o.notes ? 9 : 8) + '">' + esc(g.id) +
+        '<span>' + [f.customer && 'ลูกค้า: ' + f.customer, f.purchaser && 'ผู้สั่งซื้อ: ' + f.purchaser, f.mva && f.mva + ' MVA', f.ratingVolt && f.ratingVolt + ' kV']
+          .filter(Boolean).map(esc).join(' · ') + '</span><span style="float:right">' + g.rows.length + ' process · จบแผน ' + (mx ? fmt(mx) : '–') + '</span></td></tr>';
+      g.rows.forEach(function (r) {
+        var p = procOf(r.it, pm), st = status(r, t), d = r.s != null && r.f != null ? Math.round((r.f - r.s) / DAY) + 1 : '';
+        h += '<tr><td class="n">' + (++n) + '</td><td>' + chip(p) + ' ' + esc(p.name) + '</td><td>' + fmt(r.s) + '</td><td>' + fmt(r.f) + '</td><td class="n">' + d +
+          '</td><td><span class="st ' + st.k + '">' + st.l + '</span></td><td' + (risk(r) ? ' class="rk"' : '') + '>' + (r.dl != null ? fmt(r.dl) : esc(r.it.newDelivery || '–')) + (risk(r) ? ' ⚠' : '') +
+          '</td><td>' + (r.ap != null ? fmt(r.ap) : esc(r.it.actualPlanDelivery || '–')) + '</td>' + (o.notes ? '<td class="nt">' + esc(r.it.notes || '') + '</td>' : '') + '</tr>';
+      });
+    });
+    return h + '</tbody></table><div class="ft"><span>⚠ = วันเสร็จตามแผนเกินกำหนด New Delivery</span><span>รวม ' + groups.length + ' งาน / ' + rows.length + ' รายการ</span></div>' + sign();
+  }
+
+  /* ── 2) CALENDAR report: one month per page + monthly agenda ── */
+  function calendarReport(rows, pm, o) {
+    var t = today(), out = '', first = new Date(o.a), last = new Date(o.b);
+    var m = new Date(first.getFullYear(), first.getMonth(), 1);
+    var css2 = '<style>.cal{table-layout:fixed}.cal th{background:#141413;color:#fff;font-size:8pt;padding:3px}.cal th.we{background:#a9583e}' +
+      '.cal td{border:1px solid #e6dfd8;height:' + (o.size === 'A3' ? 120 : 82) + 'px;vertical-align:top;padding:2px 3px;overflow:hidden}' +
+      '.cal td.o{background:#faf9f5;color:#bbb}.cal td.td{outline:2px solid #cc785c;outline-offset:-2px}.cal .dn{font-weight:700;font-size:8.5pt}' +
+      '.cal .e{display:block;font-size:6.8pt;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-left:3px solid;padding-left:2px;margin-top:1px}' +
+      '.cal .more{font-size:6.5pt;color:#6c6a64}.ag td{border-bottom:1px solid #eee;padding:2px 4px;font-size:7.8pt}.ag th{text-align:left;font-size:7.5pt;border-bottom:1.5px solid #141413;padding:2px 4px}' +
+      'h2{font-size:11pt;margin:10px 0 4px}</style>';
+    var maxPer = o.size === 'A3' ? 7 : 4, page = 0;
+    while (m.getTime() <= last.getTime()) {
+      var y = m.getFullYear(), mo = m.getMonth(), a = m.getTime(), b = new Date(y, mo + 1, 0).getTime();
+      var mrows = sortRows(rows.filter(function (r) { return overlaps(r, a, b) || (r.dl != null && r.dl >= a && r.dl <= b); }));
+      var ev = {};
+      function push(k, html) { (ev[k] = ev[k] || []).push(html); }
+      mrows.forEach(function (r) {
+        var p = procOf(r.it, pm), lbl = esc(r.it.id) + ' ' + esc(p.code);
+        if (r.s != null && r.s >= a && r.s <= b) push(r.s, '<span class="e" style="border-color:' + esc(p.color) + '">▶ ' + lbl + '</span>');
+        if (r.f != null && r.f >= a && r.f <= b && r.f !== r.s) push(r.f, '<span class="e" style="border-color:' + esc(p.color) + '">■ ' + lbl + '</span>');
+        if (r.dl != null && r.dl >= a && r.dl <= b) push(r.dl, '<span class="e" style="border-color:#be123c;color:#be123c">◆ ส่งมอบ ' + esc(r.it.id) + '</span>');
+      });
+      // de-dupe delivery markers (one per project per day)
+      Object.keys(ev).forEach(function (k) { ev[k] = ev[k].filter(function (x, i, arr) { return arr.indexOf(x) === i; }); });
+      out += (page++ ? '<div class="pb"></div>' : '') + header(o.title || 'ปฏิทินงานการผลิต', 'ประจำเดือน ' + TH_MONTH[mo] + ' ' + (y + 543) + ' (' + y + ')', o) +
+        kpis(mrows, t) + legend(mrows, pm) +
+        '<table class="cal"><thead><tr>' + TH_DOW.map(function (d, i) { return '<th' + (i === 0 || i === 6 ? ' class="we"' : '') + '>' + d + '</th>'; }).join('') + '</tr></thead><tbody><tr>';
+      var start = new Date(y, mo, 1 - new Date(y, mo, 1).getDay());
+      for (var i = 0; i < 42; i++) {
+        var d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i), k = d.getTime(), inM = d.getMonth() === mo;
+        if (i && i % 7 === 0) { if (!inM && d.getDate() < 8) break; out += '</tr><tr>'; }
+        var e = inM ? (ev[k] || []) : [];
+        out += '<td class="' + (inM ? '' : 'o') + (k === t ? ' td' : '') + '"><div class="dn">' + d.getDate() + '</div>' + e.slice(0, maxPer).join('') +
+          (e.length > maxPer ? '<div class="more">+' + (e.length - maxPer) + ' รายการ</div>' : '') + '</td>';
+      }
+      out += '</tr></tbody></table><div class="ft"><span>▶ เริ่ม Process · ■ เสร็จ Process · ◆ กำหนดส่งมอบ (New Delivery)</span><span>' + mrows.length + ' รายการในเดือนนี้</span></div>';
+      // agenda page
+      out += '<div class="pb"></div><h2>รายละเอียดงานเดือน ' + TH_MONTH[mo] + ' ' + (y + 543) + '</h2>' +
+        (mrows.length ? '<table class="ag"><thead><tr><th>Project</th><th>ลูกค้า</th><th>Process</th><th>เริ่ม</th><th>เสร็จ</th><th>สถานะ</th><th>New Delivery</th></tr></thead><tbody>' +
+          mrows.map(function (r) {
+            var p = procOf(r.it, pm), st = status(r, t);
+            return '<tr><td><b>' + esc(r.it.id) + '</b></td><td>' + esc(r.it.customer || '') + '</td><td>' + chip(p) + ' ' + esc(p.name) + '</td><td>' + fmt(r.s) + '</td><td>' + fmt(r.f) +
+              '</td><td><span class="st ' + st.k + '">' + st.l + '</span></td><td' + (risk(r) ? ' class="rk"' : '') + '>' + fmt(r.dl) + (risk(r) ? ' ⚠' : '') + '</td></tr>';
+          }).join('') + '</tbody></table>' : '<div class="empty">ไม่มีงานในเดือนนี้</div>');
+      m = new Date(y, mo + 1, 1);
+    }
+    return css2 + out + sign();
+  }
+
+  /* ── 3) GANTT report: timeline bars per project/process ─────── */
+  function ganttReport(rows, pm, o) {
+    var t = today(), a = o.a, b = o.b, days = Math.round((b - a) / DAY) + 1;
+    rows = sortRows(rows.filter(function (r) { return overlaps(r, a, b); }));
+    var h = header(o.title || 'แผนงานการผลิต (Gantt Chart)', rangeText(a, b) + ' · ' + days + ' วัน', o) + kpis(rows, t) + legend(rows, pm);
+    if (!rows.length) return h + '<div class="empty">ไม่มีงานในช่วงที่เลือก</div>';
+    var unit = days > 120 ? 'month' : days > 45 ? 'week' : 'day';
+    function pct(x) { return ((x - a) / DAY / days * 100).toFixed(3) + '%'; }
+    // scale header
+    var top = '', bot = '';
+    for (var mm = new Date(new Date(a).getFullYear(), new Date(a).getMonth(), 1); mm.getTime() <= b; mm = new Date(mm.getFullYear(), mm.getMonth() + 1, 1)) {
+      var s0 = Math.max(mm.getTime(), a), e0 = Math.min(new Date(mm.getFullYear(), mm.getMonth() + 1, 0).getTime(), b);
+      top += '<div class="sc" style="left:' + pct(s0) + ';width:' + ((e0 - s0) / DAY + 1) / days * 100 + '%">' + TH_MONTH[mm.getMonth()] + ' ' + (mm.getFullYear() + 543) + '</div>';
+    }
+    var grid = '';
+    for (var d = a; d <= b; d += DAY) {
+      var dt = new Date(d), wd = dt.getDay();
+      if (unit === 'day') { bot += '<div class="sc' + (wd === 0 || wd === 6 ? ' we' : '') + '" style="left:' + pct(d) + ';width:' + (100 / days) + '%">' + dt.getDate() + '</div>'; if (wd === 0) grid += '<i class="we" style="left:' + pct(d) + ';width:' + (100 / days) + '%"></i>'; }
+      else if (unit === 'week' && wd === 1) { bot += '<div class="sc" style="left:' + pct(d) + ';width:' + (700 / days) + '%">' + fmtShort(d) + '</div>'; grid += '<i style="left:' + pct(d) + '"></i>'; }
+      else if (unit === 'month' && dt.getDate() === 1) grid += '<i style="left:' + pct(d) + '"></i>';
+    }
+    var todayLine = t >= a && t <= b ? '<b class="now" style="left:' + pct(t + DAY / 2) + '"></b>' : '';
+    h += '<style>.g{width:100%;table-layout:fixed}.g th{font-size:7.5pt;text-align:left;padding:2px 4px;border-bottom:1.5px solid #141413;vertical-align:bottom}' +
+      '.g td{border-bottom:1px solid #f0ebe3;padding:1px 4px;font-size:7.5pt;height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.g .gp td{background:#f5f0e8;font-weight:700;border-top:1px solid #cc785c}.g td.tl{position:relative;padding:0}' +
+      '.tl .sc{position:absolute;top:0;font-size:6.8pt;text-align:center;border-left:1px solid #e6dfd8;color:#3d3d3a;white-space:nowrap;overflow:hidden}.tl .sc.we{color:#be123c}' +
+      '.hdr{height:30px}.hdr .r1{position:absolute;left:0;right:0;top:0;height:14px;font-weight:700}.hdr .r2{position:absolute;left:0;right:0;top:15px;height:14px}' +
+      '.tl i{position:absolute;top:0;bottom:0;border-left:1px dashed #e6dfd8}.tl i.we{border:0;background:#faf6f0}' +
+      '.tl .bar{position:absolute;top:3px;height:9px;border-radius:2px;min-width:2px}.tl .bar span{position:absolute;left:100%;margin-left:3px;font-size:6.5pt;color:#3d3d3a;top:-2px}' +
+      '.tl .bar.cl{opacity:.95;background-image:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,255,255,.35) 3px 5px)}' +
+      '.tl .dm{position:absolute;top:3px;width:8px;height:8px;background:#be123c;transform:translateX(-4px) rotate(45deg)}' +
+      '.tl .now{position:absolute;top:0;bottom:0;border-left:1.5px solid #cc785c}</style>' +
+      '<table class="g"><colgroup><col style="width:' + (o.size === 'A3' ? 13 : 16) + '%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col></colgroup>' +
+      '<thead><tr><th>Project / Process</th><th>เริ่ม</th><th>เสร็จ</th><th>สถานะ</th><th class="tl"><div class="hdr" style="position:relative"><div class="r1">' + top + '</div><div class="r2">' + bot + '</div></div></th></tr></thead><tbody>';
+    groupBy(rows).forEach(function (g) {
+      var f = g.rows[0].it, gs = Math.min.apply(null, g.rows.map(function (r) { return r.s != null ? r.s : r.f; })), gf = Math.max.apply(null, g.rows.map(function (r) { return r.f != null ? r.f : r.s; }));
+      var dl = g.rows[0].dl;
+      h += '<tr class="gp"><td title="' + esc(g.id) + '">' + esc(g.id) + '</td><td>' + fmt(gs) + '</td><td>' + fmt(gf) + '</td><td style="font-weight:400">' + esc(f.customer || '') + '</td><td class="tl">' + grid +
+        (dl != null && dl >= a && dl <= b ? '<div class="dm" style="left:' + pct(dl + DAY / 2) + '" title="ส่งมอบ"></div>' : '') + todayLine + '</td></tr>';
+      g.rows.forEach(function (r) {
+        var p = procOf(r.it, pm), st = status(r, t), s = r.s != null ? r.s : r.f, e = r.f != null ? r.f : r.s, cs = Math.max(s, a), ce = Math.min(e, b);
+        h += '<tr><td style="padding-left:12px">' + chip(p) + ' ' + esc(p.name) + '</td><td>' + fmt(r.s) + '</td><td>' + fmt(r.f) + '</td><td><span class="st ' + st.k + '">' + st.l + '</span></td><td class="tl">' + grid +
+          '<div class="bar' + (s < a || e > b ? ' cl' : '') + '" style="left:' + pct(cs) + ';width:' + ((ce - cs) / DAY + 1) / days * 100 + '%;background:' + esc(p.color) + '">' +
+          (days <= 60 ? '<span>' + (Math.round((e - s) / DAY) + 1) + 'd</span>' : '') + '</div>' + todayLine + '</td></tr>';
+      });
+    });
+    return h + '</tbody></table><div class="ft"><span>แท่งสี = Process ที่เลือก · ◆ = New Delivery · เส้นส้ม = วันนี้ · ลายเฉียง = งานต่อเนื่องนอกช่วงที่พิมพ์</span><span>' + rows.length + ' รายการ</span></div>' + sign();
+  }
+
+  /* ── print plumbing ────────────────────────────────────────── */
+  function printHtml(body, o) {
+    var doc = '<!doctype html><html lang="th"><head><meta charset="utf-8"><title>' + esc(o.file) + '</title>' +
+      '<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">' +
+      '<style>' + css(o.size, o.orient) + '</style></head><body>' + body + '</body></html>';
+    var w = null;
+    try { w = window.open('', '_blank'); } catch (e) { w = null; }
+    var host = null;
+    if (!w) {
+      host = document.createElement('iframe');
+      host.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+      document.body.appendChild(host);
+      w = host.contentWindow;
+    }
+    w.document.open(); w.document.write(doc); w.document.close();
+    var go = function () {
+      setTimeout(function () {
+        try { if (window.zqEqCols) window.zqEqCols(w.document); } catch (e) {}
+        try { w.focus(); w.print(); } catch (e) { alert('ไม่สามารถเปิดหน้าพิมพ์ได้: ' + e.message); }
+        if (host) setTimeout(function () { host.remove(); }, 60000);
+      }, 300);
+    };
+    var fr = w.document.fonts;
+    if (fr && fr.ready) Promise.race([fr.ready, new Promise(function (r) { setTimeout(r, 2500); })]).then(go); else go();
+  }
+
+  /* ── options dialog ────────────────────────────────────────── */
+  function defaults(mode, rows, ctx) {
+    var t = today(), a = parse(ctx.from), b = parse(ctx.to);
+    var ss = rows.map(function (r) { return r.s != null ? r.s : r.f; }).filter(function (x) { return x != null; });
+    var ff = rows.map(function (r) { return r.f != null ? r.f : r.s; }).filter(function (x) { return x != null; });
+    if (mode === 'calendar') {
+      var m = ctx.month instanceof Date ? ctx.month : new Date();
+      return { a: a != null ? a : new Date(m.getFullYear(), m.getMonth(), 1).getTime(), b: b != null ? b : new Date(m.getFullYear(), m.getMonth() + 1, 0).getTime() };
+    }
+    if (mode === 'gantt') return { a: a != null ? a : t - 7 * DAY, b: b != null ? b : t + 42 * DAY };
+    return { a: a != null ? a : (ss.length ? Math.min.apply(null, ss) : t), b: b != null ? b : (ff.length ? Math.max.apply(null, ff) : t) };
+  }
+
+  window.zqExportPdf = function (mode, items, procMap, ctx) {
+    ctx = ctx || {};
+    var all = norm(items);
+    var old = document.getElementById('zq-pdf-dlg'); if (old) old.remove();
+    var dlg = document.createElement('div');
+    dlg.id = 'zq-pdf-dlg';
+    dlg.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(20,20,19,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Sarabun,sans-serif';
+    var inp = 'width:100%;padding:7px 9px;border:1px solid #e6dfd8;border-radius:10px;background:#faf9f5;font:inherit;font-size:13px';
+    var lab = 'display:block;font-size:12px;color:#6c6a64;margin:10px 0 3px';
+    dlg.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:440px;width:100%;padding:20px 22px;box-shadow:0 20px 50px rgba(0,0,0,.25);color:#141413">' +
+      '<div style="font-size:11px;letter-spacing:.1em;color:#cc785c;font-weight:700">EXPORT PDF</div><div style="font-size:18px;font-weight:700;margin-bottom:4px">ส่งออกรายงานตารางงานการผลิต</div>' +
+      '<div style="font-size:12px;color:#6c6a64">ใช้ข้อมูลตามตัวกรองปัจจุบัน (' + all.length + ' รายการ)</div>' +
+      '<label style="' + lab + '">รูปแบบรายงาน</label><select data-k="mode" style="' + inp + '">' +
+      ['table', 'calendar', 'gantt'].map(function (k) { return '<option value="' + k + '"' + (k === mode ? ' selected' : '') + '>' + { table: 'ตาราง — รายงานแยกตาม Project', calendar: 'ปฏิทิน — รายเดือน + รายละเอียด', gantt: 'Gantt — แผนงานตามไทม์ไลน์' }[k] + '</option>'; }).join('') + '</select>' +
+      '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lab + '">ตั้งแต่</label><input type="date" data-k="a" style="' + inp + '"></div><div style="flex:1"><label style="' + lab + '">ถึง</label><input type="date" data-k="b" style="' + inp + '"></div></div>' +
+      '<label style="' + lab + '">หัวรายงาน</label><input data-k="title" placeholder="(ค่าเริ่มต้นตามรูปแบบ)" style="' + inp + '">' +
+      '<div style="display:flex;gap:8px"><div style="flex:1"><label style="' + lab + '">ขนาดกระดาษ</label><select data-k="size" style="' + inp + '"><option>A4</option><option>A3</option></select></div>' +
+      '<div style="flex:1"><label style="' + lab + '">แนวกระดาษ</label><select data-k="orient" style="' + inp + '"><option value="landscape">แนวนอน</option><option value="portrait">แนวตั้ง</option></select></div></div>' +
+      '<label data-row="notes" style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:10px"><input type="checkbox" data-k="notes"> แสดงคอลัมน์หมายเหตุ</label>' +
+      '<div style="font-size:11px;color:#8e8b82;margin-top:12px">ในหน้าต่างพิมพ์ เลือกปลายทาง “บันทึกเป็น PDF / Save as PDF”</div>' +
+      '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button data-act="x" style="padding:8px 16px;border-radius:10px;border:1px solid #e6dfd8;background:#fff;font:inherit;cursor:pointer">ยกเลิก</button>' +
+      '<button data-act="ok" style="padding:8px 18px;border-radius:10px;border:0;background:#cc785c;color:#fff;font:inherit;font-weight:700;cursor:pointer">สร้าง PDF</button></div></div>';
+    document.body.appendChild(dlg);
+    var q = function (k) { return dlg.querySelector('[data-k="' + k + '"]'); };
+    var fill = function () {
+      var m = q('mode').value, d = defaults(m, all, ctx);
+      q('a').value = iso(d.a); q('b').value = iso(d.b);
+      q('size').value = m === 'gantt' && all.length > 40 ? 'A3' : 'A4';
+      dlg.querySelector('[data-row="notes"]').style.display = m === 'table' ? 'flex' : 'none';
+    };
+    fill();
+    q('mode').onchange = fill;
+    dlg.onclick = function (e) {
+      var act = e.target.getAttribute && e.target.getAttribute('data-act');
+      if (e.target === dlg || act === 'x') { dlg.remove(); return; }
+      if (act !== 'ok') return;
+      var m = q('mode').value, a = parse(q('a').value), b = parse(q('b').value);
+      if (a == null || b == null || b < a) { alert('กรุณาเลือกช่วงวันที่ให้ถูกต้อง'); return; }
+      if (m !== 'gantt' && (b - a) / DAY > 370) { alert('ช่วงวันที่ยาวเกินไป (สูงสุด ~12 เดือน)'); return; }
+      var o = { mode: m, a: a, b: b, q: ctx.q || '', title: q('title').value.trim(), size: q('size').value, orient: q('orient').value, notes: q('notes').checked };
+      o.file = 'Production_' + MODE_LABEL[m] + '_' + iso(a) + '_' + iso(b);
+      var body;
+      if (m === 'table') body = tableReport(all.filter(function (r) { return (r.s == null && r.f == null) || overlaps(r, a, b); }), procMap, o);
+      else if (m === 'calendar') body = calendarReport(all, procMap, o);
+      else body = ganttReport(all, procMap, o);
+      dlg.remove();
+      printHtml(body, o);
+    };
+  };
+})();
+</script>
