@@ -1390,7 +1390,7 @@ function audit_(rows) {
     var s = sheet_('AuditLog', ['Time', 'By', 'Action', 'Case', 'Detail']), t = nowStr_();
     var data = rows.map(function (r) { return [t, r[0] === 'Admin' && __admName ? 'Admin · ' + __admName : r[0], r[1], r[2] || '', String(r[3] || '').substring(0, 500)]; });
     var at = s.getLastRow() + 1; s.getRange(at, 1, data.length, 5).setNumberFormat('@').setValues(data);
-    if (s.getLastRow() > 5000) s.deleteRows(2, 1000);
+    if (s.getLastRow() > 20000) s.deleteRows(2, 2000);              // normally moved to Helpdesk_Archive first (Archive.gs, older than 1 year)
   } catch (e) { console.warn(e); }
 }
 function auditDiff_(cur, m, admin, out) {
@@ -1783,6 +1783,10 @@ function getSystemHealth(token) { apiOnly_();
   h.schedSync = schedSyncInfo_(); h.schedSrc = !!schedProp_('SCHED_SRC_URL');
   if (h.schedSrc && h.schedSync && !h.schedSync.ok) h.warn.push('ซิงค์ตารางงานจาก OneDrive ล่าสุดไม่สำเร็จ: ' + h.schedSync.msg);
   if (typeof fbNewCount_ === 'function') { h.fbNew = fbNewCount_(); if (h.fbNew) h.warn.push('มีข้อเสนอแนะใหม่จากผู้ใช้ ' + h.fbNew + ' รายการ (ดูด้านล่าง)'); }   // Insights.gs
+  try {                                                             // once a year: old rows ready to move to Helpdesk_Archive
+    var al = typeof arcInfo_ === 'function' ? arcInfo_() : null, ad = al ? dateOf_(al.time) : null;
+    if (!ad || Date.now() - ad.getTime() > 365 * 864e5) { var ap = arcPlan_(), an = ap.reduce(function (a, p) { return a + p.move; }, 0); if (an >= 200) h.warn.push('ข้อมูลเก่าพร้อมย้ายไป Archive ' + an + ' แถว — กด "ย้ายข้อมูลเก่า" ด้านล่าง (ไฟล์หลักจะเร็วขึ้น)'); }
+  } catch (e) { errLog_(e, 'health archive'); }
   h.syncAlert = syncAlertInfo_();
   h.syncAlert.fail.forEach(function (f) { h.warn.push('ซิงค์ ' + f.name + ' ไม่สำเร็จ ' + f.n + ' ครั้งติดกัน (ล่าสุด ' + f.last + ')' + (f.mailed ? ' · ส่งอีเมลแจ้งแล้ว' : '')); });
   if (h.syncAlert.off) h.warn.push('ปิดอีเมลแจ้งเตือนซิงค์ล้มอยู่');
