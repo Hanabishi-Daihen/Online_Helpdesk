@@ -54,4 +54,13 @@ T('delete: the row goes',!g.map['42046001']);
 c.__user={e:'u:s',n:'S.Somchai',a:0};c.isAdmin_=()=>false;
 T('user cannot write',/Admin only/.test(E(()=>c.saveCodeStatus('tok',{code:'1',reason:'eol'})))&&/Admin only/.test(E(()=>c.deleteCodeStatus('tok','46001008'))));
 T('page may call them (allow-list)',['getCodeStatus','saveCodeStatus','deleteCodeStatus'].every(f=>!!c.API_FNS[f]));
+// งานของฉัน: newly retired · still in orders / BOM · retired with stock left
+{c.stockRowsFor_=w=>c.stockData_().filter(l=>w[l.split('\t')[0]]);
+ c.ordAll_=()=>[{id:'ORD26-0101',issueDate:c.nowStr_().substring(0,10),des:'S.Somchai',items:[{code:'46001008',material:'PILOT LAMP'},{code:'46001009'}]},{id:'ORD26-0001',issueDate:'01/01/2020',des:'X',items:[{code:'46001008'}]}];
+ const today=new Date(),t0=new Date(today.getFullYear(),today.getMonth(),today.getDate()).getTime();
+ const x=c.wsCodeStatus_([{project:'PP1045A01',items:[{code:'43400001',qty:2,material:'TRIP RELAY'},{code:'46001009',qty:1}]}],t0);
+ T('my day: newly retired by Admin listed (not the automatic ones)',x.recent.some(r=>r.code==='46001008'&&r.level==='off'&&/เปลี่ยนรุ่น/.test(r.reason)&&r.replace==='46001009')&&!x.recent.some(r=>r.code==='43400001'),x.recent);
+ T('my day: open orders (≤120 days) with a ⛔ CODE',x.inOrdN===1&&x.inOrd[0].id==='ORD26-0101'&&x.inOrd[0].code==='46001008',x.inOrd);
+ T('my day: BOM bookings with a ⛔ CODE (Stock Alert tick counts)',x.inBomN===1&&x.inBom[0].project==='PP1045A01'&&x.inBom[0].code==='43400001',x.inBom);
+ T('my day: retired CODEs with stock left, most first (scrap review); ห้ามสั่งใหม่ not listed',x.left.map(l=>l.code).join()==='43400001,46001008'&&x.left[0].qty===32&&!x.left.some(l=>l.code==='42046001'),x.left);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

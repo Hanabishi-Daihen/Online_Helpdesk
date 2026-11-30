@@ -294,6 +294,8 @@ function wsMyDay_(admin) {
     });
     out.orders.reverse();
   } catch (e) { errLog_(e, 'Workspace:293'); }
+  // ทะเบียน CODE เลิกใช้ (CodeStatus.gs): newly retired · still in open orders / BOM bookings · retired with stock left (scrap?)
+  try { out.cs = wsCodeStatus_(projs, today); } catch (e) { errLog_(e, 'Workspace:cs'); out.cs = null; }
   // incoming this week (Pending Order due in the next 7 days, not closed)
   var wk = [];
   wsPendingRows_(function (k, f) { return !ORD_PO_DONE.test(f[4] || ''); }).forEach(function (f) {
@@ -317,6 +319,30 @@ function wsMyDay_(admin) {
     try { out.mailQuota = MailApp.getRemainingDailyQuota(); } catch (e) {}
   }
   return out;
+}
+
+function wsCodeStatus_(projs, today) {
+  var all = csAll_(false), off = {}, R = [];
+  Object.keys(all).forEach(function (k) { if (all[k].level === 'off') off[k] = all[k]; });
+  var nm = function (r) { return csReasonName_(r.reason); }, pd = function (s) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(s || '')); return m ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : null; };
+  // newly retired: Admin rows updated in the last 14 days (both levels)
+  Object.keys(all).forEach(function (k) { var r = all[k], t = pd(r.updated); if (!r.auto && t != null && today - t <= 14 * 864e5) R.push({ code: k, level: r.level, reason: nm(r), replace: r.replace || '', at: String(r.updated || '').split(' ')[0], by: r.by || '' }); });
+  R.sort(function (a, b) { return (pd(b.at) || 0) - (pd(a.at) || 0); });
+  var inOrd = [], inBom = [];
+  ordAll_().forEach(function (o) {
+    if (ordAgeDays_(o.issueDate) > 120) return; var st = wsOrderState_(o).key; if (st === 'rejected') return;
+    (o.items || []).forEach(function (it) { var k = ordCodeKey_(it.code); if (off[k]) inOrd.push({ id: o.id, des: o.des || '', state: st, code: k, material: it.material || '', reason: nm(off[k]), replace: off[k].replace || '' }); });
+  });
+  projs.forEach(function (p) { (p.items || []).forEach(function (x) { var k = ordCodeKey_(x.code); if (off[k]) inBom.push({ project: p.project, code: k, material: x.material || '', qty: x.qty, reason: nm(off[k]), replace: off[k].replace || '' }); }); });
+  var keys = {}; Object.keys(off).forEach(function (k) { keys[k] = 1; });
+  var on = {}, desc = {}, unit = {};
+  if (Object.keys(keys).length) stockRowsFor_(keys).forEach(function (row) {
+    var f = row.split('\t'), k = ordCodeKey_(f[0]); if (!keys[k]) return; var q = saNum_(f[3]);
+    if (q != null) on[k] = Math.round(((on[k] || 0) + q) * 1000) / 1000; desc[k] = desc[k] || f[1]; unit[k] = unit[k] || f[4];
+  });
+  var left = Object.keys(on).filter(function (k) { return on[k] > 0; }).map(function (k) { return { code: k, desc: desc[k] || '', qty: on[k], unit: unit[k] || '', reason: nm(off[k]), replace: off[k].replace || '' }; })
+    .sort(function (a, b) { return b.qty - a.qty; });
+  return { recent: R.slice(0, 10), recentN: R.length, inOrd: inOrd.slice(0, 30), inOrdN: inOrd.length, inBom: inBom.slice(0, 30), inBomN: inBom.length, left: left.slice(0, 15), leftN: left.length };
 }
 
 // ── Project 360 ─────────────────────────────────────────────────────
