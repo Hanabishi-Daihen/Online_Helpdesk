@@ -335,6 +335,153 @@ strip:{t:"1 บรรทัด = 1 แถบ (10 ช่อง) · วางค�
 cam:{t:"1 บรรทัด = 1 แผ่น · คั่นช่องด้วย | · วางจาก Excel 3–4 คอลัมน์ได้",r:[["43FLR | FAN SELECTOR SW. | LOCAL / REMOTE","อุปกรณ์ | ชื่อ | ตำแหน่ง (คั่นด้วย /)"],["43HR | HEATER SW. | AUTO / OFF / ON","3 ตำแหน่ง (ตำแหน่งกลาง = ด้านบน)"],["43FL | FAN CONTROL | MANUAL / AUTO | CHR10 A214 EG","ช่องที่ 4 = Type ถ้าต่างจากช่อง FOR TYPE ด้านบน"],["43LR | OLTC MANUAL | LOWER / RAISE {60}","{60} = มุม 60° เฉพาะแผ่นนี้ (ปกติตั้งตาม Type)"],["43AN | ANNUNCIATOR SW. | OFF / ON {90 @-90}","@-90 = ตำแหน่งแรกอยู่ที่ −90° (ซ้าย) แล้วไล่ตามเข็มทีละ 90° → OFF ซ้าย · ON บน · มุมวัดจากด้านบน (0 = บน, −90 = ซ้าย, 90 = ขวา)"]],x:"43FLR | FAN SELECTOR SW. | LOCAL / REMOTE\n43FL | FAN CONTROL | MANUAL / AUTO | CHR10 A214 EG\n43HR | HEATER SW. | AUTO / OFF / ON | CA10 A210 EG"},
 ann:{t:"1 บรรทัด = 1 ช่อง · เรียง AN1 → AN2 … ซ้ายไปขวา แล้วแถวถัดไป",r:[["TR. BUCH./TRIP","/ = ขึ้นบรรทัดใหม่ในช่องเดียวกัน"],["_","ช่องว่าง (ข้ามไปช่องถัดไป)"],["(SPARE)","ช่องสำรอง"],["TR. OIL TEMP./TRIP {R}","{R} / {OR} / {W} = สีเฉพาะช่องนี้ (ปกติ: แถวบน R ที่เหลือ OR)"],["AVR/FAILURE {narrow}","{narrow} / {wd} … = Font เฉพาะช่องนี้"],["VT./FAILURE {w0.8}","{w0.8} = Width factor 0.8 เฉพาะช่องนี้"]],x:"TR. BUCH./TRIP\nTR. OIL TEMP./TRIP\nTR. WIND. TEMP./TRIP\nTR. PRES./RELIEF/TRIP\n(SPARE)\n_\nAC. SUPPLY/FAILURE\nAVR/FAILURE"},
 eng:{t:"1 บรรทัด = 1 แผ่น (สั่งเปลี่ยนป้าย Engraving)",r:[["OLTC BKR./FAIL ALARM","/ = ขึ้นบรรทัดใหม่"],["AC. SUPPLY/FAILURE ×2","×2 = 2 แผ่น"],["AVR/FAILURE {narrow}","{narrow} = Font แคบ"]],x:"OLTC BKR./FAIL ALARM"}},
+/* ── 📄 Import PDF (schematic) → helper groups ──
+   page = { W, H, items:[{ s, x, y (baseline, from the top), w, fh (font height) }] } — pdf.js text items, page rotation already applied.
+   Codes (AL1, HL12, QDL1, -X1, 43BL, PI …) sit above their label; the label may take 2–3 lines; sizes come from the dimension numbers
+   (width above the first code of a column, height on its left). CAM SWITCH INDICATION → cam lines · AN1…ANn map → annunciator windows ·
+   NPL1 / COMPANY NAME INDICATION → nameplate. Everything is shown for review before it goes into the helper. */
+zqKitPdfNorm=s=>String(s||"").replace(/\s+/g," ").replace(/\(\s+/g,"(").replace(/\s+\)/g,")").trim(),
+zqKitPdfDim=s=>{const m=/^(\d{1,4}(?:\.\d+)?)\s*(mm\.?)?$/i.exec(s);return m?{v:Number(m[1]),mm:!!m[2]}:null},
+zqKitPdfHead=s=>/^CARD ?HOLDERS?$/.test(s)?"card":/^CAM ?SWITCH(ES)?( INDICATION| PLATES?)?$/.test(s)?"cam":/^NAME ?PLATES?$/.test(s)?"name":/^COMPANY NAME( INDICATION)?$/.test(s)?"company":/^(ENGRAVING )?ANNUNCIATOR( ENGRAVING| WINDOWS?)?$/.test(s)&&s!=="ANNUNCIATOR"?"ann":/^PUSH ?BUTTONS?$/.test(s)?"card":"",
+zqKitPdfPage=pg=>{
+  const W=pg.W||1191,H=pg.H||842,seen={},log=[];
+  /* clean: frame letters / numbers, title block, repeated items */
+  let I=(pg.items||[]).map(t=>({s:zqKitPdfNorm(t.s),x:+t.x,y:+t.y,w:+t.w||0,fh:+t.fh||10})).filter(t=>{if(!t.s||t.y<H*.075||t.y>H*.9||t.x<W*.05||t.x+t.w>W*.955)return!1;const k=t.s+"|"+Math.round(t.x)+"|"+Math.round(t.y);return seen[k]?!1:(seen[k]=1)});
+  /* "300" + "mm." on one line → one dimension */
+  I.sort((a,b)=>a.y-b.y||a.x-b.x);I.forEach(t=>{if(!/^mm\.?$/i.test(t.s))return;const n=I.find(u=>u!==t&&!u.del&&/^\d{1,4}(\.\d+)?$/.test(u.s)&&Math.abs(u.y-t.y)<2&&t.x-(u.x+u.w)>-1&&t.x-(u.x+u.w)<14);if(n){n.s+=" mm.";n.w=t.x+t.w-n.x;t.del=1}});
+  /* notes (and the text that runs on from "NOTE :" on its line) */
+  const notes=[];I.forEach(t=>{if(/^(NOTE|REMARKS?)\b/i.test(t.s)||/^[:\-–]\s/.test(t.s)){t.note=1;notes.push(t)}});
+  notes.slice().forEach(n=>{let end=n.x+n.w;I.filter(u=>!u.note&&Math.abs(u.y-n.y)<2&&u.x>=n.x).sort((a,b)=>a.x-b.x).forEach(u=>{if(u.x-end<24){u.note=1;notes.push(u);end=u.x+u.w}})});
+  I=I.filter(t=>!t.del&&!t.note&&!/^[∅Ø⌀]/.test(t.s));
+  const cx=t=>t.x+t.w/2,heads=I.filter(t=>(t.head=zqKitPdfHead(t.s.toUpperCase())));
+  const sec=t=>{let b=null;heads.forEach(h=>{h!==t&&h.y<t.y-1&&(!b||h.y>b.y)&&(b=h)});return b?b.head:""};
+  I.forEach(t=>{t.sec=t.head?"":sec(t)});
+  const use=t=>t.used=1,free=t=>!t.used&&!t.head;
+  const out={cards:[],cams:[],ann:null,cab:"",log};
+  /* ── nameplates: NPL1 / NPR1 … and COMPANY NAME INDICATION ── */
+  const plate=(a,label)=>{use(a);const ax=cx(a),win=I.filter(t=>free(t)&&t!==a&&t.y>a.y+1&&t.y<a.y+140&&Math.abs(cx(t)-ax)<360);
+    const txt=win.filter(t=>!zqKitPdfDim(t.s)&&!/^[A-Z]{1,2}$/.test(t.s)),big=txt.reduce((m,t)=>Math.max(m,t.fh),0);if(!big)return;
+    const L=txt.filter(t=>t.fh>=big*.92&&(label||t.fh>=a.fh*1.4));if(!L.length)return;L.forEach(use);
+    const lines=[];L.sort((p,q)=>p.y-q.y||p.x-q.x).forEach(t=>{const r=lines.find(l=>Math.abs(l.y-t.y)<t.fh*.4);r?r.T.push(t):lines.push({y:t.y,T:[t]})});
+    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ")).join("/"),x0=Math.min(...L.map(t=>t.x)),x1=Math.max(...L.map(t=>t.x+t.w)),yb=Math.max(...L.map(t=>t.y));
+    const D=I.filter(t=>free(t)&&zqKitPdfDim(t.s)&&t.y>a.y-2&&t.y<yb+60&&t.x+t.w>x0-260&&t.x<x1+260);D.forEach(use);
+    const V=D.map(t=>zqKitPdfDim(t.s).v),wd=V.filter(v=>v>=100).sort((p,q)=>q-p)[0],sm=V.filter(v=>v<100).sort((p,q)=>q-p);
+    const al=notes.some(n=>n.y>yb-2&&n.y<yb+70&&/ALUMIN/i.test(n.s));
+    out.cards.push({code:label?"":a.s,text,w:wd||300,h:sm[0]||40,letter:sm[1]||null,mat:al?"aluminum":"plastic",plate:1,x:a.x,y:a.y});
+    /\bLOCAL CONTROL\b/.test(text)?out.cab=out.cab||"LCC":/\bREMOTE CONTROL\b/.test(text)&&(out.cab=out.cab||"RCC")};
+  I.filter(t=>/^NP[A-Z]{0,2}\d{1,2}$/.test(t.s)).forEach(a=>plate(a,0));
+  heads.filter(h=>h.head==="company").forEach(h=>plate(h,1));
+  /* ── annunciator: map AN1…ANn (colour under each) + window texts on its left ── */
+  const map=I.filter(t=>free(t)&&/^AN\d{1,3}$/.test(t.s));
+  if(map.length>=4){map.forEach(use);
+    const clus=(vals,gap)=>{const v=vals.slice().sort((p,q)=>p-q),c=[];v.forEach(x=>{const l=c[c.length-1];l&&x-l[l.length-1]<=gap?l.push(x):c.push([x])});return c.map(a=>a.reduce((s,x)=>s+x,0)/a.length)};
+    const mx=Math.min(...map.map(t=>t.x)),mr=clus(map.map(t=>t.y),6),mc=clus(map.map(cx),8),n=Math.max(map.length,...map.map(t=>Number(t.s.slice(2))));
+    const col={};map.forEach(t=>{const c=I.find(u=>free(u)&&/^(R|OR|W|Y|G|A)$/.test(u.s)&&u.y>t.y&&u.y-t.y<26&&Math.abs(cx(u)-cx(t))<16);c&&(use(c),col[Number(t.s.slice(2))]=c.s==="A"?"":c.s)});
+    const ah=heads.find(h=>h.head==="ann"),T=I.filter(t=>free(t)&&t.x+t.w<mx-8&&(ah?t.sec==="ann":t.y>Math.min(...map.map(u=>u.y))-260)&&!/^[A-Z]$/.test(t.s)&&!zqKitPdfDim(t.s)).sort((p,q)=>p.y-q.y);
+    const B=[];T.forEach(t=>{const b=B.find(b=>{const l=b[b.length-1];return t.y-l.y>0&&t.y-l.y<=Math.max(l.fh,t.fh)*1.7&&Math.abs(cx(t)-cx(l))<Math.max(14,Math.min(t.w,l.w)*.45)});b?b.push(t):B.push([t])});
+    if(B.length){B.forEach(b=>b.forEach(use));const bc=B.map(b=>({b,x:b.reduce((s,t)=>s+cx(t),0)/b.length,y:(b[0].y+b[b.length-1].y)/2}));
+      const pitch=c=>{if(c.length<2)return 0;const d=c.slice(1).map((v,i)=>v-c[i]).sort((p,q)=>p-q);return d[0]},idx=(c,v)=>{const p=pitch(c);return p?Math.round((v-c[0])/p):0};
+      const R=clus(bc.map(o=>o.y),28),C=clus(bc.map(o=>o.x),36),nc=Math.max(mc.length,C.length&&pitch(C)?Math.round((C[C.length-1]-C[0])/pitch(C))+1:C.length),nr=Math.max(mr.length,R.length);
+      const win=[];bc.forEach(o=>{const r=idx(R,o.y),c=idx(C,o.x),k=r*nc+c;win[k]=(win[k]?win[k]+"/":"")+o.b.map(t=>t.s).join("/")});
+      const N=Math.max(n,win.length),cols=[];for(let k=0;k<N;k++)cols.push(col[k+1]||"");
+      const r1=cols.every((c,k)=>!c||c===(k<nc?"R":"OR")),all=v=>cols.every(c=>!c||c===v),pat=!cols.some(Boolean)?"r1":r1?"r1":all("OR")?"or":all("R")?"r":"";
+      const lines=[];for(let k=0;k<N;k++){const t=win[k]||"_",c=cols[k];lines.push(t+(!pat&&c?" {"+c+"}":""))}while(lines.length&&lines[lines.length-1]==="_")lines.pop();
+      out.ann={n:N,rows:nr,cols:nc,col:pat||"",text:lines.join("\n"),eng:/ENGRAVING/.test(ah?ah.s:"")}}}
+  /* ── cam switch plates: 43XX + function on its line, positions on the line(s) below ── */
+  const camRe=/^\d{1,3}[A-Z]{1,5}\d{0,2}[A-Z]?$/,cams=I.filter(t=>free(t)&&t.sec==="cam"&&camRe.test(t.s));cams.forEach(use);
+  cams.forEach(c=>{const row=cams.filter(d=>d!==c&&Math.abs(d.y-c.y)<c.fh*2.2&&d.x>c.x).sort((p,q)=>p.x-q.x),nx=row.length?row[0].x:c.x+260,below=cams.filter(d=>d.y>c.y+c.fh*2.2&&Math.abs(d.x-c.x)<120).sort((p,q)=>p.y-q.y),ny=below.length?below[0].y-4:c.y+70;
+    const fn=I.filter(t=>free(t)&&t.sec==="cam"&&Math.abs(t.y-c.y)<c.fh*.4&&t.x>c.x+c.w-1&&t.x<nx).sort((p,q)=>p.x-q.x);fn.forEach(use);
+    const P=I.filter(t=>free(t)&&t.sec==="cam"&&t.y>c.y+c.fh*.6&&t.y<Math.min(ny,c.y+c.fh*5.5)&&t.x>=c.x-24&&t.x<nx-6&&!camRe.test(t.s)).sort((p,q)=>cx(p)-cx(q));P.forEach(use);
+    P.length&&out.cams.push({code:c.s,fn:fn.map(t=>t.s).join(" "),pos:P.map(t=>t.s),x:c.x,y:c.y})});
+  out.cams.forEach(c=>c.r=Math.round(Math.min(...out.cams.filter(d=>Math.abs(d.y-c.y)<24).map(d=>d.y))));out.cams.sort((a,b)=>a.r-b.r||a.x-b.x);
+  /* ── card holder: codes, columns, labels, sizes ── */
+  const strong=t=>/^-?[A-Z]{1,5}\d{1,3}[A-Z]?(-[A-Z]{0,4}\d{1,3})?$/.test(t.s)||/^\d{1,3}[A-Z]{1,5}\d{0,2}$/.test(t.s);
+  const cand=I.filter(t=>free(t)&&t.sec!=="cam"&&t.sec!=="ann"&&strong(t));
+  const above=t=>I.filter(u=>u!==t&&u.y<t.y&&t.y-u.y<t.fh*3&&Math.abs(cx(u)-cx(t))<6).sort((p,q)=>q.y-p.y)[0];
+  const C0=cand.filter(t=>{const a=above(t);return!(a&&a.s===t.s)});   /* TTL1 under TTL1 = the label, not a second code */
+  const F=[...new Set(C0.map(t=>t.fh))],fOk=t=>F.some(f=>Math.abs(t.fh-f)/f<.026);
+  const under=t=>I.filter(u=>free(u)&&u!==t&&u.y>t.y+1&&u.y<t.y+t.fh*4&&Math.abs(cx(u)-cx(t))<Math.max(12,u.w*.3)).sort((p,q)=>p.y-q.y)[0];
+  const weak=I.filter(t=>free(t)&&t.sec!=="cam"&&t.sec!=="ann"&&!C0.includes(t)&&(/^[A-Z]{2,4}$/.test(t.s)||/^\d{1,3}$/.test(t.s))&&fOk(t)&&(()=>{const u=under(t);return u&&!strong(u)&&!zqKitPdfDim(u.s)&&u.fh>=t.fh*.9})());
+  const codes=C0.concat(weak);codes.forEach(use);
+  /* columns = codes stacked under each other */
+  const cols=[];codes.slice().sort((p,q)=>cx(p)-cx(q)).forEach(t=>{const c=cols.find(c=>Math.abs(c.cx-cx(t))<10&&Math.abs(c.k[0].fh-t.fh)/t.fh<.03);c?c.k.push(t):cols.push({cx:cx(t),k:[t]})});
+  cols.forEach(c=>{c.k.sort((p,q)=>p.y-q.y);const d=c.k.slice(1).map((t,i)=>t.y-c.k[i].y).sort((p,q)=>p-q);c.pitch=d.length?d[Math.floor(d.length/2)]:0;c.top=c.k[0];c.cells=c.k.map(()=>[])});
+  cols.forEach(c=>{const nb=cols.filter(d=>d!==c&&d.k.some(t=>t.y<c.k[c.k.length-1].y+60&&t.y>c.top.y-60)).map(d=>Math.abs(d.cx-c.cx));c.sp=nb.length?Math.min(...nb):240});
+  const cellOf=(c,t)=>{for(let i=c.k.length-1;i>=0;i--){const k=c.k[i],lim=i<c.k.length-1?c.k[i+1].y-1:k.y+Math.max(c.pitch||0,k.fh*5.5,48);if(t.y>k.y+1&&t.y<lim)return i;if(t.y>k.y)return-1}return-1};
+  I.filter(t=>free(t)&&t.sec!=="cam"&&t.sec!=="ann"&&!zqKitPdfDim(t.s)&&!/^(R|G|Y|W|B|A|OR|BK)$/.test(t.s)).forEach(t=>{let best=null,bd=1e9;cols.forEach(c=>{const d=Math.abs(cx(t)-c.cx);if(d>Math.max(12+t.w*.15,c.sp*.45))return;const i=cellOf(c,t);i>=0&&d<bd&&(bd=d,best=[c,i])});best&&(use(t),best[0].cells[best[1]].push(t))});
+  /* sizes: width above the first code · height on the left of the first cell */
+  const dims=I.filter(t=>free(t)&&zqKitPdfDim(t.s)&&t.sec!=="cam"&&t.sec!=="ann");
+  cols.forEach(c=>{const t0=c.top,wd=dims.filter(d=>!d.used&&d.y<t0.y&&t0.y-d.y<34&&Math.abs(cx(d)-c.cx)<26).sort((p,q)=>q.y-p.y)[0];wd&&(use(wd),c.w=zqKitPdfDim(wd.s).v)});
+  cols.slice().sort((p,q)=>p.cx-q.cx).forEach(c=>{if(!c.w)return;const t0=c.top,xl=Math.min(t0.x,...c.cells[0].map(t=>t.x)),lim=t0.y+Math.max(c.pitch||0,90);
+    const hd=dims.filter(d=>!d.used&&d.x+d.w<xl+2&&xl-(d.x+d.w)<130&&d.y>t0.y-4&&d.y<lim&&!cols.some(o=>o!==c&&o.cx>d.x+d.w&&o.cx<xl&&d.y>o.top.y-8&&d.y<o.k[o.k.length-1].y+Math.max(o.pitch,48))).sort((p,q)=>q.x-p.x)[0];hd&&(use(hd),c.h=zqKitPdfDim(hd.s).v)});
+  const lfh=c=>{const L=c.cells.flat();return L.length?L.reduce((s,t)=>s+t.fh,0)/L.length:0},near=(a,b,r)=>Math.abs(a-b)<=Math.max(a,b)*r;
+  cols.slice().sort((p,q)=>p.cx-q.cx).forEach(c=>{if(c.w&&c.h)return;const own=c.w;const src=cols.filter(d=>d!==c&&d.w&&d.h&&d.cx<c.cx&&Math.abs(d.top.y-c.top.y)<c.top.fh*1.5&&near(d.top.fh,c.top.fh,.03)).sort((p,q)=>q.cx-p.cx)[0]||cols.filter(d=>d!==c&&d.w&&d.h&&near(d.top.fh,c.top.fh,.03)&&near(lfh(d),lfh(c),.05)).sort((p,q)=>Math.abs(p.cx-c.cx)-Math.abs(q.cx-c.cx))[0];src?(c.w=own||src.w,c.h=src.h):(c.guess=1,out.log.push('guess '+c.k.map(t=>t.s).join(',')))});
+  cols.forEach(c=>c.k.forEach((k,i)=>{const L=c.cells[i];if(!L.length)return;const lines=[];L.sort((p,q)=>p.y-q.y||p.x-q.x).forEach(t=>{const r=lines.find(l=>Math.abs(l.y-t.y)<t.fh*.45);r?r.T.push(t):lines.push({y:t.y,T:[t]})});
+    let w=c.w||60,h=c.h||15;(w===40&&h===57||w===57&&h===40)&&(w=57,h=40);
+    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ")).join("/");
+    out.cards.push({code:k.s,text,w,h,guess:!!c.guess,mat:"plastic",x:c.cx,y:k.y,col:c.cx});
+    !out.cab&&/^LCC-/.test(text)&&(out.cab="LCC");!out.cab&&/^RCC-/.test(text)&&(out.cab="RCC")}));
+  out.left=I.filter(t=>free(t)&&!zqKitPdfDim(t.s)&&!/^[A-Z0-9]$/.test(t.s)&&!/^mm\.?$/i.test(t.s)).map(t=>t.s);
+  return out},
+/* several files → helper groups (cards by size + material, one cam group, one annunciator per sheet) */
+zqKitPdfGroups=res=>{const G=[],card={},cab=new Set();let cam=null;
+  res.forEach(r=>{r.pages.forEach(p=>{p.cab&&cab.add(p.cab);
+    p.cards.slice().sort((a,b)=>a.plate-b.plate||(a.plate?a.y-b.y:a.col-b.col||a.y-b.y)).forEach(c=>{const k=c.w+"x"+c.h+"|"+c.mat;let g=card[k];if(!g){g=card[k]={...zqKitCard(c.w,c.h),mat:c.mat,src:[],guess:!1};c.letter&&(g.letter=c.letter);G.push(g)}
+      g.text=(g.text?g.text+"\n":"")+c.text;g.src.push(c.code||"—");c.guess&&(g.guess=!0)});
+    if(p.cams.length){cam=cam||(G.push(cam={...zqKitCam(),src:[]}),cam);p.cams.forEach(c=>{cam.text=(cam.text?cam.text+"\n":"")+c.code+" | "+c.fn+" | "+c.pos.join(" / ")+(c.pos.length===3?" | CA10 A210 EG":"");cam.src.push(c.code)})}
+    if(p.ann){const a={...zqKitAnn(),win:p.ann.n,col:p.ann.col,text:p.ann.text,src:[p.ann.rows+"×"+p.ann.cols]};G.push(a)}})});
+  return{groups:G,cab:[...cab]}},
+/* one PDF file → parsed pages (pdf.js text items, page rotation applied by the viewport; vertical text is skipped) */
+zqKitPdfRead=file=>zqPdfJs().then(async L=>{const doc=await L.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise,np=doc.numPages,pages=[];let n=0;
+  for(let p=1;p<=Math.min(np,12);p++){const pg=await doc.getPage(p),vp=pg.getViewport({scale:1}),tc=await pg.getTextContent(),items=[];
+    tc.items.forEach(i=>{if(!i.str||!i.str.trim())return;n++;const m=L.Util.transform(vp.transform,i.transform);if(m[0]<=0||Math.abs(m[1])>m[0]*.05)return;items.push({s:i.str,x:m[4],y:m[5],w:i.width,fh:Math.hypot(m[2],m[3])})});
+    pages.push(zqKitPdfPage({W:vp.width,H:vp.height,items}))}
+  try{doc.destroy()}catch(e){}return{name:file.name,pages,text:n,np}}),
+zqKitPdfImport=({kit,onApply,onClose})=>{const blank=kit.groups.every(g=>g.kind==="meter"?!(g.rows||[]).some(r=>r.pri):!String(g.text||"").trim());
+  const[files,setFiles]=Q.useState([]),[busy,setBusy]=Q.useState(!1),[G,setG]=Q.useState([]),[on,setOn]=Q.useState([]),[cab,setCab]=Q.useState([]),[setC,setSetC]=Q.useState(!0),[mode,setMode]=Q.useState(blank?"rep":"add"),[drag,setDrag]=Q.useState(!1),inp=Q.useRef(null);
+  const regroup=F=>{const X=zqKitPdfGroups(F.filter(f=>f.res).map(f=>f.res));setG(X.groups);setOn(X.groups.map(()=>!0));setCab(X.cab)};
+  const read=async list=>{const L=[...(list||[])].filter(f=>/\.pdf$/i.test(f.name)||f.type==="application/pdf");if(!L.length||busy)return;setBusy(!0);const F=files.slice();
+    for(const f of L){const row={name:f.name,st:"กำลังอ่าน…"};F.push(row);setFiles(F.slice());
+      try{if(f.size>40*1048576)throw new Error("ไฟล์ใหญ่เกิน 40 MB");const r=await zqKitPdfRead(f),P=r.pages,nc=P.reduce((a,p)=>a+p.cards.length,0),nm=P.reduce((a,p)=>a+p.cams.length,0),A=P.filter(p=>p.ann);
+        row.res=r;row.cab=[...new Set(P.map(p=>p.cab).filter(Boolean))].join(", ");row.ok=!!(nc+nm+A.length);row.left=P.reduce((a,p)=>a.concat(p.left),[]);
+        row.st=!r.text?"⚠ ไม่พบข้อความในไฟล์ — อาจเป็นไฟล์สแกน / รูปภาพ (ต้องเป็น PDF ที่ export จาก AutoCAD)":!row.ok?"⚠ ไม่พบหัวข้อ CARD HOLDER / CAM SWITCH / ANNUNCIATOR":[nc&&nc+" ป้าย",nm&&nm+" Cam switch",A.length&&"Annunciator "+A.map(p=>p.ann.n+" ช่อง").join(", ")].filter(Boolean).join(" · ")+(r.np>12?" · อ่าน 12 จาก "+r.np+" หน้า":"")}
+      catch(e){row.st="⚠ อ่านไม่ได้: "+zqTh(e&&e.message||e)}setFiles(F.slice())}
+    regroup(F);setBusy(!1)};
+  const drop=i=>{const F=files.filter((f,j)=>j!==i);setFiles(F);regroup(F)};
+  const up=(i,v)=>setG(L=>L.map((g,j)=>j===i?{...g,...v}:g));
+  const pick=G.filter((g,i)=>on[i]&&String(g.text||"").trim());
+  const apply=()=>{const same=(a,b)=>a.kind===b.kind&&(a.kind==="card"||!a.kind?Number(a.w)===Number(b.w)&&Number(a.h)===Number(b.h)&&(a.mat||"plastic")===(b.mat||"plastic"):a.kind==="cam"?!0:a.kind==="ann"&&!String(a.text||"").trim());
+    const base=mode==="rep"?[]:JSON.parse(JSON.stringify(kit.groups));let skip=0;
+    pick.forEach(g0=>{const{src,guess,...g}=g0;g.kind==="card"&&(g.w=Number(g.w)||60,g.h=Number(g.h)||15,g.shape=g.w===57&&g.h===40||g.w===40&&g.h===57?"button":"rect");
+      const e=base.find(x=>same(x,g));if(e){const t=String(e.text||"").replace(/\s+$/,"");e.text=t?t+"\n"+g.text:g.text;g.kind==="ann"&&!t&&(e.win=g.win,e.col=g.col)}else base.length<8?base.push(g):skip++});
+    onApply({...kit,cab:setC&&cab.length===1?cab[0]:kit.cab,groups:base.length?base:kit.groups},skip)};
+  const title=g=>g.kind==="cam"?"🎛 Cam switch plate":g.kind==="ann"?"🚨 Annunciator "+g.win+" ช่อง":"🪪 Card holder "+g.w+"x"+g.h+(g.mat==="aluminum"?" · Aluminum":"");
+  const cnt=g=>{const n=String(g.text||"").split("\n").filter(l=>l.trim()).length;return g.kind==="cam"?n+" แผ่น":g.kind==="ann"?n+" บรรทัด":n+" ป้าย"};
+  return zqE("div",{className:"zq-kit-ov",style:{zIndex:120},role:"dialog","aria-modal":"true","aria-label":"Import PDF"},zqE("div",{className:"zq-kit",style:{width:"min(940px,100%)"}},
+    zqE("div",{className:"zq-kit-h"},zqE("b",{style:{fontSize:"1rem"}},"📄 Import PDF — แกะข้อความจากแบบ Schematic"),zqE("span",{style:{flex:1}}),zqE("button",{type:"button",className:"zq-chip","aria-label":"ปิด",onClick:onClose},"✕")),
+    zqE("div",{className:"zq-kit-l",style:{background:"#faf9f5"}},
+      zqE("label",{className:"zq-kit-steps",style:{cursor:"pointer",justifyContent:"center",padding:"1rem",borderStyle:"dashed",background:drag?"#dbeafe":"#eef6ff"},onDragOver:e=>{e.preventDefault();setDrag(!0)},onDragLeave:()=>setDrag(!1),onDrop:e=>{e.preventDefault();setDrag(!1);read(e.dataTransfer&&e.dataTransfer.files)}},
+        zqE("input",{ref:inp,type:"file",accept:"application/pdf,.pdf",multiple:!0,style:{display:"none"},"aria-label":"เลือกไฟล์ PDF",onChange:e=>{read(e.target.files);e.target.value=""}}),
+        zqE("b",{},busy?"กำลังอ่านไฟล์…":"📂 เลือกไฟล์ PDF (เลือกได้หลายไฟล์) หรือลากไฟล์มาวางที่นี่")),
+      zqE("small",{className:"zq-muted"},"อ่านหัวข้อ CARD HOLDER · CAM SWITCH INDICATION · NAMEPLATE · COMPANY NAME INDICATION · ANNUNCIATOR (AN1…) — แยกขนาดการ์ดจากตัวเลขบอกขนาดในแบบให้อัตโนมัติ · ไฟล์อ่านในเครื่องนี้ ไม่ได้อัปโหลดไปที่ใด"),
+      files.length?zqE("div",{className:"zq-kit-chk"},files.map((f,i)=>zqE("div",{key:i,style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqE("b",{},f.name),f.cab?zqE("span",{className:"zq-chip"},"ตู้ "+f.cab):null,zqE("small",{style:{color:f.ok?"#065f46":"#92400e"}},f.st),
+        f.left&&f.left.length?zqE("small",{className:"zq-muted",title:f.left.join(" · ")},"· ไม่ได้ใช้ "+f.left.length+" ข้อความ"):null,f.res||/^⚠/.test(f.st)?zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto"},"aria-label":"เอาไฟล์ออก",onClick:()=>drop(i)},"✕"):null))):null,
+      cab.length>1?zqE("div",{className:"zq-kit-help",style:{color:"#92400e"}},"⚠ ไฟล์มาจากหลายตู้ ("+cab.join(", ")+") — ใบสั่ง 1 ใบควรเป็นตู้เดียว ติ๊กออกรายการที่ไม่ใช่ตู้นี้ หรือ Import ทีละตู้"):null,
+      G.map((g,i)=>zqE("section",{key:i,className:"zq-kit-g",style:{opacity:on[i]?1:.5}},
+        zqE("h4",{},zqE("label",{style:{display:"flex",gap:6,alignItems:"center"}},zqE("input",{type:"checkbox",checked:!!on[i],onChange:e=>setOn(o=>o.map((v,j)=>j===i?e.target.checked:v))}),title(g)),zqE("small",{className:"zq-muted"},cnt(g))),
+        g.kind==="card"?zqE("div",{className:"zq-kit-row"},zqE("label",{},"กว้าง",zqE("input",{type:"number",min:5,max:1000,value:g.w,style:{width:64},onChange:e=>up(i,{w:Number(e.target.value)||0})})),"×",zqE("label",{},"สูง",zqE("input",{type:"number",min:5,max:1000,value:g.h,style:{width:64},onChange:e=>up(i,{h:Number(e.target.value)||0})}),"mm"),
+          zqE("label",{},"วัสดุ",zqE("select",{value:g.mat,onChange:e=>up(i,{mat:e.target.value})},zqE("option",{value:"plastic"},"Plastic · 3694"),zqE("option",{value:"aluminum"},"Aluminum · 3635"))),
+          g.guess?zqE("small",{style:{color:"#b45309",fontWeight:600}},"⚠ ไม่พบตัวเลขบอกขนาดในแบบ — ตรวจขนาดอีกครั้ง"):null):null,
+        zqE("textarea",{rows:Math.min(12,String(g.text||"").split("\n").length+1),value:g.text,"aria-label":"ข้อความ "+title(g),onChange:e=>up(i,{text:e.target.value})}),
+        g.src&&g.src.length?zqE("small",{className:"zq-muted"},(g.kind==="ann"?"ตาราง ":"อุปกรณ์: ")+g.src.slice(0,40).join(", ")+(g.src.length>40?" …":"")):null)),
+      files.some(f=>f.res)&&!G.length?zqE("p",{className:"zq-muted"},"ไม่พบข้อความที่นำเข้าได้"):null),
+    zqE("div",{className:"zq-kit-f"},
+      zqE("label",{className:"zq-kit-row"},zqE("input",{type:"radio",name:"zqkpm",checked:mode==="add",onChange:()=>setMode("add")}),"เพิ่มต่อจากข้อมูลเดิม"),
+      zqE("label",{className:"zq-kit-row"},zqE("input",{type:"radio",name:"zqkpm",checked:mode==="rep",onChange:()=>setMode("rep")}),"แทนที่ทั้งหมด"),
+      cab.length===1&&cab[0]!==kit.cab?zqE("label",{className:"zq-kit-row"},zqE("input",{type:"checkbox",checked:setC,onChange:e=>setSetC(e.target.checked)}),"ตั้งตู้เป็น "+cab[0]):null,
+      zqE("span",{style:{flex:1}}),
+      zqE("button",{type:"button",className:"zq-or-btn",onClick:onClose},"ยกเลิก"),
+      zqE("button",{type:"button",className:"zq-or-btn d",disabled:!pick.length||busy,onClick:apply},"✓ ใส่ลงตัวช่วย ("+pick.length+" รายการ)"))))},
 zqKitEditor=({o,onApply,onClose,orders,keepN})=>{const[hl,setHl]=Q.useState({gi:-1,ln:-1}),caret=i=>{const f=e=>{const t=e.target,ln=t.value.slice(0,t.selectionStart).split("\n").length-1;setHl(h=>h.gi===i&&h.ln===ln?h:{gi:i,ln,src:"text"})};return{onSelect:f,onClick:f,onKeyUp:f}},
 pick=(gi,ln)=>{const sec=document.querySelectorAll(".zq-kit-l section.zq-kit-g")[gi],ta=sec&&sec.querySelector("textarea");if(!ta){setHl({gi,ln,src:"pic"});return}const L=ta.value.split("\n");let a=0;for(let k=0;k<ln&&k<L.length;k++)a+=L[k].length+1;sec.scrollIntoView({block:"nearest",behavior:"smooth"});try{ta.focus({preventScroll:!0});ta.setSelectionRange(a,a+(L[ln]||"").length);const lh=parseFloat(getComputedStyle(ta).lineHeight)||19;ta.scrollTop=Math.max(0,ln*lh-ta.clientHeight/2)}catch(e){}setHl({gi,ln,src:"pic"})};const init=()=>o.kit&&o.kit.groups&&o.kit.groups.length?JSON.parse(JSON.stringify(o.kit)):{cab:/\bRCC\b/i.test(o.name||"")?"RCC":"LCC",groups:[zqKitCard(60,15)]};
 const[kit,setKit]=Q.useState(init),meta=zqKitMeta(o),B=Q.useMemo(()=>{const B0=zqKitBuild(kit,1),fp=Math.max(1,Math.ceil(((keepN||0)+B0.items.length)/zqOrPerPage));return fp===1?B0:zqKitBuild(kit,fp)},[kit,keepN]),[shared,setShared]=Q.useState([]),[tb,setTb]=Q.useState(""),[cmp,setCmp]=Q.useState(""),[tpl,setTpl]=Q.useState(()=>{try{return JSON.parse(localStorage.getItem("zqKitTpl")||"{}")||{}}catch(e){return{}}});
@@ -353,7 +500,7 @@ const delTpl=n=>{if(!window.confirm("ลบชุด \""+n+"\" (ในเคร�
 const delShared=n=>{window.confirm("ลบชุดกลาง \""+n+"\"? (ทุกคนจะไม่เห็นชุดนี้อีก)")&&wl("deleteKitTemplate",nl,n).then(r=>{r&&r.list&&setShared(r.list);setTb("ลบชุด \""+n+"\" แล้ว")}).catch(e=>setTb(zqTh(e&&e.message||e)))};
 const prev=(orders||[]).filter(x=>x&&x.id!==o.id&&x.kit&&x.kit.groups&&x.kit.groups.length).slice(0,60);
 const pickTpl=v=>{if(!v)return;const k=v.slice(0,2),n=v.slice(2);k==="s:"?useShared(n):k==="l:"?useTpl(n):k==="o:"?useKit((prev.find(x=>x.id===n)||{}).kit,"หน้าแบบจากใบสั่ง "+n):k==="D:"?delShared(n):k==="d:"&&delTpl(n)};
-const total=B.items.length,over=total>zqOrMaxItems,[help,setHelp]=Q.useState(()=>{try{return localStorage.getItem("zqKitHelp")!=="0"}catch(e){return!0}});
+const[imp,setImp]=Q.useState(!1);const total=B.items.length,over=total>zqOrMaxItems,[help,setHelp]=Q.useState(()=>{try{return localStorage.getItem("zqKitHelp")!=="0"}catch(e){return!0}});
 const hk=g=>g.kind==="ann"?g.mode==="eng"?"eng":"ann":g.kind||"card",setHelpOpen=v=>{setHelp(v);try{localStorage.setItem("zqKitHelp",v?"1":"0")}catch(e){}};
 const hlp=(g,i)=>{const H=zqKitHelpData[hk(g)];return zqE("details",{key:"h",className:"zq-kit-help",open:help,onToggle:e=>{const v=e.currentTarget.open;v!==help&&setHelpOpen(v)}},zqE("summary",{},"📖 วิธีพิมพ์ — "+H.t),
 zqE("table",{},zqE("tbody",{},zqE("tr",{},zqE("th",{},"พิมพ์แบบนี้"),zqE("th",{},"ได้ผล")),H.r.map(([c,t],k)=>zqE("tr",{key:k},zqE("td",{},zqE("code",{},c)),zqE("td",{},t))))),
@@ -426,7 +573,7 @@ Object.keys(tpl).length?zqE("optgroup",{label:"ในเครื่องนี
 nl&&shared.length?zqE("optgroup",{label:"ลบชุดกลาง (Admin)"},shared.map(t=>zqE("option",{key:t.name,value:"D:"+t.name},"🗑 "+t.name))):null,
 Object.keys(tpl).length?zqE("optgroup",{label:"ลบชุดในเครื่องนี้"},Object.keys(tpl).map(n=>zqE("option",{key:n,value:"d:"+n},"🗑 "+n))):null):null,
 zqE("button",{type:"button",className:"zq-chip",onClick:saveTpl},"💾 บันทึกเป็นชุด"),zqE("button",{type:"button",className:"zq-chip","aria-label":"ปิด",onClick:onClose},"✕")),
-zqE("div",{className:"zq-kit-b"},zqE("div",{className:"zq-kit-l"},zqE("div",{className:"zq-kit-steps"},zqE("span",{},zqE("b",{},"①")," เลือกตู้ด้านบน"),zqE("span",{},zqE("b",{},"②")," กด ＋ เพิ่มรายการด้านล่าง แล้วพิมพ์ตาม 📖 วิธีพิมพ์"),zqE("span",{},zqE("b",{},"③")," ตรวจหน้าแบบทางขวา → กด ✓ ใส่ลงใบสั่ง"),zqE("span",{},zqE("b",{},"④")," บันทึกใบสั่ง → Export PDF (ได้ฟอร์ม + หน้าแบบในไฟล์เดียว)"),help?null:zqE("button",{type:"button",className:"zq-chip",onClick:()=>setHelpOpen(!0)},"📖 แสดงวิธีพิมพ์")),
+zqE("div",{className:"zq-kit-b"},zqE("div",{className:"zq-kit-l"},zqE("div",{className:"zq-kit-steps"},zqE("span",{},zqE("b",{},"①")," เลือกตู้ด้านบน"),zqE("span",{},zqE("b",{},"②")," กด ＋ เพิ่มรายการด้านล่าง แล้วพิมพ์ตาม 📖 วิธีพิมพ์ — หรือกด 📄 Import PDF ให้แกะข้อความจากแบบ Schematic"),zqE("span",{},zqE("b",{},"③")," ตรวจหน้าแบบทางขวา → กด ✓ ใส่ลงใบสั่ง"),zqE("span",{},zqE("b",{},"④")," บันทึกใบสั่ง → Export PDF (ได้ฟอร์ม + หน้าแบบในไฟล์เดียว)"),help?null:zqE("button",{type:"button",className:"zq-chip",onClick:()=>setHelpOpen(!0)},"📖 แสดงวิธีพิมพ์")),
 kit.groups.length?null:zqE("p",{className:"zq-muted",style:{margin:0}},"ยังไม่มีรายการ — กดปุ่ม ＋ ด้านล่างเพื่อเริ่ม"),
 (()=>{const T=zqKitTexts(kit);if(!T.length&&!cmp)return null;const dups=zqKitDups(T),po=cmp&&prev.find(x=>x.id===cmp),df=po?zqKitDiff(T,zqKitTexts(po.kit)):null,chip=(x,k,col,bg,fn,tip)=>zqE("button",{key:k,type:"button",className:"t",style:{color:col,borderColor:col,background:bg},title:tip,onClick:fn},x.t+(x.size?" · "+x.size:"")),more=(L,n)=>L.length>n?zqE("small",{key:"m",className:"zq-muted"},"และอีก "+(L.length-n)):null,
 addBack=x=>{const want=x.kind,gi=kit.groups.findIndex(g=>want==="card"?(!g.kind||g.kind==="card")&&g.w+"x"+g.h===x.size:want==="cam"?g.kind==="cam":g.kind==="ann"&&(g.mode==="eng")===(want==="eng")),gj=gi>=0?gi:kit.groups.findIndex(g=>want==="card"?!g.kind||g.kind==="card":want==="cam"?g.kind==="cam":g.kind==="ann");if(gj<0){window.alert("ยังไม่มีรายการชนิด "+zqKitKindTh[want]+" — กด ＋ เพิ่มรายการก่อน");return}const g=kit.groups[gj],txt=String(g.text||"").replace(/\s+$/,"");upG(gj,{text:(txt?txt+"\n":"")+x.raw});setTimeout(()=>pick(gj,(txt?txt.split("\n").length:0)),80)};
@@ -435,10 +582,10 @@ dups.length?zqE("div",{},zqE("b",{style:{color:"#92400e"}},"⚠ ข้อคว�
 df?zqE(Q.Fragment,{},zqE("div",{},zqE("b",{style:{color:df.missing.length?"#9f1239":"#065f46"}},df.missing.length?"ใบเดิมมี แต่ใบนี้ไม่มี "+df.missing.length+" ข้อความ":"✓ ข้อความของใบเดิมมีครบในใบนี้"),df.missing.length?zqE("small",{className:"zq-muted"}," — กดเพื่อเพิ่มเข้าใบนี้"):null,zqE("div",{className:"tg"},df.missing.slice(0,40).map((x,i)=>chip(x,i,"#9f1239","#ffe4e6",()=>addBack(x),"เพิ่ม ("+zqKitKindTh[x.kind]+")")),more(df.missing,40))),
 zqE("div",{},zqE("b",{style:{color:"#1e40af"}},"ใบนี้มีเพิ่มจากใบเดิม "+df.added.length+" ข้อความ"),zqE("small",{className:"zq-muted"}," · เหมือนกัน "+df.same+" ข้อความ"),zqE("div",{className:"tg"},df.added.slice(0,40).map((x,i)=>chip(x,i,"#1e40af","#dbeafe",()=>pick(x.gi,x.ln),"ไปที่บรรทัดนี้")),more(df.added,40)))):null)})(),
 kit.groups.map((g,i)=>zqE("section",{key:i,className:"zq-kit-g"},zqE("h4",{},zqE("span",{},(g.kind==="strip"?"🏷 Strip marker · 4687":g.kind==="meter"?"⚡ Ammeter / Voltmeter · 4401 / 4400":g.kind==="cam"?"🎛 Cam switch plate · 3634":g.kind==="ann"?(g.mode==="eng"?"🔤 Engraving · 3675":"🚨 Annunciator · 4556"):"🪪 Card holder · "+(g.mat==="aluminum"?"3635":"3694"))+" — รายการที่ "+(i+1)),zqE("span",{style:{display:"flex",gap:4}},zqE("button",{type:"button",className:"zq-chip",disabled:i===0,onClick:()=>mvG(i,-1),"aria-label":"เลื่อนขึ้น"},"▲"),zqE("button",{type:"button",className:"zq-chip",disabled:i===kit.groups.length-1,onClick:()=>mvG(i,1),"aria-label":"เลื่อนลง"},"▼"),zqE("button",{type:"button",className:"zq-chip",onClick:()=>delG(i),"aria-label":"ลบรายการ"},"✕"))),g.kind==="strip"?stripUI(g,i):g.kind==="meter"?meterUI(g,i):g.kind==="cam"?camUI(g,i):g.kind==="ann"?annUI(g,i):cardUI(g,i))),
-zqE("div",{className:"zq-kit-row"},zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitCard(60,15))},"＋ Card holder (ขนาดใหม่)"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitStrip())},"＋ Strip marker"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitCam())},"＋ Cam switch plate"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitAnn())},"＋ Annunciator / Engraving"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitMeter())},"＋ Ammeter / Voltmeter"),zqE("small",{className:"zq-muted"},"1 ขนาด / 1 Type / 1 Annunciator = 1 รายการในใบสั่ง (สูงสุด "+zqOrMaxItems+")"))),
+zqE("div",{className:"zq-kit-row"},zqE("button",{type:"button",className:"zq-or-btn d",title:"แกะข้อความ Card holder / Cam switch / Nameplate / Annunciator จากไฟล์ PDF แบบ Schematic",onClick:()=>setImp(!0)},"📄 Import PDF"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitCard(60,15))},"＋ Card holder (ขนาดใหม่)"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitStrip())},"＋ Strip marker"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitCam())},"＋ Cam switch plate"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitAnn())},"＋ Annunciator / Engraving"),zqE("button",{type:"button",className:"zq-or-btn",disabled:kit.groups.length>=8,onClick:()=>addG(zqKitMeter())},"＋ Ammeter / Voltmeter"),zqE("small",{className:"zq-muted"},"1 ขนาด / 1 Type / 1 Annunciator = 1 รายการในใบสั่ง (สูงสุด "+zqOrMaxItems+")"))),
 zqE("div",{className:"zq-kit-r"},B.pages.length?B.pages.map((p,i)=>zqE(zqKitPreview,{key:i+":"+p.no,p,meta,hl,onPick:pick})):zqE("p",{className:"zq-muted"},"พิมพ์ข้อความป้าย / Marker ทางซ้าย แล้วหน้าแบบจะขึ้นที่นี่"))),
 zqE("div",{className:"zq-kit-f"},zqE("small",{className:"zq-muted",style:{flex:1}},"ใบสั่ง "+B.total+" หน้า (ฟอร์ม "+B.fp+" หน้า + หน้าแบบ "+B.pages.length+" หน้า) · "+total+" รายการ: "+B.items.map(x=>x.material.replace(/ \(.*/,"")+" "+(x.spec.split("(")[0]||x.type).trim()+" × "+x.qty).join(" · ")),over?zqE("span",{className:"zq-em-msg err"},"เกิน "+zqOrMaxItems+" รายการต่อใบ"):null,
-zqE("button",{type:"button",className:"zq-or-btn",onClick:onClose},"ยกเลิก"),zqE("button",{type:"button",className:"zq-or-btn d",disabled:!total||over,onClick:()=>onApply({...kit,pages:B.pages.length},B)},"✓ ใส่ลงใบสั่ง"))))},
+zqE("button",{type:"button",className:"zq-or-btn",onClick:onClose},"ยกเลิก"),zqE("button",{type:"button",className:"zq-or-btn d",disabled:!total||over,onClick:()=>onApply({...kit,pages:B.pages.length},B)},"✓ ใส่ลงใบสั่ง")),imp?zqE(zqKitPdfImport,{kit,onClose:()=>setImp(!1),onApply:(k,skip)=>{setKit(k);setImp(!1);setTb("✓ นำเข้าจาก PDF แล้ว — ตรวจหน้าแบบทางขวาก่อนกด ✓ ใส่ลงใบสั่ง"+(skip?" · เกิน 8 รายการ ข้าม "+skip+" รายการ":""))}}):null))},
 zqOrLocalInfo=(X,k)=>{const r={stock:[],total:null,unit:"",pending:[],pendQty:0,stale:0},A={on:0,off:0,lu:""};(X.stock.get(k)||[]).forEach(f=>{const q=f[3]===""||f[3]==null?null:Number(f[3]);r.stock.push({loc:f[5]||"",qty:q,unit:f[4]||""});q!=null&&!isNaN(q)&&(r.total=(r.total||0)+q);!r.unit&&f[4]&&(r.unit=f[4]);f[9]==="0"?A.off++:f[9]==="1"&&A.on++;f[8]&&f[8]>A.lu&&(A.lu=f[8])});r.inactive=!!(A.off&&!A.on);r.lastUsed=A.lu;
 const T=new Date(),t0=new Date(T.getFullYear(),T.getMonth(),T.getDate()).getTime(),Y=365*864e5;
 (X.po.get(k)||[]).forEach(x=>{if(x.st==="done")return;const f=x.f,d=zqPoDay(f[9])||zqPoDay(f[7])||zqPoDay(f[6]);if(d!=null&&Math.abs(d-t0)>Y){r.stale++;return}r.pending.push({pr:f[1],po:f[2],status:f[4],due:f[9]||f[7],qty:f[13],unit:f[14],dist:d==null?9e15:Math.abs(d-t0)});r.pendQty+=Number(f[13])||0});
