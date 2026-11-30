@@ -2169,6 +2169,7 @@ function pendingPost_(why) {
   var t0 = Date.now(), done = [], fail = [], step = function (nm, fn) {
     var t = Date.now(); try { fn(); done.push(nm + ' ' + Math.round((Date.now() - t) / 1000) + 's'); } catch (e) { fail.push(nm); console.warn('pendingPost_ ' + nm, e); }
   };
+  step('Lead time จริง', function () { if (typeof ltLog_ === 'function') ltLog_(ltPendRows_()); });
   step('Booking BOM', function () { bomRefresh_(); });
   step('ติดตามใบสั่ง', function () { if (typeof trkScanSafe_ === 'function') trkScanSafe_('Pending Order'); });
   step('สถิติ', function () { if (typeof statBuild_ === 'function' && schedProp_('SHIP_VER')) statBuild_(); });
@@ -2344,7 +2345,8 @@ function testStockSync() { trustEntry_();
 // ══════════════════════════════════════════════════════════════════════
 var PO_SHEET = 'PendingOrder';
 var PO_HEADER = ['Item_Id', 'Requisition_No', 'PO_NO', 'Specification_No', 'Status', 'Item_Name', 'Request_Date',
-  'EXPARRIVAL', 'PO_Issue_Date', 'PO_Delivery', 'Record_By', 'Value', 'Request_By', 'Quantity', 'Unit'];
+  'EXPARRIVAL', 'PO_Issue_Date', 'PO_Delivery', 'Record_By', 'Value', 'Request_By', 'Quantity', 'Unit', 'Vendor'];
+var PO_VENDOR_KEYS = ['vendor', 'vendorname', 'supplier', 'suppliername', 'vendorid', 'supplierid'];   // optional column (supplier score)
 var PO_DATE_COLS = [6, 7, 8, 9];                   // Request_Date, EXPARRIVAL, PO_Issue_Date, PO_Delivery
 var PO_QTY_COL = 13;
 
@@ -2387,6 +2389,7 @@ function syncPendingInner_(why, force) {
     }
     var lines = text.split(/\r?\n/); text = null;
     var head = csvLine_(lines[0] || '').map(poKey_), idx = PO_HEADER.map(function (h) { return head.indexOf(poKey_(h)); });
+    if (idx[15] < 0) PO_VENDOR_KEYS.some(function (k) { var j = head.indexOf(k); if (j >= 0) idx[15] = j; return j >= 0; });
     if (idx[0] < 0 || (idx[1] < 0 && idx[2] < 0))
       throw new Error('หัวคอลัมน์ไม่ตรงรูปแบบ ต้องมีอย่างน้อย Item_Id และ Requisition_No หรือ PO_NO · รูปแบบเต็ม: ' + PO_HEADER.join(', '));
     var rows = [];
@@ -2446,7 +2449,7 @@ function pendingBundle_(rebuild) {
     }
   }
   var sh = stockSS_().getSheetByName(PO_SHEET);
-  var rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, PO_HEADER.length).getDisplayValues() : [];
+  var rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, Math.min(PO_HEADER.length, sh.getMaxColumns())).getDisplayValues() : [];   // a sheet from before the Vendor column has 15
   var b64 = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(rows.map(function (r) { return r.join('\t'); }).join('\n'), 'text/plain')).getBytes());
   try {
     var put = {}, m = Math.ceil(b64.length / STOCK_CHUNK_B64);

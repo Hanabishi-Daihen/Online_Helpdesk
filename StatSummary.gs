@@ -130,10 +130,12 @@ function statBuild_() {
   var pend = []; try { pend = statPend_(); } catch (e) { S.notes.push('อ่าน Pending Order ไม่สำเร็จ: ' + (e.message || e)); }
   var lastReq = {}; pend.forEach(function (g) { var k = ordCodeKey_(g[0]), r = bomDate_(g[6]) || bomDate_(g[8]); if (k && r != null && !(lastReq[k] >= r)) lastReq[k] = r; });
   var B = [['ไม่เกิน 1 ปี', y(1)], ['1–2 ปี', y(2)], ['2–3 ปี', y(3)], ['เกิน 3 ปี', '0'], ['ไม่เคยเบิก', null], ['ไม่เคยเบิก · มี PR/PO ใน 5 ปี (รอใช้งาน)', null]].map(function (b, i) { return { name: b[0], from: b[1], n: 0, $v: 0, wait: i === 5 }; });
-  var waitL = [];
+  var waitL = [], ltReal = {};
   var V = 0, grp = {}, dead = [], low = [], over = [], lt0 = 30;
   try { lt0 = fcCfg_().lt; } catch (e) { errLog_(e, 'StatSummary:135'); }
   var rt = {}; if (hasStock) try { rt = rtMap_(stock); } catch (e) { errLog_(e, 'StatSummary:136'); }
+  var real = {}; try { real = ltMap_(); } catch (e) { errLog_(e, 'StatSummary:lt'); }
+  Object.keys(real).forEach(function (k) { rt[k] = real[k]; ltReal[k] = 1; });          // จริง (LeadTime.gs) wins over StockRT
   var pcN = 0, pcV = 0;
   Object.keys(stock).forEach(function (k) {
     if (!ours(k)) return;
@@ -165,6 +167,7 @@ function statBuild_() {
   S.over = over.sort(function (a, b) { return b.$v - a.$v || b.cover - a.cover; }).slice(0, STAT_TOP);
   // 4 · purchasing
   try { S.po = statPo_(today, stock, rt, lt0, by, pend); } catch (e) { S.notes.push('สรุป Pending Order ไม่สำเร็จ: ' + (e.message || e)); }
+  try { if (S.po) S.po.real = statLtReal_(stock); } catch (e) { S.notes.push('Lead time จริง ไม่สำเร็จ: ' + (e.message || e)); }
   // suggested Min / Max from 12-month use: Min = use per day × lead time × 1.5 · Max = Min + 90 days of use
   var mm = [];
   Object.keys(use).forEach(function (k) {
@@ -174,7 +177,7 @@ function statBuild_() {
     var off = cur.min == null || cur.max == null || Math.abs(cur.min - mn) > Math.max(2, mn * 0.5) || Math.abs(cur.max - mx) > Math.max(2, mx * 0.5);
     if (!off) return;
     var n = nameOf(k);
-    mm.push({ code: k, desc: n.desc, unit: n.unit, use12: statR_(net), lt: lt, ltSrc: sa[k] && sa[k].lt > 0 ? 'set' : rt[k] ? 'rt' : 'def', min: mn, max: mx, curMin: cur.min == null ? null : cur.min, curMax: cur.max == null ? null : cur.max, on: stock[k] ? statR_(stock[k].on) : 0, $c: statR_(u.c - u.cr, 0) });
+    mm.push({ code: k, desc: n.desc, unit: n.unit, use12: statR_(net), lt: lt, ltSrc: sa[k] && sa[k].lt > 0 ? 'set' : ltReal[k] ? 'real' : rt[k] ? 'rt' : 'def', min: mn, max: mx, curMin: cur.min == null ? null : cur.min, curMax: cur.max == null ? null : cur.max, on: stock[k] ? statR_(stock[k].on) : 0, $c: statR_(u.c - u.cr, 0) });
   });
   S.minmax = mm.sort(function (a, b) { return b.$c - a.$c || b.use12 - a.use12; }).slice(0, 150);
   S.secs = Math.round((Date.now() - t0) / 1000);
@@ -257,6 +260,13 @@ function statPo_(today, stock, rt, lt0, by, rows) {
     prpo: prpo.length ? Math.round(statMedian_(prpo)) : null, podue: podue.length ? Math.round(statMedian_(podue)) : null, def: lt0,
     late: late.sort(function (a, b) { return b.days - a.days; }).slice(0, STAT_TOP), lateN: late.length,
     diff: diff.sort(function (a, b) { return b.n - a.n; }).slice(0, STAT_TOP) };
+}
+
+// Lead time จริง (LeadTime.gs): overall, the CODEs with the most receipts, suppliers (when the file has a Vendor column)
+function statLtReal_(stock) {
+  var s = ltStats_(), L = Object.keys(s.codes).map(function (k) { var a = s.codes[k]; return { code: k, desc: stock[k] ? stock[k].desc : '', n: a.n, med: a.med, p80: a.p80, onTime: a.onTime, lateMed: a.lateMed, last: a.last, used: a.n >= LT_MIN_N }; });
+  return { start: s.start, n: s.n, open: s.open, all: s.all, minN: LT_MIN_N, codes: L.sort(function (a, b) { return b.n - a.n || b.med - a.med; }).slice(0, STAT_TOP),
+    used: L.filter(function (x) { return x.used; }).length, vendors: s.vendors, late: L.filter(function (x) { return x.onTime != null && x.onTime < 50 && x.n >= LT_MIN_N; }).sort(function (a, b) { return a.onTime - b.onTime; }).slice(0, 20) };
 }
 
 // ── read ──────────────────────────────────────────────────────────────

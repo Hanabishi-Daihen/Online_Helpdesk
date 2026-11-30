@@ -169,7 +169,7 @@ function saCompute_() {
     if (isBy(g[7])) it.by = g[7];
   }
   Object.keys(codes).forEach(function (k) { if (!items[k]) items[k] = { code: (set[k] && set[k].code) || k, desc: '', comment: '', unit: '', qty: 0, locs: [], by: '', missing: true }; want[k] = 1; });
-  var rt = rtMap_(want);
+  var rt = rtMap_(want), real = {}; try { real = ltMap_(); } catch (e) { errLog_(e, 'StockAlert:lt'); }   // LeadTime.gs: PO → ของเข้า จริง
   // pending (valid ≤ 1 year, nearest first)
   var pend = {};
   try {
@@ -196,8 +196,8 @@ function saCompute_() {
     var it = items[k], s = set[k] || {}, P = pend[k] || { qty: 0, list: [], stale: 0 };
     it.qty = Math.round(it.qty * 1000) / 1000;
     it.min = s.min != null ? s.min : null; it.max = s.max != null ? s.max : null; it.notUse = !!s.notUse; it.note = s.note || '';
-    it.lt = s.lt != null && s.lt > 0 ? s.lt : (rt[k] || null); it.ltSrc = s.lt != null && s.lt > 0 ? 'set' : rt[k] ? 'rt' : '';
-    it.ltRt = rt[k] || null;
+    it.lt = s.lt != null && s.lt > 0 ? s.lt : (real[k] || rt[k] || null); it.ltSrc = s.lt != null && s.lt > 0 ? 'set' : real[k] ? 'real' : rt[k] ? 'rt' : '';
+    it.ltRt = rt[k] || null; it.ltReal = real[k] || null;
     it.pend = P.qty; it.pendList = P.list; it.pendStale = P.stale;
     var B = bk[k]; it.booked = B ? B.qty : 0; it.bookedBy = B ? B.projects : [];
     var OD = od[k] || { qty: 0, list: [] }; it.ordQty = OD.qty; it.ordList = OD.list.slice(0, 5);

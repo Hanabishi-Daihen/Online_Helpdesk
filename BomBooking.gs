@@ -370,6 +370,7 @@ function bomCompute_() {
   } catch (e) { errLog_(e, 'BomBooking:333'); }
   var sa = {}; try { sa = saSettings_(); } catch (e) { errLog_(e, 'BomBooking:334'); }
   var rt = {}; try { rt = rtMap_(want); } catch (e) { errLog_(e, 'BomBooking:335'); }
+  var real = {}; try { real = ltMap_(); } catch (e) { errLog_(e, 'BomBooking:lt'); }
   var fcc = fcCfg_();
   // allocate per code by need date
   var demand = {};
@@ -402,7 +403,7 @@ function bomCompute_() {
     });
     var incoming = ins.reduce(function (s2, x) { return s2 + x.qty; }, 0), bal = Math.round((st.onhand + incoming - booked) * 1000) / 1000;
     var mx = sa[k] && sa[k].max != null ? sa[k].max : null;
-    var lt = sa[k] && sa[k].lt > 0 ? [sa[k].lt, 'set'] : rt[k] ? [rt[k], 'rt'] : [fcc.lt, 'def'], fc = null;
+    var lt = sa[k] && sa[k].lt > 0 ? [sa[k].lt, 'set'] : real[k] ? [real[k], 'real'] : rt[k] ? [rt[k], 'rt'] : [fcc.lt, 'def'], fc = null;
     try { fc = fcCode_(st.onhand, inc[k] || [], dl, sa[k] && sa[k].min != null && !sa[k].notUse ? sa[k].min : null, lt[0], lt[1], today); } catch (e) { console.warn('fcCode_', k, e); }   // Tracking.gs
     codes.push({ code: k, pj: unitProjC_(k) ? 1 : 0, desc: st.desc || (dl[0].it.material || ''), unit: st.unit, by: st.by || '', onhand: st.onhand, incoming: Math.round(incoming * 1000) / 1000,
       booked: Math.round(booked * 1000) / 1000, balance: bal, max: mx, over: mx != null && bal > mx, short: bal < 0, known: !!stock[k],
