@@ -169,21 +169,24 @@ function statBuild_() {
   try { S.po = statPo_(today, stock, rt, lt0, by, pend); } catch (e) { S.notes.push('สรุป Pending Order ไม่สำเร็จ: ' + (e.message || e)); }
   try { if (S.po) S.po.real = statLtReal_(stock); } catch (e) { S.notes.push('Lead time จริง ไม่สำเร็จ: ' + (e.message || e)); }
   // suggested Min / Max from 12-month use: Min = use per day × lead time × 1.5 · Max = Min + 90 days of use
-  var mm = [];
+  var mm = [], mmAll = {};                                         // mmAll: every suggestion, for Stock Alert (CODE → [min, max, use12, lt, src])
   Object.keys(use).forEach(function (k) {
     var u = use[k], net = u.q - u.r; if (!(net > 0) || statProjC_(k) || !(stock[k] && stock[k].mine)) return;   // items the unit orders for stock
     var daily = net / 365, lt = sa[k] && sa[k].lt > 0 ? sa[k].lt : rt[k] || lt0, mn = Math.ceil(daily * lt * 1.5), mx = Math.ceil(mn + daily * 90), cur = sa[k] || {};
     if (cur.notUse) return;
+    mmAll[k] = [mn, mx, statR_(net), lt, sa[k] && sa[k].lt > 0 ? 'set' : ltReal[k] ? 'real' : rt[k] ? 'rt' : 'def'];
     var off = cur.min == null || cur.max == null || Math.abs(cur.min - mn) > Math.max(2, mn * 0.5) || Math.abs(cur.max - mx) > Math.max(2, mx * 0.5);
     if (!off) return;
     var n = nameOf(k);
     mm.push({ code: k, desc: n.desc, unit: n.unit, use12: statR_(net), lt: lt, ltSrc: sa[k] && sa[k].lt > 0 ? 'set' : ltReal[k] ? 'real' : rt[k] ? 'rt' : 'def', min: mn, max: mx, curMin: cur.min == null ? null : cur.min, curMax: cur.max == null ? null : cur.max, on: stock[k] ? statR_(stock[k].on) : 0, $c: statR_(u.c - u.cr, 0) });
   });
   S.minmax = mm.sort(function (a, b) { return b.$c - a.$c || b.use12 - a.use12; }).slice(0, 150);
+  S.mmAll = mmAll;
   S.secs = Math.round((Date.now() - t0) / 1000);
   // store
   var ss = shipSS_(true), b = statBlobPut_(ss, STAT_SHEET, S);
   schedProp_('STAT_VER', String(Date.now()));
+  try { saBump_(); } catch (e) {}                                   // Stock Alert picks up the new 💡 Min / Max
   try { var C = CacheService.getScriptCache(), put = {}, k2 = 0; for (var i = 0; i < b.length; i += 90000) put['stat_' + (k2++)] = b.substring(i, i + 90000); put.stat_n = String(k2); C.putAll(put, 21600); } catch (e) {}
   return S;
 }
@@ -282,6 +285,6 @@ function getStatSummary(token) { apiOnly_();
   var admin = isAdmin_(token), S = null;
   try { S = statGet_(); } catch (e) { console.warn('statGet_', e); }
   if (!S) return { none: true, admin: admin, hasShip: !!schedProp_('SHIP_SRC_URL') };
-  var out = admin ? S : statPublic_(S); out.admin = admin; return out;
+  var out = admin ? S : statPublic_(S); delete out.mmAll; out.admin = admin; return out;   // mmAll is for Stock Alert only
 }
 function statRebuild(token) { apiOnly_(); requireAdmin_(token); var S = statBuild_(); audit_([['Admin', 'คำนวณสถิติและต้นทุนใหม่', '', S.secs + ' วินาที']]); return getStatSummary(token); }

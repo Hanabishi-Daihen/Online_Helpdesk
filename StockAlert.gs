@@ -170,6 +170,7 @@ function saCompute_() {
   }
   Object.keys(codes).forEach(function (k) { if (!items[k]) items[k] = { code: (set[k] && set[k].code) || k, desc: '', comment: '', unit: '', qty: 0, locs: [], by: '', missing: true }; want[k] = 1; });
   var rt = rtMap_(want), real = {}; try { real = ltMap_(); } catch (e) { errLog_(e, 'StockAlert:lt'); }   // LeadTime.gs: PO → ของเข้า จริง
+  var mmAll = {}; try { var ST = typeof statGet_ === 'function' ? statGet_() : null; mmAll = ST && ST.mmAll || {}; } catch (e) { errLog_(e, 'StockAlert:mm'); }   // สถิติ: suggested Min / Max
   // pending (valid ≤ 1 year, nearest first)
   var pend = {};
   try {
@@ -198,6 +199,9 @@ function saCompute_() {
     it.min = s.min != null ? s.min : null; it.max = s.max != null ? s.max : null; it.notUse = !!s.notUse; it.note = s.note || '';
     it.lt = s.lt != null && s.lt > 0 ? s.lt : (real[k] || rt[k] || null); it.ltSrc = s.lt != null && s.lt > 0 ? 'set' : real[k] ? 'real' : rt[k] ? 'rt' : '';
     it.ltRt = rt[k] || null; it.ltReal = real[k] || null;
+    var mmS = mmAll[k];                                           // 💡 Min = ใช้ต่อวัน × LT × 1.5 · Max = Min + 90 วัน (MF เบิก 12 เดือน)
+    if (mmS && !it.notUse) { it.sug = { min: mmS[0], max: mmS[1], use12: mmS[2], lt: mmS[3], src: mmS[4] };
+      it.sugOff = it.min == null || it.max == null || Math.abs(it.min - mmS[0]) > Math.max(2, mmS[0] * 0.5) || Math.abs(it.max - mmS[1]) > Math.max(2, mmS[1] * 0.5); }
     it.pend = P.qty; it.pendList = P.list; it.pendStale = P.stale;
     var B = bk[k]; it.booked = B ? B.qty : 0; it.bookedBy = B ? B.projects : [];
     var OD = od[k] || { qty: 0, list: [] }; it.ordQty = OD.qty; it.ordList = OD.list.slice(0, 5);

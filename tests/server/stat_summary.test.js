@@ -75,6 +75,9 @@ T('purchasing: median PR → PO days',S.po.prpo>=5&&S.po.prpo<=7,S.po.prpo);
 const mm=S.minmax.find(x=>x.code==='42046001');
 T('usage: the unit\'s share — By Project CODE and DS13-ordered CODEs flagged',S.topQty.find(x=>x.code==='4556PP1048C00201').pc&&S.topQty.find(x=>x.code==='42046001').mine&&S.$mineCost12>0,S.topQty);
 T('Min/Max: from use × lead time (StockRT 45 d) and 90 days of use, shown beside the current 1/2',mm&&mm.lt===45&&mm.ltSrc==='rt'&&mm.min===Math.ceil(98/365*45*1.5)&&mm.max===Math.ceil(mm.min+98/365*90)&&mm.curMin===1,mm);
+T('Min/Max for Stock Alert: every suggestion kept (mmAll) — not sent to the สถิติ page',!S.mmAll&&(()=>{const raw=c.statGet_();return raw.mmAll&&raw.mmAll['42046001']&&raw.mmAll['42046001'][0]===mm.min&&raw.mmAll['42046001'][4]==='rt'})(),Object.keys(c.statGet_().mmAll||{}));
+{let st=null;try{st=c.saCompute_()}catch(e){st={err:e.message}}const it=st&&st.items?st.items.find(x=>x.code==='42046001'):null;
+ T('Stock Alert: the item carries 💡 suggested Min / Max and is flagged (1 / 2 far from it)',!!(it&&it.sug&&it.sug.min===mm.min&&it.sug.max===mm.max&&it.sugOff===true),st&&st.err||it)}
 // a user: no money anywhere
 const u=mk();Object.assign(u,{stockData_:c.stockData_});u.__user={e:'u@x',n:'S.Somchai',a:0};u.isAdmin_=()=>false;
 const U=u.getStatSummary('');
