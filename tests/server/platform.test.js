@@ -67,4 +67,16 @@ T('unit: users read, only Admin saves',!!u3.getUnitCfg('').cfg&&/Admin only/.tes
  const v2=x.wsCached_('t_race',['ord'],'',()=>{n++;return{rows:8}});
  T('wsCached_: data changed while computing → answered but not kept (next call computes again)',v1.rows===7&&v2.rows===8&&n===2,[v1,v2,n]);
  const v3=x.wsCached_('t_race',['ord'],'',()=>{n++;return{rows:9}});T('wsCached_: a stable answer is kept',v3.rows===8&&v3.cached&&n===2,[v3,n])}
+// sync failure alert: 2 failures in a row → one mail; recovery → one more; busy-skip is not a failure
+{const x=mk(),M=[];x.MailApp={getRemainingDailyQuota:()=>100,sendEmail:o=>M.push(o)};x.emails_=k=>k==='adminEmails'?['admin@example.co.th']:[];x.logMail_=()=>{};
+ const run=info=>x.syncMutex_('STOCK_SYNC_LAST','อัตโนมัติ',()=>Object.assign({time:'01/12/2026 0'+M.length+':00'},info));
+ run({ok:false,msg:'HTTP 404'});T('sync alert: first failure → no mail yet',M.length===0&&JSON.parse(props.SYNC_FAIL).STOCK_SYNC_LAST.n===1);
+ run({ok:false,msg:'ข้าม: มีการซิงค์ข้อมูลอื่นทำงานอยู่'});T('sync alert: "busy, skipped" does not count',JSON.parse(props.SYNC_FAIL).STOCK_SYNC_LAST.n===1);
+ run({ok:false,msg:'HTTP 404'});T('sync alert: second failure in a row → one mail to Admin with the reason',M.length===1&&M[0].to==='admin@example.co.th'&&/Item stock ไม่สำเร็จ 2 ครั้งติดกัน/.test(M[0].subject)&&/HTTP 404/.test(M[0].body),M);
+ run({ok:false,msg:'HTTP 404'});T('sync alert: third failure → no repeat mail',M.length===1);
+ const hs=x.syncAlertInfo_();T('sync alert: health lists the streak',hs.fail.length===1&&hs.fail[0].n===3&&!!hs.fail[0].mailed,hs);
+ run({ok:true,msg:'ok'});T('sync alert: works again → recovery mail, streak cleared',M.length===2&&/กลับมาปกติ/.test(M[1].subject)&&!JSON.parse(props.SYNC_FAIL).STOCK_SYNC_LAST,M[1]);
+ run({ok:false,msg:'x'});run({ok:true});T('sync alert: one failure then OK → no mail at all',M.length===2);
+ x.isAdmin_=()=>true;x.audit_=()=>{};x.saveSyncAlertTo('','-');run({ok:false,msg:'a'});run({ok:false,msg:'b'});T('sync alert: switched off ("-") → no mail',M.length===2&&x.syncAlertInfo_().off);
+ x.saveSyncAlertTo('','store@example.co.th, bad');T('sync alert: own recipients, bad addresses dropped',JSON.stringify(x.syncAlertTo_())==='["store@example.co.th"]');}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

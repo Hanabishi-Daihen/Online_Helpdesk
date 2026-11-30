@@ -1629,8 +1629,51 @@ function syncMutex_(lastKey, why, fn) {
     }
     Utilities.sleep(10000);
   }
-  try { return fn(); }
+  try { var res = fn(); syncAlert_(lastKey, res); return res; }
   finally { if (String(P.getProperty('SYNC_BUSY') || '').indexOf('|' + me + '|') > 0) P.deleteProperty('SYNC_BUSY'); }
+}
+// ── sync failure alert: the same source failing twice in a row → one e-mail to Admin, and one more when it works again ──
+// SYNC_FAIL = { KEY: { n, first, msg, mailed } } · SYNC_ALERT_TO = recipients (blank = Settings → อีเมล Admin, '-' = off)
+var SYNC_ALERT_NAMES = { STOCK_SYNC_LAST: 'Item stock', PO_SYNC_LAST: 'Pending Order', SCHED_SYNC_LAST: 'ตารางงานผลิต', RT_SYNC_LAST: 'Readtime',
+  DOC_SYNC_LAST: 'เอกสาร (Doc)', SHIP_SYNC_LAST: 'Shipment (Estimate Cost)' }, SYNC_ALERT_N = 2;
+function syncFailAll_() { try { return JSON.parse(schedProp_('SYNC_FAIL') || '{}') || {}; } catch (e) { return {}; } }
+function syncAlertTo_() { var v = String(schedProp_('SYNC_ALERT_TO') || '').trim(); if (v === '-') return []; var L = emailList_(v); return L.length ? L : emails_('adminEmails'); }
+function syncAlert_(key, info) {
+  var name = SYNC_ALERT_NAMES[key]; if (!name || !info || /^ข้าม:/.test(info.msg || '')) return;   // "another sync was busy" is not a failure
+  try {
+    var S = syncFailAll_(), x = S[key] || { n: 0 }, send = '';
+    if (info.ok) { if (!S[key]) return; if (x.mailed) send = 'ok'; delete S[key]; }
+    else { x.n = (x.n || 0) + 1; x.first = x.first || info.time; x.last = info.time; x.msg = String(info.msg || '').substring(0, 300); if (x.n >= SYNC_ALERT_N && !x.mailed) { send = 'fail'; x.mailed = info.time; } S[key] = x; }
+    schedProp_('SYNC_FAIL', JSON.stringify(S));
+    if (send) syncAlertMail_(send, name, x, info);
+  } catch (e) { errLog_(e, 'syncAlert_'); }
+}
+function syncAlertMail_(kind, name, x, info) {
+  var to = syncAlertTo_(), url = ''; try { url = ScriptApp.getService().getUrl(); } catch (e) {}
+  var subject = kind === 'fail' ? '⚠ ซิงค์ ' + name + ' ไม่สำเร็จ ' + x.n + ' ครั้งติดกัน' : '✓ ซิงค์ ' + name + ' กลับมาปกติแล้ว';
+  var L = kind === 'fail' ? ['ซิงค์ ' + name + ' ไม่สำเร็จ ' + x.n + ' ครั้งติดกัน (ครั้งแรก ' + x.first + ' · ล่าสุด ' + x.last + ')', 'สาเหตุล่าสุด: ' + x.msg,
+      'ระหว่างนี้หน้าเว็บใช้ข้อมูลชุดเดิม (ก่อนซิงค์ล้ม) — ตัวเลข Stock / PO อาจไม่ใช่ล่าสุด',
+      'ตรวจ: ลิงก์ OneDrive ยังแชร์อยู่ไหม · ไฟล์ถูกย้าย/เปลี่ยนชื่อ/หัวคอลัมน์เปลี่ยนไหม · แล้วกด "ซิงค์ตอนนี้" ที่ ตั้งค่าระบบ → ข้อมูลและการซิงค์']
+    : ['ซิงค์ ' + name + ' สำเร็จแล้วเมื่อ ' + info.time + ' (ล้มตั้งแต่ ' + x.first + ' รวม ' + x.n + ' ครั้ง)', 'ข้อมูลบนหน้าเว็บเป็นชุดล่าสุดแล้ว'];
+  if (url) L.push('เปิดระบบ: ' + url);
+  if (!to.length) { logMail_('sync', name, '', subject, 'ข้าม: ไม่มีอีเมลผู้รับ (ตั้งที่ สุขภาพระบบ → แจ้งเตือนซิงค์ล้ม)', ''); return; }
+  try {
+    if (MailApp.getRemainingDailyQuota() < 1) { logMail_('sync', name, to.join(','), subject, 'ไม่ส่ง: โควตาอีเมลรายวันหมด', ''); return; }
+    MailApp.sendEmail({ to: to.join(','), subject: subject, body: L.join('\n\n'), htmlBody: L.map(function (t) { return '<p style="font-family:sans-serif;font-size:14px">' + esc_(t) + '</p>'; }).join(''), name: EMAIL_CFG.senderName });
+    logMail_('sync', name, to.join(','), subject, 'ส่งแล้ว', '');
+  } catch (e) { logMail_('sync', name, to.join(','), subject, 'ผิดพลาด: ' + e.message, ''); }
+}
+function saveSyncAlertTo(token, v) { apiOnly_();
+  requireAdmin_(token);
+  v = String(v == null ? '' : v).trim(); var L = emailList_(v);
+  schedProp_('SYNC_ALERT_TO', v === '-' ? '-' : L.join(', '));
+  audit_([['Admin', 'ตั้งผู้รับแจ้งเตือนซิงค์ล้ม', '', v === '-' ? 'ปิด' : L.join(', ') || 'ใช้อีเมล Admin ในการตั้งค่าอีเมล']]);
+  return syncAlertInfo_();
+}
+function syncAlertInfo_() {
+  var S = syncFailAll_(), raw = String(schedProp_('SYNC_ALERT_TO') || '');
+  return { to: syncAlertTo_(), custom: raw, off: raw === '-', after: SYNC_ALERT_N,
+    fail: Object.keys(S).map(function (k) { var x = S[k]; return { name: SYNC_ALERT_NAMES[k] || k, n: x.n, first: x.first, last: x.last, msg: x.msg, mailed: x.mailed || '' }; }) };
 }
 function syncSchedulesRun_(why, force) { return syncMutex_('SCHED_SYNC_LAST', why, function () { return syncSchedulesInner_(why, force); }); }
 function syncSchedulesInner_(why, force) {
@@ -1740,6 +1783,9 @@ function getSystemHealth(token) { apiOnly_();
   h.schedSync = schedSyncInfo_(); h.schedSrc = !!schedProp_('SCHED_SRC_URL');
   if (h.schedSrc && h.schedSync && !h.schedSync.ok) h.warn.push('ซิงค์ตารางงานจาก OneDrive ล่าสุดไม่สำเร็จ: ' + h.schedSync.msg);
   if (typeof fbNewCount_ === 'function') { h.fbNew = fbNewCount_(); if (h.fbNew) h.warn.push('มีข้อเสนอแนะใหม่จากผู้ใช้ ' + h.fbNew + ' รายการ (ดูด้านล่าง)'); }   // Insights.gs
+  h.syncAlert = syncAlertInfo_();
+  h.syncAlert.fail.forEach(function (f) { h.warn.push('ซิงค์ ' + f.name + ' ไม่สำเร็จ ' + f.n + ' ครั้งติดกัน (ล่าสุด ' + f.last + ')' + (f.mailed ? ' · ส่งอีเมลแจ้งแล้ว' : '')); });
+  if (h.syncAlert.off) h.warn.push('ปิดอีเมลแจ้งเตือนซิงค์ล้มอยู่');
   var EL = errLogGet_(), today = nowStr_().substring(0, 10);
   h.errDays = EL.d || {}; h.errors = (EL.l || []).slice(0, 20);
   if ((h.errDays[today] || 0) >= 10) h.warn.push('มีข้อผิดพลาดเบื้องหลัง ' + h.errDays[today] + ' ครั้งวันนี้ — ดูรายการด้านล่าง');

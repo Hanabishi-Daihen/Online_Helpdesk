@@ -15,6 +15,8 @@ const { chromium } = require('playwright');
       const inner = d.get.call(G); let ok = () => {};
       const w = { withSuccessHandler(f) { ok = f; inner.withSuccessHandler(f); return w; }, withFailureHandler(f) { inner.withFailureHandler(f); return w; },
         api(t, fn, a) {
+          if (fn === 'getSystemHealth') { setTimeout(() => ok({ checkedAt: '01/12/2026 09:00', warn: ['ซิงค์ Item stock ไม่สำเร็จ 2 ครั้งติดกัน'], mailQuota: 90, mailSent7: 3, mailFail: [], triggers: {}, lastBackup: null, errDays: {}, errors: [], audit: [], syncAlert: { to: ['admin@example.co.th'], custom: '', off: false, after: 2, fail: [{ name: 'Item stock', n: 2, first: '01/12/2026 06:00', last: '01/12/2026 07:00', msg: 'HTTP 404', mailed: '01/12/2026 07:00' }] } }), 20); return; }
+          if (fn === 'saveSyncAlertTo') { window.__adm.push([fn, a[1]]); setTimeout(() => ok({ to: ['store@example.co.th'], custom: 'store@example.co.th', off: false, after: 2, fail: [] }), 20); return; }
           if (fn === 'getAdminUsers') { setTimeout(() => ok(JSON.parse(JSON.stringify(A))), 20); return; }
           if (fn === 'newAdminSetupCode') { window.__adm.push([fn, a[1]]); A.users[1].setupExp = '02/12/2026 10:00'; setTimeout(() => ok({ ...JSON.parse(JSON.stringify(A)), setup: { user: 'somchai', name: 'S.Somchai', code: 'K7QM-2XPA', exp: '02/12/2026 10:00' } }), 20); return; }
           if (fn === 'setAdminSharedOff') { window.__adm.push([fn, a[1]]); A.sharedOff = !!a[1]; setTimeout(() => ok(JSON.parse(JSON.stringify(A))), 20); return; }
@@ -42,5 +44,12 @@ const { chromium } = require('playwright');
   await card.locator('button:has-text("ปิดรหัสเริ่มต้นร่วม")').click(); await p.waitForTimeout(400);
   t = await card.innerText();
   check('shared passcode switched off (confirmed), banner turns green', JSON.stringify(await p.evaluate(() => window.__adm)) === '[["newAdminSetupCode","somchai"],["setAdminSharedOff",true]]' && /ปิดรหัสเริ่มต้นร่วมแล้ว/.test(t) && /เปิดรหัสร่วมอีกครั้ง/.test(t), t);
+  // สุขภาพระบบ → แจ้งเตือนซิงค์ล้ม
+  await p.locator('aside nav button:has-text("สุขภาพระบบ")').first().click(); await p.waitForTimeout(800);
+  const sa = p.locator('section[aria-label="แจ้งเตือนซิงค์ล้ม"]');
+  t = await sa.innerText().catch(() => '');
+  check('health: sync-failure card lists the streak and who gets the mail', /Item stock/.test(t) && /ล้ม 2 ครั้งติด/.test(t) && /ส่งอีเมลแล้ว/.test(t) && /admin@example\.co\.th/.test(t), t);
+  await sa.locator('input').fill('store@example.co.th'); await sa.locator('button:has-text("บันทึก")').click(); await p.waitForTimeout(400);
+  check('health: own recipients saved', /store@example\.co\.th/.test(await sa.innerText()) && (await p.evaluate(() => window.__adm)).some(x => x[0] === 'saveSyncAlertTo' && x[1] === 'store@example.co.th'));
   console.log('errors:', errs); srv.close(); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();
