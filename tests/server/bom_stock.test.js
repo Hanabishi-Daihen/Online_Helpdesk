@@ -54,4 +54,15 @@ mode='ok';META={rows:3};STOCK.push('4556PP1034C00701\tTerminal block\tUK5N\t4\tP
 c.importBom('session',[{project:'PP1045A01',title:'MCC',rev:'A',file:'bom.xlsx',items:[{code:'42040008',qty:1},{code:'4556PP1034C00701',qty:2}]}]);
 {const x=c.bomSnapBuild_(),pp=x.projects.find(p=>p.project==='PP1045A01')||{items:[]},a=pp.items.find(i=>i.code==='4556PP1034C00701')||{},b=pp.items.find(i=>i.code==='42040008')||{};
 T('By Project CODE: item and CODE row marked pj, stock CODE not · letter sent for the cart',a.pj===1&&b.pj===0&&code(x,'4556PP1034C00701').pj===1&&x.pjL==='C'&&a.fromStock===2,[a,b,x.pjL])}
+// รายงานปิดโปรเจกต์ + Stock ช่วยใช้ "โปรเจกต์ปิดแล้ว"
+STOCK.push('4556PP1045C00101\tCable tray\tCT-100\t3\tPCS\tSTORE3\t\tDS13');
+c.bomSnapBuild_();
+{const r=c.getBomCloseout('tok','PP1045A01'),row=r.rows.find(x=>x.code==='4556PP1034C00701')||{};
+ T('closeout: every BOM CODE with booked / issued / back to stock (no Shipment → issued 0)',r.total===2&&row.qty===2&&row.issued===0&&row.back===2&&row.pj===1&&r.t.none===2&&r.t.back===2&&r.shipOk===false,r);
+ T('closeout: By Project stock of this project number (PP1045C) with what is free',r.prefix==='PP1045C'&&r.left.length===1&&r.left[0].code==='4556PP1045C00101'&&r.left[0].free===3&&r.leftFree===1,r.left);}
+{c.isAdmin_=()=>true;const v0=c.rsView_(c.rsSnapBuild_(),true),has=v=>v.items.some(x=>x.key==='4556PP1045C00101');
+ T('Stock ช่วยใช้: By Project stock of an OPEN project is not listed',!has(v0),v0.items.map(x=>x.key));
+ c.bomProjectAction('tok','PP1045A01','close');const v1=c.rsView_(c.rsSnap_(),true),it=v1.items.find(x=>x.key==='4556PP1045C00101')||{};
+ T('Stock ช่วยใช้: after the project closes → listed as "โปรเจกต์ปิดแล้ว" with the project',(it.why||[]).indexOf('proj')>=0&&it.projClosed&&it.projClosed[0].project==='PP1045A01',it);
+ T('page may call getBomCloseout',!!c.API_FNS.getBomCloseout);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

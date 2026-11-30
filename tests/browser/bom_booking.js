@@ -31,6 +31,9 @@ const { chromium } = require('playwright');
           if (fn === 'getStockBundle') { window.__bundle.then(b64 => ok({ hash: 'bk12345678', b64, v: 3 })); return; }
           if (fn === 'getCodeGroups') { setTimeout(() => ok({ '4205': 'Motor circuit breaker', '4340': 'Relay', '4231': 'Cam switch' }), 20); return; }
           if (fn === 'searchStock') { const q = String(a[1] || '').toLowerCase(); setTimeout(() => ok({ total: 2, page: 1, pages: 1, rows: stock.filter(f => (f[0] + ' ' + f[1]).toLowerCase().includes(q)), all: true }), 20); return; }
+          if (fn === 'getBomCloseout') { setTimeout(() => ok({ project: a[1], title: 'LCC', status: 'active', closed: '', imported: '01/10/2026 09:00:00', prefix: 'PP1024C', shipOk: true, last: '20/11/2026', total: 2,
+            t: { full: 1, part: 0, none: 1, back: 1 }, rows: [{ code: '42050002', material: 'MCB', qty: 2, issued: 2, back: 0, st: 'full', pj: 0 }, { code: '4556PP1034C00701', material: 'TB', qty: 2, issued: 0, back: 2, st: 'none', pj: 1 }],
+            left: [{ code: '3694PP1024C00405', desc: 'AUX RELAY', unit: 'PCS', onhand: 2, booked: 0, free: 2, loc: 'STORE1', by: [] }], leftFree: 1, orders: { n: { pr: 1, po: 1, done: 1, cancel: 1, late: 1 }, total: 4 }, stockTime: '30/11/2026 06:00' }), 30); return; }
           if (fn === 'bomBook' || fn === 'bomSaveItems') {
             window.__bk.push([fn, JSON.parse(JSON.stringify(a))]);
             const v = JSON.parse(JSON.stringify(window.__bom || { projects: [], codes: [] }));
@@ -107,6 +110,13 @@ const { chromium } = require('playwright');
   await p.locator('.zq-bm-det button[aria-label="ลบ 4556PP1034C00701"]').click(); await p.waitForTimeout(500);
   L2 = (await p.evaluate(() => window.__bk)).filter(x => x[0] === 'bomSaveItems').pop()[1];
   check('Order Project: 🗑 removes the wrong CODE (rest kept)', !L2[2].some(x => x.code === '4556PP1034C00701') && L2[2].length > 0 && /ลบ CODE By Project/.test(L2[5]), L2);
+  // ── สรุปปิดโปรเจกต์ (menu ⋯, preview while still open) ──
+  await p.locator('button[aria-label="คำสั่งเพิ่มเติม"]').click(); await p.waitForTimeout(200);
+  await p.locator('.zq-bx-m button:has-text("สรุปปิดโปรเจกต์")').click(); await p.waitForTimeout(600);
+  const co = await p.locator('.zq-bm-det').innerText();
+  check('closeout: tab opens from the menu — booked / issued / back to Stock, By Project leftover, Order Project', /สรุปปิดโปรเจกต์ PP/.test(co) && /ยังเปิดอยู่ — ตัวอย่างก่อนปิด/.test(co) && /คืน Stock ตอนปิด/.test(co) && /3694PP1024C00405/.test(co) && /ของเหลือ By Project \(CODE มี PP1024C\)/.test(co) && /รอออก PO 1/.test(co) && await p.locator('.zq-bx-dt [role=tab]:has-text("สรุปปิดโปรเจกต์")').count() === 1, co.slice(0, 900));
+  await p.locator('.zq-bm-det').screenshot({ path: OUT + 'bom_closeout.png' });
+  await p.locator('.zq-bx-dt [role=tab]').first().click(); await p.waitForTimeout(200);
   // ── the cart ──
   await p.locator('button:has-text("จองจาก Stock")').first().click(); await p.waitForTimeout(500);
   await p.waitForSelector('.zq-shop-c', { timeout: 8000 }).catch(() => {});

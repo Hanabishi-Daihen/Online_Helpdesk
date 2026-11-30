@@ -521,6 +521,43 @@ function getBom(token) { apiOnly_();
   return out;
 }
 
+// project-number prefix (PP1034C) → { active: n, closed: [{ project, closed }] } from the snapshot (Stock ช่วยใช้: "โปรเจกต์ปิดแล้ว")
+function bomPreState_() {
+  var s = null; try { s = bomSnapGet_(); } catch (e) { errLog_(e, 'bomPreState_'); }
+  var out = {};
+  (s && s.projects || []).forEach(function (p) {
+    var k = bomProjPrefix_(p.project), o = out[k] || (out[k] = { active: 0, closed: [] });
+    if (p.status === 'active') o.active++; else o.closed.push({ project: p.project, closed: String(p.closed || '').split(' ')[0] });
+  });
+  return out;
+}
+
+// ── public: รายงานปิดโปรเจกต์ — booked / issued by MF (Shipment) / left; By Project stock left; Order Project ──
+function getBomCloseout(token, project) { apiOnly_();
+  var key = bomKey_(project), p = bomProjects_().filter(function (x) { return x.project === key; })[0];
+  if (!p) throw new Error('ไม่พบโปรเจกต์ ' + key);
+  var items = bomItems_()[key] || [], snap = null; try { snap = bomSnapGet_(); } catch (e) { errLog_(e, 'closeout snap'); }
+  var sp = ((snap && snap.projects) || []).filter(function (x) { return x.project === key; })[0] || {}, ship = sp.ship || null, shipOk = !!ship;
+  if (!ship) { try { var m = bomShipMatch_([{ project: key, imported: p.imported, t: null, items: items }]); ship = m && m[key]; shipOk = !!m; } catch (e) { errLog_(e, 'closeout ship'); } }
+  var by = (ship && ship.by) || {}, r3 = function (n) { return Math.round(n * 1000) / 1000; }, t = { full: 0, part: 0, none: 0, back: 0 };
+  var rows = items.map(function (it) {
+    var k = ordCodeKey_(it.code), q = Number(it.qty) || 0, g = Math.max(0, Number(by[k]) || 0), st = g >= q - 1e-9 ? 'full' : g > 0 ? 'part' : 'none';
+    t[st]++; var back = r3(Math.max(0, q - g)); if (back > 0) t.back++;
+    return { code: it.code, material: it.material || '', qty: q, issued: r3(g), back: back, st: st, pj: unitProjC_(k) ? 1 : 0 };
+  });
+  var pre = bomProjPrefix_(key);
+  var bk = {}; try { bk = bomBooked_(); } catch (e) { errLog_(e, 'closeout booked'); }
+  var st = bomStockIdx_(function (k) { return k.indexOf(pre) >= 0 && !bomIs8_(k); }), left = [];
+  Object.keys(st).sort().forEach(function (k) {
+    var x = st[k], b = bk[k] ? bk[k].qty : 0, free = r3(x.onhand - b); if (!(x.onhand > 0)) return;
+    left.push({ code: x.code, desc: x.desc, unit: x.unit, onhand: x.onhand, booked: b, free: Math.max(0, free), loc: x.locs[0] ? x.locs[0].loc : '', by: (bk[k] && bk[k].projects || []).map(function (y) { return y[0]; }) });
+  });
+  var od = null; try { od = bomOrdersFor_([key])[key]; } catch (e) { errLog_(e, 'closeout orders'); }
+  return { project: key, title: p.title, status: p.status, closed: p.closed || '', imported: p.imported, prefix: pre, shipOk: shipOk, last: ship && ship.last || '',
+    total: rows.length, t: t, rows: rows, left: left, leftFree: left.filter(function (x) { return x.free > 0; }).length,
+    orders: od ? { n: od.n, total: od.total || 0 } : null, stockTime: (stockInfo_() || {}).time || '' };
+}
+
 // ── public: Order Project of BOM projects ───────────────────────────
 // Pending Order lines whose CODE carries the By Project prefix (project number + C: PP1024D01 → PP1024C,
 // PP1043A01 → PP1043C — the same CODEs "Export ใบเบิก By Project" takes) and that were requested by the

@@ -7,6 +7,7 @@
  *                  ใช้ประวัติ StockHistory แทน (จำนวนคงเหลือรวมไม่เปลี่ยนมา ≥ N วัน ระบบจดทุกครั้งที่ซิงค์ Stock)
  *  • RQN เก่า     = เลข RQN ล่าสุดเก่ากว่า N ปี (RQNyy-xxxx)
  *  • CODE เลิกใช้  = ACTIVE = 0 ในระบบ Official แต่ยังมีของในคลัง → ควรใช้ให้หมดหรือเคลียร์
+ *  • โปรเจกต์ปิด  = CODE By Project (4556PP1034C00701) ของเลขโปรเจกต์ที่ Booking BOM ปิดครบทุกตัวแล้ว แต่ยังมีของ (ไม่ได้จองให้ใคร)
  *  • ป้าย (Admin) = last (ล็อตสุดท้าย/เปลี่ยนรุ่น) · sub (ใช้แทนกันได้ → CODE ใหม่) · skip (ไม่ต้องแจ้ง)
  *  • ราคา / มูลค่า (QTY × LASTCOST) เห็นเฉพาะ Admin
  *  ต้องมี Code.gs, OrderService.gs และ StockAlert.gs (ใช้ helper ร่วมกัน)
@@ -19,7 +20,7 @@ var RS_HIST_HEADER = ['CODE', 'QTY', 'SINCE', 'LAST_SEEN'];
 var RS_DEF = { days: 180, rqnYears: 2, by: 'DS13' };
 // Every item code counts (8-digit stock codes and 16-char job codes such as 3694PP1024C00403)
 // except Service codes that start with SV (e.g. SV024355).
-var RS_SNAP_VER = 4;                                 // bump when the item filter changes → old snapshots are rebuilt
+var RS_SNAP_VER = 5;   // v5: + pj (By Project CODEs of BOM project numbers — shown once every BOM of that number is closed)                                 // bump when the item filter changes → old snapshots are rebuilt
 function rsCodeOk_(k) { k = String(k || ''); return !!k && !/^SV/i.test(k); }
 var RS_TAGS = { last: 'ล็อตสุดท้าย / เปลี่ยนรุ่น', sub: 'ใช้แทนกันได้', skip: 'ไม่ต้องแจ้ง' };
 
@@ -339,13 +340,16 @@ function rsSnap_() { return rsSnapGet_() || rsSnapBuild_(); }
 function rsView_(snap, admin) {
   var cfg = rsCfg_(), total = 0, bk = {};
   try { bk = bomBooked_(); } catch (e) { errLog_(e, 'RemainStock:341'); }                          // Booking BOM: reserved stock is not leftover
+  var pre = {}; try { pre = bomPreState_(); } catch (e) { errLog_(e, 'RemainStock:pre'); }
   var items = (snap && snap.items || []).map(function (x) {
     var B = bk[x.key];
     if (B && B.qty >= x.qty) return null;                         // fully booked by projects → not "ช่วยใช้"
     var y = {}; Object.keys(x).forEach(function (k) { y[k] = x[k]; }); y.why = (x.why || []).slice();
+    if (x.pj) { var ps = pre[x.pj]; if (ps && !ps.active && ps.closed.length) { y.why.push('proj'); y.projClosed = ps.closed.slice(0, 3); } }
     if (B) { y.booked = B.qty; y.bookedBy = B.projects; y.value = Math.round((x.qty - B.qty) * (x.cost || 0) * 100) / 100; }
     rsStill_(y);
     if (y.still != null && y.still >= cfg.days && y.why.indexOf('still') < 0) y.why.unshift('still');
+    if (!y.why.length && !y.skip) return null;                    // a By Project CODE whose project is still open
     if (!y.skip) total += y.value || 0;
     if (!admin) { delete y.cost; delete y.value; delete y.rqn; }
     return y;
@@ -385,7 +389,8 @@ function rsCompute_(rows, admin) {
   }
   var want = {}; Object.keys(items).forEach(function (k) { want[k] = 1; });
   var hist = rsHist_(want), year = new Date().getFullYear(), out = [], total = 0, start = schedProp_('RS_HIST_START') || '';
-  var cs = {}; try { if (typeof csAll_ === 'function') cs = csAll_(false); } catch (e) { errLog_(e, 'RemainStock:388'); }   // ทะเบียน CODE เลิกใช้: leftover stock → consider scrap
+  var cs = {}; try { if (typeof csAll_ === 'function') cs = csAll_(false); } catch (e) { errLog_(e, 'RemainStock:388'); }
+  var bomPre = {}; try { bomProjects_().forEach(function (p) { bomPre[bomProjPrefix_(p.project)] = 1; }); } catch (e) { errLog_(e, 'RemainStock:pj'); }   // ทะเบียน CODE เลิกใช้: leftover stock → consider scrap
   Object.keys(items).forEach(function (k) {
     var it = items[k], tg = tags[k] || null;
     it.qty = Math.round(it.qty * 1000) / 1000;
@@ -401,7 +406,8 @@ function rsCompute_(rows, admin) {
     if (cfg.rqnYears > 0 && it.rqnAge != null && it.rqnAge >= cfg.rqnYears) why.push('rqn');
     if (tg && (tg.tag === 'last' || tg.tag === 'sub')) why.push(tg.tag);
     it.skip = !!(tg && tg.tag === 'skip');
-    if (!why.length && !it.skip) return;
+    var pm = /PP\d{4}[A-Z]/.exec(k); if (pm && unitProjC_(k) && bomPre[pm[0]]) it.pj = pm[0];   // "โปรเจกต์ปิด" is decided per view (rsView_)
+    if (!why.length && !it.skip && !it.pj) return;
     it.why = why; it.key = k; it.len = k.length;
     if (tg) it.tag = { tag: tg.tag, replaceBy: tg.replaceBy, useBefore: tg.useBefore, note: tg.note };
     if (tg && tg.replaceBy) it.replaceBy = tg.replaceBy;
@@ -448,7 +454,7 @@ function exportRemainReport(token, opt) { apiOnly_();
   list.forEach(function (x) { var k = keyOf(x); if (!groups[k]) { groups[k] = { name: k, items: [], value: 0, qtyItems: 0, oldest: 0, claimed: 0 }; order.push(k); }
     var g = groups[k]; g.items.push(x); g.value += x.value || 0; g.oldest = Math.max(g.oldest, x.stillSrc === 'ship' ? x.still || 0 : 0); if (claims[x.key]) g.claimed++; });
   order.sort(function (a, b) { return admin ? groups[b].value - groups[a].value : String(a).localeCompare(String(b)); });
-  var WHY = { still: 'ไม่เคลื่อนไหว', rqn: 'RQN เก่า', off: 'CODE เลิกใช้', last: 'ล็อตสุดท้าย', sub: 'ใช้แทนได้' };
+  var WHY = { still: 'ไม่เคลื่อนไหว', rqn: 'RQN เก่า', off: 'CODE เลิกใช้', proj: 'โปรเจกต์ปิดแล้ว', last: 'ล็อตสุดท้าย', sub: 'ใช้แทนได้' };
   var fmt = function (n) { return n == null || n === '' ? '-' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); };
   var money = function (n) { return '฿' + Number(Math.round(n || 0)).toLocaleString('en-US'); };
   var cnt = function (w) { return list.filter(function (x) { return (x.why || []).indexOf(w) >= 0; }).length; };

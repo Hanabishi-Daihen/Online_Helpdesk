@@ -20,7 +20,7 @@ function trustEntry_() { __trusted = true; }                // doGet, triggers, 
 var API_FNS = (function () {
   var o = {};
   (
-  'adminActOrderApproval adminLogin backupNow bomBook getCodeGroups bomExportLookup bomExportPrep bomPreview bomProjectAction bomSaveItems ' +
+  'adminActOrderApproval adminLogin backupNow bomBook getBomCloseout getCodeGroups bomExportLookup bomExportPrep bomPreview bomProjectAction bomSaveItems ' +
   'changeAdminPassword saveSyncAlertTo newAdminSetupCode setAdminSharedOff checkDataVers checkOrderDup claimRemain closeRemainClaim createIssue deleteIssues ' +
   'deleteKitTemplate deleteOrder deleteOrderDbRow diagnose docLookup exportBomForm exportBomShortReport exportOrder ' +
   'exportRemainReport getAdminUsers getAppUrl getBom getBomOrdersAll getBomProjOrders getBomShortMailCfg getBomSummary ' +
