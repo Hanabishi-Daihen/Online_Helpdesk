@@ -15,6 +15,9 @@ const S = { v: 2, built: '25/11/2026 03:20:00', notes: [], months: M, scope: { b
   over: [{ code: '46700402', desc: 'TERMINAL UK6N', unit: 'PC', on: 5000, use12: 300, cover: 6083, lt: 30, $v: 100000 }],
   po: { real: { start: '05/11/2026', n: 3, open: 4, minN: 2, used: 1, all: { n: 3, med: 17, p80: 20, onTime: 33, lateMed: 6 }, codes: [{ code: '42040008', desc: 'MCB', n: 2, med: 17, p80: 20, onTime: 0, last: '21/11/2026', used: true }], vendors: [{ vendor: 'ABC Co.', n: 3, med: 17, p80: 20, onTime: 33, lateMed: 6 }], late: [] }, open: 2, staleN: 1, stale: [{ code: '42046001', name: 'MCB OLD', pr: 'PR7', po: 'PO7', status: 'On P/O', req: '05/11/2022', due: '05/01/2023', years: 3.9, days: 1420, qty: 2, unit: 'PC', by: 'DS13' }], ages: [['≤ 30 วัน', 0], ['31–60 วัน', 0], ['61–90 วัน', 1], ['เกิน 90 วัน', 1]], prpo: 6, podue: 55, def: 30, lateN: 2, late: [{ code: '4203PP0600C00901', name: 'MCCB BW250JAG', pr: 'rqn18-00895', po: 'DE-PO0200/18', status: 'On P/O', due: '01/06/2018', days: 3100, qty: 2, unit: 'Pc', by: 'DS13' }, { code: '42046001', name: 'MCB', pr: 'PR1', po: 'PO1', status: 'Open', due: '01/10/2026', days: 55, qty: 5, unit: 'PC', by: 'DS13' }], diff: [{ code: '42046001', desc: 'MCB C6', n: 2, pend: 80, prpo: 6, podue: 70, rt: 45 }] },
   minmax: [{ code: '42046001', desc: 'MCB C6', unit: 'PC', use12: 98, lt: 45, ltSrc: 'rt', min: 19, max: 44, curMin: 1, curMax: 2, on: 3, $c: 9800 }], secs: 4 };
+S.$cost = { months: Array.from({ length: 24 }, (_, i) => [String(2025 + Math.floor(i / 12)) + String(i % 12 + 1).padStart(2, '0'), i * 1000, 1]), t12: 120000, n12: 40, thisMonth: 9000, avg: 10000,
+  grp: [{ k: '4204', v: 80000, n: 20 }], proj: [{ k: 'Stock', v: 100000, n: 30 }, { k: 'PP1034', v: 20000, n: 10 }], ven: [], who: [{ k: 'DS13', v: 120000, n: 40 }],
+  alerts: [{ code: '42046001', desc: 'MCB', po: 'PO26-0100', date: '01/11/2026', qty: 5, unit: 1000, ref: 500, src: 'po', n: 3, pct: 100, v: 5000, extra: 2500, ven: '' }], alertN: 1, lines: 60, logLines: 60, start: '05/11/2026', up: 0.3, min: 50 };
 const pub = JSON.parse(JSON.stringify(S, (k, v) => k && k[0] === '$' ? undefined : v));
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -47,6 +50,7 @@ const pub = JSON.parse(JSON.stringify(S, (k, v) => k && k[0] === '$' ? undefined
   t = await tab('สุขภาพสต็อก');
   check('user stock: counts by idle time, idle list by days, no value', /จำนวน CODE ของ DS13 ตามเวลาที่ไม่เคลื่อนไหว/.test(t) && /99990002/.test(t) && !/99990001/.test(t) && !/฿/.test(t), t.slice(0, 600));
   for (const x of ['BOM เทียบของจริง', 'การจัดซื้อ']) { t = await tab(x); check('user ' + x + ': no money', !/฿/.test(t)); }
+  check('user: no ค่าใช้จ่าย tab', await p.locator('.zq-sx-tabs button', { hasText: 'ค่าใช้จ่าย' }).count() === 0);
   // Admin
   await p.evaluate(() => { window.__adm = true; });
   await p.locator('button', { hasText: /Admin|ปลดล็อค/ }).first().click(); await p.waitForTimeout(500);
@@ -63,6 +67,9 @@ const pub = JSON.parse(JSON.stringify(S, (k, v) => k && k[0] === '$' ? undefined
   check('BOM tab: accuracy, issued / not issued / outside BOM, CODEs used over BOM', /50%/.test(t) && /PP1048B02/.test(t) && /CODE ที่มักเบิกเกิน BOM/.test(t) && /\+40%/.test(t), t.slice(0, 700));
   t = await tab('สุขภาพสต็อก');
   check('Admin stock: value, idle list by value, cover and turnover', /฿120,600/.test(t) && /ไม่เคยเบิก · รอใช้งาน/.test(t) && /ไม่เคยเบิก แต่มี PR\/PO ภายใน 5 ปี/.test(t) && /77770001/.test(t) && /PR\/PO ล่าสุด/.test(t) && /ของ By Project ค้างในสต็อก/.test(t) && /฿10,000/.test(t) && /99990001/.test(t) && /11 วัน/.test(t) && /16.7 ปี/.test(t) && /0.06×/.test(t) && /Terminal block/.test(t), t.slice(0, 900));
+  t = await tab('ค่าใช้จ่าย');
+  check('Admin ค่าใช้จ่าย: 12-month total, monthly bars, by group / project, price alert with what was paid extra', /฿120,000/.test(t) && /ยอดสั่งซื้อรายเดือน/.test(t) && /4204/.test(t) && /PP1034/.test(t) && /ราคาต่อหน่วยสูงผิดปกติ/.test(t) && /PO26-0100/.test(t) && /\+100%/.test(t) && /฿2,500/.test(t) && /ยังไม่มีคอลัมน์ผู้ขาย/.test(t), t.slice(0, 1500));
+  await p.locator('.zq-sx').screenshot({ path: OUT + 'stat_cost.png' });
   t = await tab('การจัดซื้อ');
   check('purchasing: open lines, late list, lead time vs StockRT, suggested Min / Max', /PR1 \/ PO1/.test(t) && /เลยกำหนดเกิน 3 ปี/.test(t) && /เลยกำหนดส่งเกิน 3 ปี — น่าจะลืมปิด/.test(t) && /PR7 \/ PO7/.test(t) && /55 วัน/.test(t) && /คำนวณด้วยเกณฑ์เดิม/.test(t) && /80 วัน/.test(t) && /19 \/ 44/.test(t) && /1 \/ 2/.test(t), t.slice(0, 900));
   const ltT = await p.locator('section[aria-label="Lead time จริง"]').innerText().catch(() => '');

@@ -47,8 +47,8 @@ c.schedCached_=()=>[];
 const srow=(code,desc,qty,cost,lu,act,by)=>[code,desc,'',qty,'PC','STORE1','',by||'DS13',cost,'',lu,act==null?'1':act].join('\t');
 props.STOCK_SS_ID='STOCKSS';c.stockData_=()=>[srow('42046001','MCB C6',3,100,ymd(ago(1))),srow('46700402','TERMINAL UK6N',5000,20,ymd(ago(2))),srow('99990001','OLD RELAY',40,500,ymd(ago(40)),'0'),srow('99990002','NEVER USED',10,30,''),srow('88880001','OTHER UNIT PART',999,1000,ymd(ago(50)),'1','STORE/PL'),srow('4556PP1030C00201','LEFTOVER PANEL PART',2,5000,ymd(ago(20))),srow('77770001','NEW SPARE (ordered, not used yet)',5,100,''),srow('SV024154','Service charge installation glass',1,20774,'')];
 c.saSettings_=()=>({'42046001':{min:1,max:2,lt:0}});c.rtMap_=()=>({'42046001':45});
-const pend=[['42046001','PR1','PO1','','Open','MCB',dmy(ago(3)),'',dmy(ago(3,10)),dmy(ago(1,1)),'','','DS13','5','PC'],['42046001','PR2','PO2','','Received','MCB',dmy(ago(6)),'',dmy(ago(6,12)),dmy(ago(4,20)),'','','DS13','5','PC'],
-  ['46700402','PR3','','','Open','TB',dmy(ago(5)),'','','','','','DS13','10','PC'],['88880001','PR9','PO9','','Open','X',dmy(ago(8)),'',dmy(ago(8,9)),dmy(ago(6)),'','','STORE/PL','1','PC'],['42046001','PR7','PO7','','On P/O','MCB OLD',dmy(ago(48)),'',dmy(ago(48,9)),dmy(ago(46)),'','','DS13','2','PC'],['77770001','PR6','PO6','','Received','SPARE',dmy(ago(20)),'',dmy(ago(20,9)),dmy(ago(18)),'','','DS13','5','PC'],['SV024154','PR5','PO5','','Open','SERVICE',dmy(ago(30)),'',dmy(ago(30,9)),dmy(ago(29)),'','','DS13','1','Job']].map(r=>r.join('\t')).join('\n');
+const pend=[['42046001','PR1','PO1','','Open','MCB',dmy(ago(3)),'',dmy(ago(3,10)),dmy(ago(1,1)),'','5,000','DS13','5','PC'],['42046001','PR2','PO2','','Received','MCB',dmy(ago(6)),'',dmy(ago(6,12)),dmy(ago(4,20)),'','2500','DS13','5','PC'],
+  ['46700402','PR3','','','Open','TB',dmy(ago(5)),'','','','','','DS13','10','PC'],['88880001','PR9','PO9','','Open','X',dmy(ago(8)),'',dmy(ago(8,9)),dmy(ago(6)),'','9999','STORE/PL','1','PC'],['42046001','PR7','PO7','','On P/O','MCB OLD',dmy(ago(48)),'',dmy(ago(48,9)),dmy(ago(46)),'','','DS13','2','PC'],['77770001','PR6','PO6','','Received','SPARE',dmy(ago(20)),'',dmy(ago(20,9)),dmy(ago(18)),'','','DS13','5','PC'],['SV024154','PR5','PO5','','Open','SERVICE',dmy(ago(30)),'',dmy(ago(30,9)),dmy(ago(29)),'','','DS13','1','Job']].map(r=>r.join('\t')).join('\n');
 c.pendingBundle_=()=>({hash:'p',b64:zlib2.gzipSync(Buffer.from(pend)).toString('base64')});
 let r=c.syncShipNow('');
 T('Shipment sync ok; Booking BOM / สถิติ queued for a second execution (one-off trigger)',r.ok&&/ต่อเบื้องหลัง/.test(r.msg)&&trig.some(t=>t.getHandlerFunction()==='shipAfterSync')&&!c.getStatSummary('').months,r.msg);
@@ -78,6 +78,9 @@ T('Min/Max: from use × lead time (StockRT 45 d) and 90 days of use, shown besid
 T('Min/Max for Stock Alert: every suggestion kept (mmAll) — not sent to the สถิติ page',!S.mmAll&&(()=>{const raw=c.statGet_();return raw.mmAll&&raw.mmAll['42046001']&&raw.mmAll['42046001'][0]===mm.min&&raw.mmAll['42046001'][4]==='rt'})(),Object.keys(c.statGet_().mmAll||{}));
 {let st=null;try{st=c.saCompute_()}catch(e){st={err:e.message}}const it=st&&st.items?st.items.find(x=>x.code==='42046001'):null;
  T('Stock Alert: the item carries 💡 suggested Min / Max and is flagged (1 / 2 far from it)',!!(it&&it.sug&&it.sug.min===mm.min&&it.sug.max===mm.max&&it.sugOff===true),st&&st.err||it)}
+{const X=S.$cost||{};
+ T('ค่าใช้จ่าย: PO lines of the unit in 24 months (other unit / no PO / service skipped), 12-month total',X.lines===2&&X.t12===7500&&X.n12===2&&X.proj.length===1&&X.proj[0].k==='Stock',X);
+ T('ค่าใช้จ่าย: unit price 1,000 vs 500 on the other PO of the CODE → listed with what was paid extra',X.alertN===1&&X.alerts[0].code==='42046001'&&X.alerts[0].unit===1000&&X.alerts[0].ref===500&&X.alerts[0].pct===100&&X.alerts[0].extra===2500&&X.alerts[0].src==='po',X.alerts);}
 // a user: no money anywhere
 const u=mk();Object.assign(u,{stockData_:c.stockData_});u.__user={e:'u@x',n:'S.Somchai',a:0};u.isAdmin_=()=>false;
 const U=u.getStatSummary('');

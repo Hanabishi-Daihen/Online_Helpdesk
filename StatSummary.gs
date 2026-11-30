@@ -168,6 +168,7 @@ function statBuild_() {
   // 4 · purchasing
   try { S.po = statPo_(today, stock, rt, lt0, by, pend); } catch (e) { S.notes.push('สรุป Pending Order ไม่สำเร็จ: ' + (e.message || e)); }
   try { if (S.po) S.po.real = statLtReal_(stock); } catch (e) { S.notes.push('Lead time จริง ไม่สำเร็จ: ' + (e.message || e)); }
+  try { S.$cost = statCost_(today, now, stock, by, pend); } catch (e) { S.notes.push('สรุปค่าใช้จ่ายไม่สำเร็จ: ' + (e.message || e)); }
   // suggested Min / Max from 12-month use: Min = use per day × lead time × 1.5 · Max = Min + 90 days of use
   var mm = [], mmAll = {};                                         // mmAll: every suggestion, for Stock Alert (CODE → [min, max, use12, lt, src])
   Object.keys(use).forEach(function (k) {
@@ -263,6 +264,53 @@ function statPo_(today, stock, rt, lt0, by, rows) {
     prpo: prpo.length ? Math.round(statMedian_(prpo)) : null, podue: podue.length ? Math.round(statMedian_(podue)) : null, def: lt0,
     late: late.sort(function (a, b) { return b.days - a.days; }).slice(0, STAT_TOP), lateN: late.length,
     diff: diff.sort(function (a, b) { return b.n - a.n; }).slice(0, STAT_TOP) };
+}
+
+// ── 5 · ค่าใช้จ่าย (Admin): PO lines of the unit (Request_By = the unit, or By Project CODEs) with PO_Issue_Date in 24 months.
+// Source: the Pending Order file + the PO log (LeadTime.gs keeps lines after they leave the file). Value = the line amount.
+// Price check: unit price = Value / Quantity against the median of the CODE's other PO lines (else Item stock LASTCOST):
+// ≥ 30 % and ≥ 50 baht higher → listed. The whole object is money ($cost): never sent to a non-Admin.
+var STAT_PRICE_UP = 0.3, STAT_PRICE_MIN = 50;
+function statCost_(today, now, stock, by, pend) {
+  var L = {}, from = today - 730 * 864e5, M12 = {}; statMonths_(12, now).forEach(function (m) { M12[m] = 1; });
+  var add = function (key, code, date, val, qty, who, ven, po) {
+    code = ordCodeKey_(code); var d = bomDate_(date), v = Number(String(val == null ? '' : val).replace(/,/g, ''));
+    if (!code || statSkip_(code) || d == null || d < from || !(v > 0)) return;
+    if (by && String(who || '').trim().toUpperCase() !== by && !statProjC_(code)) return;
+    L[key] = { code: code, t: d, ym: statYm_(d), v: v, q: Number(String(qty || '').replace(/,/g, '')) || 0, who: String(who || '').trim(), ven: String(ven || '').trim(), po: po || '' };
+  };
+  var nLog = 0; try { ltRows_().forEach(function (r) { if (r[11] === 'cancel') return; nLog++; add(r[0], r[1], r[4], r[14], r[6], r[7], r[8], r[3]); }); } catch (e) { errLog_(e, 'statCost_ log'); }
+  (pend || []).forEach(function (g) {
+    var po = String(g[2] || '').trim(), code = ordCodeKey_(g[0]); if (!po || !code) return;
+    var key = po + '|' + code + '|' + String(g[1] || '').trim();
+    if (/cancel|ยกเลิก/i.test(g[4] || '')) { delete L[key]; return; }
+    add(key, code, g[8], g[11], g[13], g[12], g[15], po);
+  });
+  var keys = Object.keys(L), mon = {}, grp = {}, proj = {}, ven = {}, who = {}, unit = {}, t12 = 0, n12 = 0, thisM = statYm_(now);
+  var acc = function (m, k, x) { var o = m[k] || (m[k] = { k: k, v: 0, n: 0 }); o.v += x.v; o.n++; };
+  keys.forEach(function (key) {
+    var x = L[key]; acc(mon, x.ym, x);
+    if (x.q > 0) (unit[x.code] = unit[x.code] || []).push({ key: key, u: x.v / x.q });
+    if (!M12[x.ym]) return;
+    t12 += x.v; n12++;
+    acc(grp, statGroupOf_(x.code), x);
+    var pm = statProjC_(x.code) && /PP\d{4}/.exec(x.code); acc(proj, pm ? pm[0] : 'Stock', x);
+    if (x.ven) acc(ven, x.ven, x);
+    acc(who, x.who || '-', x);
+  });
+  var alerts = [];
+  keys.forEach(function (key) {
+    var x = L[key]; if (!M12[x.ym] || !(x.q > 0)) return;
+    var u = x.v / x.q, others = (unit[x.code] || []).filter(function (o) { return o.key !== key; }).map(function (o) { return o.u; });
+    var ref = others.length ? statMedian_(others) : stock[x.code] && stock[x.code].cost > 0 ? stock[x.code].cost : null, src = others.length ? 'po' : 'lastcost';
+    if (ref == null || !(u > ref * (1 + STAT_PRICE_UP)) || u - ref < STAT_PRICE_MIN) return;
+    var s = stock[x.code];
+    alerts.push({ code: x.code, desc: s ? s.desc + (s.spec ? ' ' + s.spec : '') : '', po: x.po, date: bomFmt_(x.t), qty: x.q, unit: statR_(u), ref: statR_(ref), src: src, n: others.length, pct: Math.round((u / ref - 1) * 100), v: statR_(x.v, 0), extra: statR_((u - ref) * x.q, 0), ven: x.ven });
+  });
+  var top = function (m, n) { return Object.keys(m).map(function (k) { var o = m[k]; return { k: k, v: statR_(o.v, 0), n: o.n }; }).sort(function (a, b) { return b.v - a.v; }).slice(0, n); };
+  return { months: statMonths_(24, now).map(function (m) { var o = mon[m] || { v: 0, n: 0 }; return [m, statR_(o.v, 0), o.n]; }), t12: statR_(t12, 0), n12: n12,
+    thisMonth: statR_((mon[thisM] || { v: 0 }).v, 0), avg: statR_(t12 / 12, 0), grp: top(grp, 30), proj: top(proj, 30), ven: top(ven, 30), who: top(who, 15),
+    alerts: alerts.sort(function (a, b) { return b.extra - a.extra; }).slice(0, 40), alertN: alerts.length, lines: keys.length, logLines: nLog, start: schedProp_('LT_START') || '', up: STAT_PRICE_UP, min: STAT_PRICE_MIN };
 }
 
 // Lead time จริง (LeadTime.gs): overall, the CODEs with the most receipts, suppliers (when the file has a Vendor column)

@@ -12,7 +12,7 @@
  * Used as the lead time of a CODE (after Admin's own value) once it has LT_MIN_N receipts: Stock Alert,
  * Booking BOM forecast, สถิติ (Min / Max).
  */
-var LT_SHEET = 'PoLife', LT_HEAD = ['KEY', 'CODE', 'PR', 'PO', 'PO_DATE', 'DUE', 'QTY', 'BY', 'VENDOR', 'FIRST_SEEN', 'CLOSED', 'HOW', 'LT', 'LATE'];
+var LT_SHEET = 'PoLife', LT_HEAD = ['KEY', 'CODE', 'PR', 'PO', 'PO_DATE', 'DUE', 'QTY', 'BY', 'VENDOR', 'FIRST_SEEN', 'CLOSED', 'HOW', 'LT', 'LATE', 'VALUE'];   // VALUE = Pending Order Value (สถิติ → ค่าใช้จ่าย)
 var LT_MIN_N = 2, LT_KEEP_Y = 3, __ltStats = null;
 
 function ltSheet_() {
@@ -38,10 +38,11 @@ function ltLog_(rows, day) {
     var key = po + '|' + code + '|' + String(g[1] || '').trim(); seen[key] = 1;
     var st = String(g[4] || ''), cancel = /cancel|ยกเลิก/i.test(st), done = !cancel && ORD_PO_DONE.test(st), r = by[key];
     if (!r) {
-      r = [key, code, g[1] || '', po, g[8] || '', g[9] || g[7] || '', String(Number(g[13]) || ''), g[12] || '', g[15] || '', day, cancel || done ? day : '', cancel ? 'cancel' : done ? 'seen-done' : '', '', ''];
+      r = [key, code, g[1] || '', po, g[8] || '', g[9] || g[7] || '', String(Number(g[13]) || ''), g[12] || '', g[15] || '', day, cancel || done ? day : '', cancel ? 'cancel' : done ? 'seen-done' : '', '', '', String(g[11] || '').replace(/,/g, '')];
       by[key] = r; log.push(r); add++; return;
     }
     if (g[15] && !r[8]) r[8] = g[15];
+    if (g[11] && !r[10]) r[14] = String(g[11]).replace(/,/g, '');      // value may be corrected while the line is open
     if (g[8] && !r[4]) r[4] = g[8];
     if (!r[10] && (g[9] || g[7])) r[5] = g[9] || g[7];                // the due date may move while the line is open
     if (r[10]) return;
