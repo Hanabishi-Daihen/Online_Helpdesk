@@ -120,4 +120,22 @@ T('every function the page names is on API_FNS',!miss.length,miss);
   T('source panels: all answered in one batch',out.length===5&&out.every(x=>x&&!('e' in x)&&'hours' in x.v),out.map(x=>x&&(x.e||Object.keys(x.v||{}).join(','))));
   T('source panels: trigger list read once (was once per panel)',n===1,n);
   T('source panels: hours follow the triggers',out[0].v.hours===24&&out[4].v.hours===24&&out[1].v.hours===0,out.map(x=>x.v&&x.v.hours)); }
+// ── Admin: own one-time setup code instead of the shared ADMIN_PASSCODE ──
+{const a=mk();a.__trusted=true;a.isAdmin_=()=>true;a.admUsers_();
+ T('admin: shared passcode still opens a first sign-in while allowed',!!(a.adminLogin('premwit','control')||{}).first);
+ const r=a.newAdminSetupCode('','panudech'),code=r.setup&&r.setup.code;
+ T('admin: setup code issued (XXXX-XXXX, shown once, expiry)',/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)&&!!r.setup.exp&&!!r.users.find(x=>x.user==='panudech').setupExp&&!JSON.stringify(props.ADM_SETUP).includes(code.replace('-','')),r.setup);
+ T('admin: code of one account does not open another',!!a.adminLogin('thutchanon',code).err);
+ T('admin: setup code asks for a personal password',!!(a.adminLogin('panudech',code.toLowerCase())||{}).first);
+ const ok1=a.adminLogin('panudech',code,'Strong#Pass1');
+ T('admin: setup code + new password → signed in, code used up',!!(ok1&&ok1.token)&&!JSON.parse(props.ADM_SETUP||'{}').panudech&&!!a.adminLogin('panudech',code).err,ok1);
+ T('admin: account with a password cannot get a setup code (reset instead)',/รีเซ็ตรหัส/.test(E(()=>a.newAdminSetupCode('','panudech'))));
+ const rs=a.resetAdminPassword('','panudech');T('admin: reset issues a fresh setup code',!!(rs.setup&&rs.setup.code)&&rs.setup.code!==code);
+ a.setAdminSharedOff('',true);
+ T('admin: shared passcode off → refused for accounts without a password',!!a.adminLogin('thutchanon','control').err&&a.getAdminUsers('').sharedOff===true);
+ T('admin: …the setup code still works',!!(a.adminLogin('panudech',rs.setup.code)||{}).first);
+ const m=JSON.parse(props.ADM_SETUP);m.panudech.exp=Date.now()-1;props.ADM_SETUP=JSON.stringify(m);
+ T('admin: expired code refused',!!a.adminLogin('panudech',rs.setup.code).err);
+ T('admin: page may call the new functions',!!a.API_FNS.newAdminSetupCode&&!!a.API_FNS.setAdminSharedOff);
+ a.setAdminSharedOff('',false);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

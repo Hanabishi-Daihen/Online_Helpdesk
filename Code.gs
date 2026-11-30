@@ -661,6 +661,21 @@ function admTokens_(u, add) {                          // tokens of one account,
   if (list.length) c.removeAll(list.map(function (t) { return 'adm_' + t; }));
   c.remove(k);
 }
+// ── one-time setup codes: a new / reset Admin account gets its own code (shown once to the Admin who made it) instead of
+// the shared ADMIN_PASSCODE. ADM_SHARED_OFF = '1' → the shared passcode no longer opens a first sign-in at all.
+var ADM_SETUP_H = 48, ADM_SETUP_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function admSetupAll_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ADM_SETUP') || '{}') || {}; } catch (e) { return {}; } }
+function admSetupPut_(m) { var now = Date.now(); Object.keys(m).forEach(function (k) { if (!m[k] || m[k].exp < now) delete m[k]; }); PropertiesService.getScriptProperties().setProperty('ADM_SETUP', JSON.stringify(m)); }
+function admSetupNorm_(c) { return String(c == null ? '' : c).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function admSetupNew_(u) {
+  var raw = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''), code = '';
+  for (var i = 0; i < 8; i++) code += ADM_SETUP_ABC.charAt(parseInt(raw.substr(i * 3, 3), 16) % ADM_SETUP_ABC.length);
+  var m = admSetupAll_(), exp = Date.now() + ADM_SETUP_H * 3600e3; m[u] = { h: admHash_('setup|' + u, code), exp: exp }; admSetupPut_(m);
+  return { code: code.substring(0, 4) + '-' + code.substring(4), exp: Utilities.formatDate(new Date(exp), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') };
+}
+function admSetupOk_(u, code) { var x = admSetupAll_()[u], c = admSetupNorm_(code); return !!(x && x.exp > Date.now() && c.length === 8 && admHash_('setup|' + u, c) === x.h); }
+function admSetupDrop_(u) { var m = admSetupAll_(); if (m[u]) { delete m[u]; admSetupPut_(m); } }
+function admSharedOff_() { return PropertiesService.getScriptProperties().getProperty('ADM_SHARED_OFF') === '1'; }
 // → { token, user, name, names } · { first: true, name } (must send newPass too) · { err }
 function adminLogin(user, pass, newPass) { apiOnly_();
   if (pass === undefined) return '';                  // page from before accounts existed → ask to reload
@@ -673,9 +688,12 @@ function adminLogin(user, pass, newPass) { apiOnly_();
   var typed = !!probe.p, first = !typed && !probe.h;
   if (typed) { if (String(pass) !== probe.p) return fail(); }
   else if (first) {
-    var real = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '');
-    if (!real) throw new Error('ยังไม่ได้ตั้งรหัสเริ่มต้น — เพิ่ม ADMIN_PASSCODE ใน Project Settings → Script properties');
-    if (String(pass) !== real) return fail();
+    if (!admSetupOk_(u, pass)) {                                    // own one-time code first; the shared passcode only while it is still allowed
+      if (admSharedOff_()) return fail();
+      var real = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '');
+      if (!real) throw new Error('บัญชีนี้ยังไม่มีรหัสผ่าน — ขอ "รหัสตั้งค่าครั้งแรก" จาก Admin คนอื่น');
+      if (String(pass) !== real) return fail();
+    }
     if (newPass == null || newPass === '') return { first: true, name: probe.n };
     try { admPassCheck_(newPass, probe); } catch (e) { return { first: true, name: probe.n, err: e.message }; }
   } else if (admHash_(probe.s, pass) !== probe.h) return fail();
@@ -683,7 +701,7 @@ function adminLogin(user, pass, newPass) { apiOnly_();
     var list = admUsers_(), a = list.filter(function (x) { return x.u === u; })[0];
     if (!a) return null;
     if (typed) { if (a.p !== String(pass)) return null; admSetPass_(a, String(pass)); }
-    else if (first) { if (a.h || a.p) return null; admSetPass_(a, String(newPass)); }
+    else if (first) { if (a.h || a.p) return null; admSetPass_(a, String(newPass)); admSetupDrop_(u); }
     a.t = nowStr_(); admSave_(list);
     return { user: a.u, name: a.n, names: list.map(function (x) { return x.n; }) };
   });
@@ -730,21 +748,26 @@ function admMe_(token) { try { return JSON.parse(CacheService.getScriptCache().g
 // Admin: account list (never the password) · add / rename · remove · reset password · change own password
 function getAdminUsers(token) { apiOnly_();
   requireAdmin_(token);
-  return { me: admMe_(token).u || '', min: ADM_PASS_MIN, users: admUsers_().map(function (a) { return { user: a.u, name: a.n, hasPass: !!(a.h || a.p), last: a.t || '' }; }) };
+  var S = admSetupAll_(), P = PropertiesService.getScriptProperties(), pc = String(P.getProperty('ADMIN_PASSCODE') || ''), now = Date.now();
+  return { me: admMe_(token).u || '', min: ADM_PASS_MIN, sharedOff: admSharedOff_(), passcodeSet: !!pc, passcodeWeak: pc === 'control',
+    users: admUsers_().map(function (a) { var x = S[a.u]; return { user: a.u, name: a.n, hasPass: !!(a.h || a.p), last: a.t || '',
+      setupExp: x && x.exp > now && !(a.h || a.p) ? Utilities.formatDate(new Date(x.exp), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') : '' }; }) };
 }
 function saveAdminUser(token, user, name) { apiOnly_();
   requireAdmin_(token);
   var u = admKey_(user), n = String(name == null ? '' : name).replace(/[\r\n<>"]/g, ' ').trim().substring(0, 40);
   if (u.length < 3) throw new Error('ชื่อผู้ใช้ต้องมีอย่างน้อย 3 ตัว (a–z, 0–9, จุด, ขีด)');
   if (!n) throw new Error('กรอกชื่อที่แสดง เช่น C.Premwit');
+  var isNew = false;
   withLock_(function () {
     var list = admUsers_(), a = list.filter(function (x) { return x.u === u; })[0];
     if (list.some(function (x) { return x.u !== u && String(x.n).toLowerCase() === n.toLowerCase(); })) throw new Error('ชื่อที่แสดง "' + n + '" มีอยู่แล้ว');
     if (a) { audit_([['Admin', 'แก้ชื่อบัญชี Admin', '', a.u + ': ' + a.n + ' → ' + n]]); a.n = n; }
-    else { if (list.length >= ADM_MAX) throw new Error('มีบัญชี Admin ได้สูงสุด ' + ADM_MAX + ' บัญชี'); list.push({ u: u, n: n, p: '', s: '', h: '', t: '' }); audit_([['Admin', 'เพิ่มบัญชี Admin', '', u + ' (' + n + ')']]); }
+    else { if (list.length >= ADM_MAX) throw new Error('มีบัญชี Admin ได้สูงสุด ' + ADM_MAX + ' บัญชี'); list.push({ u: u, n: n, p: '', s: '', h: '', t: '' }); audit_([['Admin', 'เพิ่มบัญชี Admin', '', u + ' (' + n + ')']]); isNew = true; }
     admSave_(list);
   });
-  return getAdminUsers(token);
+  var su = isNew ? admSetupFor_(u, n) : null, r = getAdminUsers(token); if (su) r.setup = su;
+  return r;
 }
 function removeAdminUser(token, user) { apiOnly_();
   requireAdmin_(token);
@@ -767,6 +790,23 @@ function resetAdminPassword(token, user) { apiOnly_();
     a.s = ''; a.h = ''; a.p = ''; admSave_(list); audit_([['Admin', 'รีเซ็ตรหัสผ่าน Admin', '', u + ' (' + a.n + ')']]);
   });
   admTokens_(u); try { CacheService.getScriptCache().remove('admfail_' + u); } catch (e) {}
+  var a = admUsers_().filter(function (x) { return x.u === u; })[0], su = admSetupFor_(u, a ? a.n : u), r = getAdminUsers(token); r.setup = su;
+  return r;
+}
+function admSetupFor_(u, n) { var c = admSetupNew_(u); audit_([['Admin', 'ออกรหัสตั้งค่าครั้งแรก', '', u + ' (' + n + ') · ใช้ได้ถึง ' + c.exp]]); return { user: u, name: n, code: c.code, exp: c.exp }; }
+// a new code for an account that has no password yet (the old one expired / was lost)
+function newAdminSetupCode(token, user) { apiOnly_();
+  requireAdmin_(token);
+  var u = admKey_(user), a = admUsers_().filter(function (x) { return x.u === u; })[0];
+  if (!a) throw new Error('ไม่พบบัญชี ' + u);
+  if (a.h || a.p) throw new Error('บัญชีนี้ตั้งรหัสผ่านแล้ว — ถ้าลืมให้กด "รีเซ็ตรหัส"');
+  var su = admSetupFor_(u, a.n), r = getAdminUsers(token); r.setup = su; return r;
+}
+// switch off the shared ADMIN_PASSCODE for first sign-ins (only when no account is left that needs it, or the Admin accepts codes)
+function setAdminSharedOff(token, off) { apiOnly_();
+  requireAdmin_(token);
+  PropertiesService.getScriptProperties().setProperty('ADM_SHARED_OFF', off ? '1' : '0');
+  audit_([['Admin', off ? 'ปิดรหัสเริ่มต้นร่วม (ADMIN_PASSCODE)' : 'เปิดรหัสเริ่มต้นร่วม (ADMIN_PASSCODE) อีกครั้ง', '', '']]);
   return getAdminUsers(token);
 }
 function changeAdminPassword(token, oldPass, newPass) { apiOnly_();
@@ -1703,7 +1743,8 @@ function getSystemHealth(token) { apiOnly_();
   var EL = errLogGet_(), today = nowStr_().substring(0, 10);
   h.errDays = EL.d || {}; h.errors = (EL.l || []).slice(0, 20);
   if ((h.errDays[today] || 0) >= 10) h.warn.push('มีข้อผิดพลาดเบื้องหลัง ' + h.errDays[today] + ' ครั้งวันนี้ — ดูรายการด้านล่าง');
-  try { if (String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '') === 'control') h.warn.push('รหัสเริ่มต้น ADMIN_PASSCODE ยังเป็นค่าเดิม "control" — เปลี่ยนใน Project Settings → Script properties (หรือลบเมื่อ Admin ทุกคนตั้งรหัสส่วนตัวแล้ว)'); } catch (e) { errLog_(e, 'health passcode'); }
+  try { if (!admSharedOff_()) { var nop = admUsers_().filter(function (a) { return !(a.h || a.p); }).length; nop && h.warn.push('บัญชี Admin ยังไม่ตั้งรหัสผ่าน ' + nop + ' บัญชี — ใครรู้รหัสเริ่มต้นร่วมก็ใช้บัญชีนั้นได้ · ตั้งค่าระบบ → บัญชี Admin → ออกรหัสตั้งค่าครั้งแรก หรือปิดรหัสร่วม'); } } catch (e) {}
+  try { if (!admSharedOff_() && String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '') === 'control') h.warn.push('รหัสเริ่มต้น ADMIN_PASSCODE ยังเป็นค่าเดิม "control" — เปลี่ยนใน Project Settings → Script properties (หรือลบเมื่อ Admin ทุกคนตั้งรหัสส่วนตัวแล้ว)'); } catch (e) { errLog_(e, 'health passcode'); }
   h.audit = getAuditLog(token, 30);
   return h;
 }
