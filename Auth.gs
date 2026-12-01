@@ -35,7 +35,7 @@ var API_FNS = (function () {
   'resetOrderTemplate saveAdminUser saveAllIssues saveAllSchedules saveBomCfg saveCategories saveEmailRoster ' +
   'saveEmailTemplates saveFcCfg saveIssueTemplates saveKitTemplate saveOrder saveOrderAgeCfg saveOrderApprovers ' +
   'saveOrderDbRow saveOrderDbRows saveOrderDupCfg saveOrderKitPdf saveP360Cfg saveRemainCfg saveRemainGroups ' +
-  'saveRemainTag saveReportTemplate saveSettings saveStockAlertBulk saveStockAlertItem searchStock sendBomShortMail ' +
+  'saveRemainTag saveReportTemplate saveSettings saveStockAlertBulk saveStockAlertItem saveStockWatch searchStock sendBomShortMail ' +
   'sendStockAlertEmail sendTestEmail sendTestEmails setDocOneDrive setDocSource setFeedbackStatus setPendingSource ' +
   'setRtSource setScheduleSource setStockAlertConfig setStockCostCode setStockSource submitFeedback submitOrderApproval ' +
   'syncDocsNow syncPendingNow syncRtNow syncSchedulesNow syncStockNow trackFillRef trackScanNow undoStockAlertBulk ' +
