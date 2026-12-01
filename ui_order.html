@@ -183,8 +183,12 @@ zqKitNoteDef=m=>m==="stainless"?"NOTE :\n- Stainless thickness 0.5mm.\n- Color o
 zqKitCard=(w,h)=>({kind:"card",w:w||60,h:h||15,shape:w===57&&h===40||w===40&&h===57?"button":"rect",mat:"plastic",letter:zqKitLetterDef(w||60,h||15),font:"arial",text:"",note:""}),
 zqKitStrip=()=>({kind:"strip",type:"ZB6",dir:"VER",sets:2,per:10,text:""}),
 /* card labels: one per line · "/" = new line inside the label · "×3" or "*3" = 3 pieces · "{4}" letter height 4 mm · "{narrow}" / "{bold}" / "{times}" / "{arial}" font */
-zqKitLabels=g=>{const out=[];String(g.text||"").split("\n").forEach((raw,ln)=>{let s=raw.trim();if(!s)return;let h=null,f=null,w=null,n=1;const o=/\{([^}]*)\}\s*$/.exec(s);if(o){s=s.slice(0,o.index).trim();o[1].split(/[\s,;]+/).forEach(t=>{const m=/^(\d+(?:\.\d+)?)\s*(?:mm)?$/i.exec(t),q=zqKitWfTag(t);m?h=Number(m[1]):q?w=q:zqKitFonts[t.toLowerCase()]&&(f=t.toLowerCase())})}
-const r=/^(.*\S)\s*[*×]\s*(\d{1,3})$/.exec(s);r&&(s=r[1].trim(),n=Math.max(1,Number(r[2])));if(!s)return;for(let i=0;i<n;i++)out.push({t:s,h,f,w,ln})});return out},
+/* "/" = new line inside a label · "//" (or "\/") = a real "/" in the text, e.g. AC400//230V */
+zqKitSplit=t=>String(t||"").replace(/\\\/|\/\//g,"\u0001").split("/").map(x=>x.replace(/\u0001/g,"/").trim()),
+/* screw holes of a rectangular card: holes 0 | 2 (left-right) | 4 (corners) · hd = Ø · hx = edge → hole centre · hy = top → hole centre (0 = middle) · "{nohole}" on a line = that card has none */
+zqKitHoles=(g,lab)=>{const n=Number(g&&g.holes)||0;if(!n||lab&&lab.nh||g.shape&&g.shape!=="rect")return null;const W=Number(g.w)||60,H=Number(g.h)||15,d=Number(g.hd)||5,hx=Number(g.hx)||5,hy=Number(g.hy)||(n===4?hx:H/2),P=[[hx,hy],[W-hx,hy]];n===4&&P.push([hx,H-hy],[W-hx,H-hy]);return{n,d,hx,hy,P,clear:hx+d/2+1.5}},
+zqKitLabels=g=>{const out=[];String(g.text||"").split("\n").forEach((raw,ln)=>{let s=raw.trim();if(!s)return;let h=null,f=null,w=null,n=1,nh=0;const o=/\{([^}]*)\}\s*$/.exec(s);if(o){s=s.slice(0,o.index).trim();o[1].split(/[\s,;]+/).forEach(t=>{const m=/^(\d+(?:\.\d+)?)\s*(?:mm)?$/i.exec(t),q=zqKitWfTag(t);/^no-?holes?$/i.test(t)?nh=1:m?h=Number(m[1]):q?w=q:zqKitFonts[t.toLowerCase()]&&(f=t.toLowerCase())})}
+const r=/^(.*\S)\s*[*×]\s*(\d{1,3})$/.exec(s);r&&(s=r[1].trim(),n=Math.max(1,Number(r[2])));if(!s)return;for(let i=0;i<n;i++)out.push({t:s,h,f,w,ln,nh})});return out},
 /* strip markers: lines or commas · "1-69" / "M11-M13" ranges · "PE*10" repeat · "--" start a new strip · "_" empty marker */
 zqKitMarkers=txt=>{const out=[],L=[];String(txt||"").split("\n").forEach((line,ln)=>line.split(",").forEach(raw=>{let s=raw.trim();if(!s)return;if(s==="--"){out.push(null);L.push(ln);return}let n=1;const r=/^(.*\S)\s*[*×]\s*(\d{1,3})$/.exec(s);r&&(s=r[1].trim(),n=Math.max(1,Number(r[2])));
 const g=/^([^\d\s]*)(\d+)\s*-\s*([^\d\s]*)(\d+)$/.exec(s);let list=[s==="_"?"":s];if(g&&(!g[3]||g[3]===g[1])){const a=Number(g[2]),b=Number(g[4]);if(b>=a&&b-a<500){list=[];for(let i=a;i<=b;i++)list.push(g[1]+i)}}
@@ -208,7 +212,7 @@ rows.push({g,gi,p0,p1:pages.length,n:q,mk:pr=>({code:"3675",material:"ENGRAVING"
 pages.push({kind:"ann",g,gi,wins:W.slice(0,D.n),D,extra:Math.max(0,W.length-D.n)});
 rows.push({g,gi,p0,p1:pages.length,n:u,mk:pr=>({code:"4556",material:"ANNUNCIATOR",type:D.type,spec:String(g.spec||"").split("\n").map(t=>t.trim()).filter(Boolean).concat(["WINDOW SIZE : "+D.wh+"X"+D.ww+" mm."]).join(", ")+" ("+pr+")",qty:String(u),unit:"PCS",manufac:g.manu||"ESP",kit:1})});return}
 const L=zqKitLabels(g),G=zqKitGeo(g),per=G.cols*G.rows;for(let i=0;i<L.length;i+=per)pages.push({kind:"card",g,gi,labels:L.slice(i,i+per),geo:G});
-const al=g.mat==="aluminum";rows.push({g,gi,p0,p1:pages.length,n:L.length,mk:pr=>({code:al?"3635":"3694",material:al?"ALUMINUM NAME PLATE":"CARD HOLDER"+CB,type:al?"ALUMINUM":g.mat==="stainless"?"STAINLESS":"PLASTIC",spec:g.w+"x"+g.h+" mm.("+pr+")",qty:String(L.length),unit:"PCS",manufac:"-",kit:1})})});
+const al=g.mat==="aluminum";rows.push({g,gi,p0,p1:pages.length,n:L.length,mk:pr=>({code:al?"3635":"3694",material:al?"ALUMINUM NAME PLATE":"CARD HOLDER"+CB,type:al?"ALUMINUM":g.mat==="stainless"?"STAINLESS":"PLASTIC",spec:g.w+"x"+g.h+" mm."+(zqKitHoles(g,null)?" "+g.holes+"-Ø"+zqKitNum(g.hd||5):"")+"("+pr+")",qty:String(L.length),unit:"PCS",manufac:"-",kit:1})})});
 sets&&notes.unshift("Note : ต้องการหน้าละ "+sets+" ชุด (Strip marker)");
 const N=fp+pages.length;pages.forEach((p,i)=>{p.no=i+1+fp;p.of=N});
 const items=rows.filter(r=>r.n>0).map(r=>{const a=r.p0+1+fp,b=r.p1+fp;return r.np?r.mk():r.mk(b>a?"P."+a+"/"+N+"-P."+b+"/"+N:"P."+a+"/"+N)});
@@ -229,11 +233,13 @@ ctx.strokeStyle="#000";ctx.fillStyle="#000";
 p.labels.forEach((lab,i)=>{const c=Math.floor(i/G.rows),r=i%G.rows,x=x0+c*(G.bw+G.gx),y=y0+r*(G.bh+G.gy),bw=G.bw,bh=G.bh;info.hits.push({x,y,w:bw,h:bh,ln:lab.ln});ctx.lineWidth=.3;
 if(g.shape==="button"){const rr=bw/2;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+bw,y);ctx.lineTo(x+bw,y+bh-rr);ctx.arc(x+rr,y+bh-rr,rr,0,Math.PI);ctx.lineTo(x,y);ctx.stroke();const dm=Math.max(4,Math.min(30,G.W-10)),d=dm*s,cy=y+bh-(5*s+d/2);ctx.beginPath();ctx.arc(x+rr,cy,d/2,0,2*Math.PI);ctx.stroke();
 if(i===0){const ex=x+rr+d/2*Math.cos(-.8),ey=cy+d/2*Math.sin(-.8);ctx.lineWidth=.18;ctx.beginPath();ctx.moveTo(ex,ey);ctx.lineTo(x+bw+8,cy-d/2-4);ctx.lineTo(x+bw+22,cy-d/2-4);ctx.stroke();zqKitText(ctx,"Ø"+dm+" mm.",x+bw+9,cy-d/2-5,3.2,{align:"left"});zqKitDimV(ctx,x+bw/2+d/2+3,cy+d/2,y+bh,"5 mm.");zqKitDimV(ctx,x-7,y,y+bh,G.H+"mm.","l")}}
-else ctx.strokeRect(x,y,bw,bh);
-const lines=lab.t.split("/").map(t=>t.trim()),hm=(lab.h||g.letter)*s,fs=hm/.716,lg=hm*1.55,font=lab.f||g.font||"arial",pad=Math.max(1,bw*.05),tot=hm+(lines.length-1)*lg;
+else{ctx.strokeRect(x,y,bw,bh);const HO=zqKitHoles(g,lab);HO&&HO.P.forEach(([hx,hy])=>{ctx.beginPath();ctx.arc(x+hx*s,y+hy*s,HO.d/2*s,0,2*Math.PI);ctx.stroke()})}
+const HO=zqKitHoles(g,lab),lines=zqKitSplit(lab.t),hm=(lab.h||g.letter)*s,fs=hm/.716,lg=hm*1.55,font=lab.f||g.font||"arial",pad=Math.max(1,bw*.05,HO&&!G.vert?HO.clear*s:0),tot=hm+(lines.length-1)*lg;
 let top;if(G.vert){/* text along the long side, read bottom-to-top */ctx.save();ctx.translate(x+bw/2,y+bh/2);ctx.rotate(-Math.PI/2);lines.forEach((t,k)=>{const q=zqKitText(ctx,t,0,-tot/2+hm+k*lg,fs,{font,wf:lab.w||g.wf||1,max:bh-2*pad});q.squeezed&&info.squeezed++});ctx.restore();top=null}
 else{top=g.shape==="button"?y+Math.max(2.5,4*s):y+(bh-tot)/2;lines.forEach((t,k)=>{const q=zqKitText(ctx,t,x+bw/2,top+hm+k*lg,fs,{font,wf:lab.w||g.wf||1,max:bw-2*pad});q.squeezed&&info.squeezed++})}
-if(i===0){zqKitDimH(ctx,x,x+bw,y-5,G.W+"mm.");g.shape!=="button"&&zqKitDimV(ctx,x+bw+4,y,y+bh,(G.vert?g.w:g.h)+"mm.");
+if(i===0){const H0=zqKitHoles(g,null);zqKitDimH(ctx,x,x+bw,y-(H0?11:5),G.W+"mm.");H0&&(()=>{const r=H0.d/2*s,a=x+H0.hx*s,b=x+bw-H0.hx*s,c=y+H0.hy*s;ctx.lineWidth=.18;ctx.beginPath();ctx.moveTo(a,c-r);ctx.lineTo(a,y-6);ctx.moveTo(b,c-r);ctx.lineTo(b,y-6);ctx.stroke();zqKitArrow(ctx,x,y-4.5,a,y-4.5);zqKitArrow(ctx,b,y-4.5,x+bw,y-4.5);zqKitText(ctx,zqKitNum(H0.hx),(x+a)/2,y-5.3,2.6);zqKitText(ctx,zqKitNum(H0.hx),(b+x+bw)/2,y-5.3,2.6);
+ctx.beginPath();ctx.moveTo(a-r,c);ctx.lineTo(x-24,c);ctx.moveTo(x,y);ctx.lineTo(x-24,y);ctx.stroke();zqKitArrow(ctx,x-22,y-3,x-22,y,!1);zqKitArrow(ctx,x-22,c+3,x-22,c,!1);zqKitText(ctx,zqKitNum(H0.hy)+" mm.",x-24,Math.max(y+H0.hy*s/2+1.1,y-1.5),2.8,{align:"right"});
+const lx=a-r*.7,ly=c+r*.7;ctx.beginPath();ctx.moveTo(lx,ly);ctx.lineTo(x-6,y+bh+4);ctx.lineTo(x-12,y+bh+4);ctx.stroke();zqKitText(ctx,H0.n+"-Ø"+zqKitNum(H0.d),x-12.5,y+bh+5,2.8,{align:"right"})})();g.shape!=="button"&&zqKitDimV(ctx,x+bw+4,y,y+bh,(G.vert?g.w:g.h)+"mm.");
 if(top!=null&&g.shape==="button"){ctx.lineWidth=.18;const tx=x+bw/2+Math.min(bw/2-1,zqKitTW(ctx,lines[0],fs,font,lab.w||g.wf||1)/2)+1,lx=x+bw+6;ctx.beginPath();ctx.moveTo(tx,top);ctx.lineTo(lx+3,top);ctx.moveTo(tx,top+hm);ctx.lineTo(lx+3,top+hm);ctx.stroke();zqKitArrow(ctx,lx,top-3,lx,top,!1);zqKitArrow(ctx,lx,top+hm+3,lx,top+hm,!1);zqKitText(ctx,(lab.h||g.letter)+" mm.",lx+2,top+hm/2+1.1,3,{align:"left"})}
 else if(top!=null){ctx.lineWidth=.18;const lx=x-2;ctx.beginPath();ctx.moveTo(lx-7,top);ctx.lineTo(x+2,top);ctx.moveTo(lx-7,top+hm);ctx.lineTo(x+2,top+hm);ctx.stroke();zqKitArrow(ctx,lx-4,top-3,lx-4,top,!1);zqKitArrow(ctx,lx-4,top+hm+3,lx-4,top+hm,!1);zqKitText(ctx,(lab.h||g.letter)+" mm.",lx-8,top+hm/2+1.1,3,{align:"right"})}}});
 const note=String(g.note||zqKitNoteDef(g.mat)).split("\n").filter(Boolean);note.forEach((t,k)=>zqKitText(ctx,t,k?84:70,262+k*4.6,2.9,{align:"left"}));
@@ -247,7 +253,7 @@ zqKitCamTypes=["CA10 A222 EG","CA10 A210 EG","CHR10 A214 EG","CA10 A222 E","CHR1
 zqKitCamStep=(type,n)=>/A222/i.test(type)?90:/A21[04]/i.test(type)?60:n===2?90:60,
 zqKitCam=()=>({kind:"cam",type:"CA10 A222 EG",step:0,manu:"KRAUS & NAIMER",plate:!0,text:""}),
 zqKitCams=g=>{const out=[];String(g.text||"").split("\n").forEach((raw,ln)=>{let s=raw.trim();if(!s)return;let st=null,at=null;const o=/\{\s*(\d{1,3})?\s*°?\s*(?:@\s*([+-]?\d{1,3})\s*°?)?\s*\}\s*$/.exec(s);o&&(o[1]||o[2])&&(s=s.slice(0,o.index).trim(),o[1]&&(st=Number(o[1])),o[2]!=null&&Math.abs(Number(o[2]))<=180&&(at=Number(o[2])));
-const c=s.split(/\s*[|\t]\s*/),P=String(c[2]||"").split(/\s*[\/,]\s*/).map(x=>x.trim()).filter(Boolean).slice(0,8),type=String(c[3]||g.type||"").trim().toUpperCase();
+const c=s.split(/\s*[|\t]\s*/),P=String(c[2]||"").replace(/\\\/|\/\//g,"\u0001").split(/\s*[\/,]\s*/).map(x=>x.replace(/\u0001/g,"/").trim()).filter(Boolean).slice(0,8),type=String(c[3]||g.type||"").trim().toUpperCase();
 out.push({ln,dev:String(c[0]||"").trim(),fn:String(c[1]||"").trim(),pos:P,type,step:st||Number(g.step)||zqKitCamStep(type,P.length),at})});return out},
 /* ── Annunciator (4556) + Engraving (3675) · windows (HxW) from the maker's table; window 40x50 mm → H2 = rows×40+5, W2 = cols×50+7, H1 = H2+37, W1 = W2+35, cut-out +5 ── */
 zqKitAnnTbl={8:[2,4],9:[3,3],10:[2,5],12:[3,4],16:[4,4],18:[3,6],20:[4,5],24:[4,6],28:[4,7],30:[5,6],32:[4,8],35:[5,7],36:[6,6],40:[5,8],48:[6,8]},
@@ -261,7 +267,7 @@ const r=/^(.*\S)\s*[*×]\s*(\d{1,3})$/.exec(s);r&&(s=r[1].trim(),n=Math.max(1,Nu
 zqKitAnnCol=(g,w,row)=>w&&w.c||(g.col==="r1"?row===0?"R":"OR":g.col==="or"?"OR":g.col==="r"?"R":""),
 zqKitEngGeo=g=>{const ww=Number(g.ww)||50,wh=Number(g.wh)||40,cols=Math.max(1,Math.min(4,Math.floor(186/(ww+12)))),rows=Math.max(1,Math.floor(214/(wh+14)));return{cols,rows,per:cols*rows}},
 /* text inside a window / plate: lines split by "/", auto height up to maxH (mm, real), squeezed to the width */
-zqKitWin=(ctx,w,x,y,bw,bh,s,maxH,font,wf)=>{const L=String(w.t||"").split("/").map(t=>t.trim()),n=L.length,hr=w.h||Math.max(1.5,Math.min(maxH,(bh/s-6)/(n*1.45))),hm=hr*s,lg=hm*1.45,tot=hm+(n-1)*lg,top=y+(bh-tot)/2;let sq=!1;
+zqKitWin=(ctx,w,x,y,bw,bh,s,maxH,font,wf)=>{const L=zqKitSplit(w.t),n=L.length,hr=w.h||Math.max(1.5,Math.min(maxH,(bh/s-6)/(n*1.45))),hm=hr*s,lg=hm*1.45,tot=hm+(n-1)*lg,top=y+(bh-tot)/2;let sq=!1;
 L.forEach((t,k)=>{t&&zqKitText(ctx,t,x+bw/2,top+hm+k*lg,hm/.716,{font:w.f||font||"arial",wf:w.w||wf||1,max:bw-Math.max(1,bw*.06)}).squeezed&&(sq=!0)});return sq},
 zqKitRR=(ctx,x,y,w,h,r)=>{ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()},
 zqKitDrawCam=(ctx,p)=>{const g=p.g,hits=[];let sq=0;ctx.strokeStyle="#000";ctx.fillStyle="#000";p.plates.forEach((q,i)=>{const c=i%3,r=Math.floor(i/3),w=56,x=15+c*64,y=40+r*78;hits.push({x,y,w,h:64,ln:q.ln});
@@ -330,16 +336,16 @@ const click=e=>{const c=ref.current;if(!c||!onPick)return;const b=c.getBoundingC
 return zqE("div",{style:{width:"100%",maxWidth:520,display:"flex",flexDirection:"column",gap:4}},zqE("small",{className:"zq-muted"},"หน้า "+p.no+"/"+p.of+(p.kind==="strip"?" · Strip marker "+(p.g.type||""):p.kind==="cam"?" · Cam switch plate":p.kind==="ann"?" · Annunciator "+p.D.type+(p.extra?" · ⚠ ข้อความเกินจำนวนช่อง "+p.extra+" บรรทัด":""):p.kind==="eng"?" · Engraving "+p.D.type:" · Card "+p.g.w+"x"+p.g.h+" mm.")+(sq?" · ⚠ ข้อความ "+sq+" จุดถูกย่อแนวนอนให้พอดีกรอบ":"")+" · 👆 คลิกป้ายเพื่อไปที่บรรทัด"),zqE("canvas",{ref,onClick:click,style:{cursor:"pointer"},title:"คลิกป้ายในภาพเพื่อไปแก้ที่บรรทัดนั้น"}))},
 /* how-to-type boxes (always visible above each text box) + a sample to try */
 zqKitHelpData={
-card:{t:"1 บรรทัด = 1 ป้าย",r:[["AMMETER (X1)","ป้าย 1 ชิ้น"],["MAIN/AC. SUPPLY","/ = ขึ้นบรรทัดใหม่ในป้ายเดียวกัน"],["X1 ×3","×3 (หรือ *3) = ป้ายเดียวกัน 3 ชิ้น"],["TAP CHANGE {4}","{4} = ตัวอักษรสูง 4 mm. เฉพาะป้ายนี้"],["OLTC OFF {narrow}","{narrow} / {wd} / {wd_iec} / {times} … = เปลี่ยน Font เฉพาะป้ายนี้"],["AMMETER {w0.8}","{w0.8} = Width factor 0.8 (แคบลง) เฉพาะป้ายนี้"]],x:"AMMETER (X1)\nAMMETER (X2)\nVOLTMETER ×2\nTAP CHANGE/IN PROGRESS {4}\nFAN STAND-BY OFF {narrow}"},
+card:{t:"1 บรรทัด = 1 ป้าย",r:[["AMMETER (X1)","ป้าย 1 ชิ้น"],["MAIN/AC. SUPPLY","/ = ขึ้นบรรทัดใหม่ในป้ายเดียวกัน"],["X1 ×3","×3 (หรือ *3) = ป้ายเดียวกัน 3 ชิ้น"],["TAP CHANGE {4}","{4} = ตัวอักษรสูง 4 mm. เฉพาะป้ายนี้"],["OLTC OFF {narrow}","{narrow} / {wd} / {wd_iec} / {times} … = เปลี่ยน Font เฉพาะป้ายนี้"],["AMMETER {w0.8}","{w0.8} = Width factor 0.8 (แคบลง) เฉพาะป้ายนี้"],["MAIN AC SUPPLY/AC400//230V","// = เครื่องหมาย / ในข้อความ (ไม่ขึ้นบรรทัดใหม่) → AC400/230V"],["SPARE {nohole}","{nohole} = ป้ายนี้ไม่เจาะรู (เมื่อตั้งรูยึด Screw ไว้)"]],x:"AMMETER (X1)\nAMMETER (X2)\nVOLTMETER ×2\nTAP CHANGE/IN PROGRESS {4}\nFAN STAND-BY OFF {narrow}"},
 strip:{t:"1 บรรทัด = 1 แถบ (10 ช่อง) · วางคอลัมน์จาก Excel ได้",r:[["1-10","ช่วงตัวเลข 1 ถึง 10"],["M11-M13","ได้ M11, M12, M13"],["PE*4","PE ซ้ำ 4 ช่อง"],["L+, L+, L-","คั่นด้วย , ได้"],["--","เริ่มแถบใหม่ (ตัดแถบ)"],["_","ช่องว่าง"]],x:"1-10\n--\nL+, L+, L-, L-\n--\nM11-M13\nPE*4"},
 cam:{t:"1 บรรทัด = 1 แผ่น · คั่นช่องด้วย | · วางจาก Excel 3–4 คอลัมน์ได้",r:[["43FLR | FAN SELECTOR SW. | LOCAL / REMOTE","อุปกรณ์ | ชื่อ | ตำแหน่ง (คั่นด้วย /)"],["43HR | HEATER SW. | AUTO / OFF / ON","3 ตำแหน่ง (ตำแหน่งกลาง = ด้านบน)"],["43FL | FAN CONTROL | MANUAL / AUTO | CHR10 A214 EG","ช่องที่ 4 = Type ถ้าต่างจากช่อง FOR TYPE ด้านบน"],["43LR | OLTC MANUAL | LOWER / RAISE {60}","{60} = มุม 60° เฉพาะแผ่นนี้ (ปกติตั้งตาม Type)"],["43AN | ANNUNCIATOR SW. | OFF / ON {90 @-90}","@-90 = ตำแหน่งแรกอยู่ที่ −90° (ซ้าย) แล้วไล่ตามเข็มทีละ 90° → OFF ซ้าย · ON บน · มุมวัดจากด้านบน (0 = บน, −90 = ซ้าย, 90 = ขวา)"]],x:"43FLR | FAN SELECTOR SW. | LOCAL / REMOTE\n43FL | FAN CONTROL | MANUAL / AUTO | CHR10 A214 EG\n43HR | HEATER SW. | AUTO / OFF / ON | CA10 A210 EG"},
-ann:{t:"1 บรรทัด = 1 ช่อง · เรียง AN1 → AN2 … ซ้ายไปขวา แล้วแถวถัดไป",r:[["TR. BUCH./TRIP","/ = ขึ้นบรรทัดใหม่ในช่องเดียวกัน"],["_","ช่องว่าง (ข้ามไปช่องถัดไป)"],["(SPARE)","ช่องสำรอง"],["TR. OIL TEMP./TRIP {R}","{R} / {OR} / {W} = สีเฉพาะช่องนี้ (ปกติ: แถวบน R ที่เหลือ OR)"],["AVR/FAILURE {narrow}","{narrow} / {wd} … = Font เฉพาะช่องนี้"],["VT./FAILURE {w0.8}","{w0.8} = Width factor 0.8 เฉพาะช่องนี้"]],x:"TR. BUCH./TRIP\nTR. OIL TEMP./TRIP\nTR. WIND. TEMP./TRIP\nTR. PRES./RELIEF/TRIP\n(SPARE)\n_\nAC. SUPPLY/FAILURE\nAVR/FAILURE"},
+ann:{t:"1 บรรทัด = 1 ช่อง · เรียง AN1 → AN2 … ซ้ายไปขวา แล้วแถวถัดไป",r:[["TR. BUCH./TRIP","/ = ขึ้นบรรทัดใหม่ในช่องเดียวกัน"],["_","ช่องว่าง (ข้ามไปช่องถัดไป)"],["AC//DC SUPPLY/FAILURE","// = เครื่องหมาย / ในข้อความ"],["(SPARE)","ช่องสำรอง"],["TR. OIL TEMP./TRIP {R}","{R} / {OR} / {W} = สีเฉพาะช่องนี้ (ปกติ: แถวบน R ที่เหลือ OR)"],["AVR/FAILURE {narrow}","{narrow} / {wd} … = Font เฉพาะช่องนี้"],["VT./FAILURE {w0.8}","{w0.8} = Width factor 0.8 เฉพาะช่องนี้"]],x:"TR. BUCH./TRIP\nTR. OIL TEMP./TRIP\nTR. WIND. TEMP./TRIP\nTR. PRES./RELIEF/TRIP\n(SPARE)\n_\nAC. SUPPLY/FAILURE\nAVR/FAILURE"},
 eng:{t:"1 บรรทัด = 1 แผ่น (สั่งเปลี่ยนป้าย Engraving)",r:[["OLTC BKR./FAIL ALARM","/ = ขึ้นบรรทัดใหม่"],["AC. SUPPLY/FAILURE ×2","×2 = 2 แผ่น"],["AVR/FAILURE {narrow}","{narrow} = Font แคบ"]],x:"OLTC BKR./FAIL ALARM"}},
 /* ── 📐 DXF (Stainless card holder) — AutoCAD R12 ASCII, model space 1:1 in mm, Arial Narrow (arialn.ttf) ──
    Layers: OUTLINE (plate + hole) · TEXT · DIM (dimension lines drawn as lines / arrows / text) · NOTE. The supplier opens it in AutoCAD
    (Save As → .dwg if a DWG is needed). Only the Stainless groups go in the file. */
 zqKitDxfGroups=kit=>(kit&&kit.groups||[]).filter(g=>(!g.kind||g.kind==="card")&&g.mat==="stainless"&&zqKitLabels(g).length),
-zqKitDxf=(kit,meta)=>{const E=[],f=v=>(Math.round(v*1e4)/1e4).toString(),esc=s=>String(s).replace(/[^\x20-\x7e]/g,c=>"\\U+"+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")),
+zqKitDxf=(kit,meta)=>{const E=[],f=v=>(Math.round(v*1e4)/1e4).toString(),esc=s=>String(s).replace(/[Øø⌀]/g,"%%c").replace(/°/g,"%%d").replace(/±/g,"%%p").replace(/[^\x20-\x7e]/g,c=>"\\U+"+c.charCodeAt(0).toString(16).toUpperCase().padStart(4,"0")),
   put=(...a)=>{for(let i=0;i<a.length;i+=2)E.push(String(a[i]),String(a[i+1]))},
   line=(x1,y1,x2,y2,ly)=>put(0,"LINE",8,ly,10,f(x1),20,f(-y1),30,0,11,f(x2),21,f(-y2),31,0),
   poly=(P,ly)=>{put(0,"POLYLINE",8,ly,66,1,10,0,20,0,30,0,70,1);P.forEach(p=>{put(0,"VERTEX",8,ly,10,f(p[0]),20,f(-p[1]),30,0);p[2]&&put(42,f(p[2]))});put(0,"SEQEND",8,ly)},
@@ -350,18 +356,20 @@ zqKitDxf=(kit,meta)=>{const E=[],f=v=>(Math.round(v*1e4)/1e4).toString(),esc=s=>
   dimV=(x,y1,y2,xo,lab,side)=>{const d=side==="l"?-1:1;line(xo+d,y1,x+d*1.5,y1,"DIM");line(xo+d,y2,x+d*1.5,y2,"DIM");line(x,y1,x,y2,"DIM");arrow(x,y1,-Math.PI/2);arrow(x,y2,Math.PI/2);text(x+d*1.5,(y1+y2)/2+1.25,2.5,lab,{ly:"DIM",al:side==="l"?"r":"l"})},
   ctx=(()=>{try{return document.createElement("canvas").getContext("2d")}catch(e){return null}})();
   const G=zqKitDxfGroups(kit),cab=String(kit&&kit.cab||"").trim();let gx=0;
-  text(0,-22,5,["CARD HOLDER (STAINLESS)",cab,meta&&meta.rqn?"RQN"+meta.yy+"-"+meta.rqn:"",meta&&meta.spec].filter(Boolean).join("  "),{al:"l",ly:"NOTE"});
+  text(0,-32,5,["CARD HOLDER (STAINLESS)",cab,meta&&meta.rqn?"RQN"+meta.yy+"-"+meta.rqn:"",meta&&meta.spec].filter(Boolean).join("  "),{al:"l",ly:"NOTE"});
   G.forEach(g=>{const L=zqKitLabels(g),vert=g.shape==="vert",btn=g.shape==="button",W=vert?g.h:btn?Math.min(g.w,g.h):g.w,H=vert?g.w:btn?Math.max(g.w,g.h):g.h,gap=Math.max(8,H*.5),R=Math.max(1,Math.min(L.length,Math.floor(240/(H+gap)))),cg=30,C=Math.ceil(L.length/R),y0=0;
-    text(gx,y0-12,3.5,"CARD HOLDER "+g.w+"x"+g.h+" mm. - STAINLESS - "+L.length+" PCS",{al:"l",ly:"NOTE"});
-    L.forEach((lab,i)=>{const x=gx+Math.floor(i/R)*(W+cg),y=y0+(i%R)*(H+gap),hm=lab.h||g.letter,lg=hm*1.55,lines=lab.t.split("/").map(t=>t.trim()),tot=hm+(lines.length-1)*lg,wf0=lab.w||g.wf||1,pad=Math.max(1,W*.05);
+    text(gx,y0-20,3.5,"CARD HOLDER "+g.w+"x"+g.h+" mm. - STAINLESS - "+L.length+" PCS",{al:"l",ly:"NOTE"});
+    L.forEach((lab,i)=>{const x=gx+Math.floor(i/R)*(W+cg),y=y0+(i%R)*(H+gap),hm=lab.h||g.letter,lg=hm*1.55,lines=zqKitSplit(lab.t),tot=hm+(lines.length-1)*lg,wf0=lab.w||g.wf||1,HO=zqKitHoles(g,lab),pad=Math.max(1,W*.05,HO?HO.clear:0);
       if(btn){const r=W/2,dm=Math.max(4,Math.min(30,W-10));poly([[x,y],[x+W,y],[x+W,y+H-r,-1],[x,y+H-r]],"OUTLINE");circ(x+r,y+H-(5+dm/2),dm/2,"OUTLINE");
         i===0&&(dimV(x-8,y,y+H,x,H+"mm.","l"),text(x+W+3,y+H-(5+dm)-1,2.5,"%%c"+dm+" mm.",{al:"l",ly:"DIM"}))}
-      else poly([[x,y],[x+W,y],[x+W,y+H],[x,y+H]],"OUTLINE");
+      else{poly([[x,y],[x+W,y],[x+W,y+H],[x,y+H]],"OUTLINE");HO&&HO.P.forEach(([a,b])=>circ(x+a,y+b,HO.d/2,"OUTLINE"))}
       const fit=(t,max)=>{if(!ctx)return wf0;const w=zqKitTW(ctx,t,hm/.716,"narrow",wf0);return w>max?wf0*max/w:wf0};
       if(vert)lines.forEach((t,k)=>text(x+W/2-tot/2+hm+k*lg,y+H/2,hm,t,{rot:90,wf:fit(t,H-2*pad)}));
       else{const top=btn?y+Math.max(2.5,4):y+(H-tot)/2;lines.forEach((t,k)=>text(x+W/2,top+hm+k*lg,hm,t,{wf:fit(t,W-2*pad)}));
         i===0&&(dimV(x-(btn?16:5),top,top+hm,x,hm+"mm.","l"))}
-      if(i===0){dimH(x,x+W,y,y-5,W+"mm.");btn||dimV(x+W+5,y,y+H,x+W,H+"mm.","r")}});
+      if(i===0){const H0=zqKitHoles(g,null);dimH(x,x+W,y,y-(H0?11:5),W+"mm.");btn||dimV(x+W+5,y,y+H,x+W,H+"mm.","r");
+        if(H0){const a=x+H0.hx,b=x+W-H0.hx,c=y+H0.hy,r=H0.d/2;dimH(x,a,c-r,y-4.5,zqKitNum(H0.hx));dimH(b,x+W,c-r,y-4.5,zqKitNum(H0.hx));line(x-1,y,x-24,y,"DIM");line(a-r-1,c,x-24,c,"DIM");line(x-22,y,x-22,c,"DIM");arrow(x-22,y,-Math.PI/2);arrow(x-22,c,Math.PI/2);text(x-24,Math.max(y+H0.hy/2+1.25,y+1.25),2.5,zqKitNum(H0.hy)+"mm.",{ly:"DIM",al:"r"});
+          line(a-r*.7,c+r*.7,x-6,y+H+4,"DIM");line(x-6,y+H+4,x-12,y+H+4,"DIM");text(x-12.5,y+H+5,2.5,H0.n+"-%%c"+zqKitNum(H0.d),{ly:"DIM",al:"r"})}}});
     const ny=y0+Math.min(R,L.length)*(H+gap)+6;String(g.note||zqKitNoteDef(g.mat)).split("\n").filter(Boolean).forEach((t,k)=>text(gx+(k?6:0),ny+k*4.5,2.5,t,{al:"l",ly:"NOTE"}));
     gx+=Math.max(C*(W+cg)-cg,90)+60});
   const lay=[["OUTLINE",7],["TEXT",7],["DIM",1],["NOTE",7]],hd=[];const h=(...a)=>{for(let i=0;i<a.length;i+=2)hd.push(String(a[i]),String(a[i+1]))};
@@ -399,7 +407,7 @@ zqKitPdfPage=pg=>{
     const txt=win.filter(t=>!zqKitPdfDim(t.s)&&!/^[A-Z]{1,2}$/.test(t.s)),big=txt.reduce((m,t)=>Math.max(m,t.fh),0);if(!big)return;
     const L=txt.filter(t=>t.fh>=big*.92&&(label||t.fh>=a.fh*1.4));if(!L.length)return;L.forEach(use);
     const lines=[];L.sort((p,q)=>p.y-q.y||p.x-q.x).forEach(t=>{const r=lines.find(l=>Math.abs(l.y-t.y)<t.fh*.4);r?r.T.push(t):lines.push({y:t.y,T:[t]})});
-    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ")).join("/"),x0=Math.min(...L.map(t=>t.x)),x1=Math.max(...L.map(t=>t.x+t.w)),yb=Math.max(...L.map(t=>t.y));
+    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ").replace(/\//g,"//")).join("/"),x0=Math.min(...L.map(t=>t.x)),x1=Math.max(...L.map(t=>t.x+t.w)),yb=Math.max(...L.map(t=>t.y));
     const D=I.filter(t=>free(t)&&zqKitPdfDim(t.s)&&t.y>a.y-2&&t.y<yb+60&&t.x+t.w>x0-260&&t.x<x1+260);D.forEach(use);
     const V=D.map(t=>zqKitPdfDim(t.s).v),wd=V.filter(v=>v>=100).sort((p,q)=>q-p)[0],sm=V.filter(v=>v<100).sort((p,q)=>q-p);
     const nt=notes.filter(n=>n.y>yb-2&&n.y<yb+70),al=nt.some(n=>/ALUMIN/i.test(n.s)),ss=nt.some(n=>/STAINLESS/i.test(n.s));
@@ -418,7 +426,7 @@ zqKitPdfPage=pg=>{
     if(B.length){B.forEach(b=>b.forEach(use));const bc=B.map(b=>({b,x:b.reduce((s,t)=>s+cx(t),0)/b.length,y:(b[0].y+b[b.length-1].y)/2}));
       const pitch=c=>{if(c.length<2)return 0;const d=c.slice(1).map((v,i)=>v-c[i]).sort((p,q)=>p-q);return d[0]},idx=(c,v)=>{const p=pitch(c);return p?Math.round((v-c[0])/p):0};
       const R=clus(bc.map(o=>o.y),28),C=clus(bc.map(o=>o.x),36),nc=Math.max(mc.length,C.length&&pitch(C)?Math.round((C[C.length-1]-C[0])/pitch(C))+1:C.length),nr=Math.max(mr.length,R.length);
-      const win=[];bc.forEach(o=>{const r=idx(R,o.y),c=idx(C,o.x),k=r*nc+c;win[k]=(win[k]?win[k]+"/":"")+o.b.map(t=>t.s).join("/")});
+      const win=[];bc.forEach(o=>{const r=idx(R,o.y),c=idx(C,o.x),k=r*nc+c;win[k]=(win[k]?win[k]+"/":"")+o.b.map(t=>t.s.replace(/\//g,"//")).join("/")});
       const N=Math.max(n,win.length),cols=[];for(let k=0;k<N;k++)cols.push(col[k+1]||"");
       const r1=cols.every((c,k)=>!c||c===(k<nc?"R":"OR")),all=v=>cols.every(c=>!c||c===v),pat=!cols.some(Boolean)?"r1":r1?"r1":all("OR")?"or":all("R")?"r":"";
       const lines=[];for(let k=0;k<N;k++){const t=win[k]||"_",c=cols[k];lines.push(t+(!pat&&c?" {"+c+"}":""))}while(lines.length&&lines[lines.length-1]==="_")lines.pop();
@@ -454,7 +462,7 @@ zqKitPdfPage=pg=>{
   cols.slice().sort((p,q)=>p.cx-q.cx).forEach(c=>{if(c.w&&c.h)return;const own=c.w;const src=cols.filter(d=>d!==c&&d.w&&d.h&&d.cx<c.cx&&Math.abs(d.top.y-c.top.y)<c.top.fh*1.5&&near(d.top.fh,c.top.fh,.03)).sort((p,q)=>q.cx-p.cx)[0]||cols.filter(d=>d!==c&&d.w&&d.h&&near(d.top.fh,c.top.fh,.03)&&near(lfh(d),lfh(c),.05)).sort((p,q)=>Math.abs(p.cx-c.cx)-Math.abs(q.cx-c.cx))[0];src?(c.w=own||src.w,c.h=src.h):(c.guess=1,out.log.push('guess '+c.k.map(t=>t.s).join(',')))});
   cols.forEach(c=>c.k.forEach((k,i)=>{const L=c.cells[i];if(!L.length)return;const lines=[];L.sort((p,q)=>p.y-q.y||p.x-q.x).forEach(t=>{const r=lines.find(l=>Math.abs(l.y-t.y)<t.fh*.45);r?r.T.push(t):lines.push({y:t.y,T:[t]})});
     let w=c.w||60,h=c.h||15;(w===40&&h===57||w===57&&h===40)&&(w=57,h=40);
-    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ")).join("/");
+    const text=lines.map(l=>l.T.sort((p,q)=>p.x-q.x).map(t=>t.s).join(" ").replace(/\//g,"//")).join("/");
     out.cards.push({code:k.s,text,w,h,guess:!!c.guess,mat:"plastic",x:c.cx,y:k.y,col:c.cx});
     !out.cab&&/^LCC-/.test(text)&&(out.cab="LCC");!out.cab&&/^RCC-/.test(text)&&(out.cab="RCC")}));
   out.left=I.filter(t=>free(t)&&!zqKitPdfDim(t.s)&&!/^[A-Z0-9]$/.test(t.s)&&!/^mm\.?$/i.test(t.s)).map(t=>t.s);
@@ -549,6 +557,8 @@ zqE("label",{},"รูปแบบ",zqE("select",{value:g.shape,onChange:e=>upG(
 zqE("div",{key:"b",className:"zq-kit-row"},zqE("label",{},"วัสดุ",zqE("select",{value:g.mat,onChange:e=>{const m=e.target.value;upG(i,{mat:m,note:"",...(m==="stainless"&&(g.font||"arial")==="arial"?{font:"narrow"}:{})})}},zqE("option",{value:"plastic"},"Plastic · CODE 3694"),zqE("option",{value:"stainless"},"Stainless · CODE 3694 (+ DXF)"),zqE("option",{value:"aluminum"},"Aluminum · CODE 3635"))),
 zqE("label",{title:"ความสูงตัวอักษร (ตัวพิมพ์ใหญ่) — แก้รายป้ายได้ด้วย {4} ท้ายบรรทัด"},"ตัวอักษรสูง",zqE("input",{type:"number",min:1,max:200,step:.5,value:g.letter,style:{width:58},onChange:e=>upG(i,{letter:Number(e.target.value)||1})}),"mm"),
 fontUI(g,i)),
+(g.shape||"rect")==="rect"?zqE("div",{key:"ho",className:"zq-kit-row"},zqE("label",{title:"รูยึด Screw หน้าอุปกรณ์ — ป้ายใดไม่ต้องการรู พิมพ์ {nohole} ท้ายบรรทัด"},"รูยึด Screw",zqE("select",{value:String(g.holes||0),onChange:e=>upG(i,{holes:Number(e.target.value),hd:g.hd||5,hx:g.hx||5})},zqE("option",{value:"0"},"ไม่เจาะ"),zqE("option",{value:"2"},"2 รู (ซ้าย-ขวา)"),zqE("option",{value:"4"},"4 รู (มุม)"))),
+g.holes?[zqE("label",{key:"d"},"Ø",zqE("input",{type:"number",min:1,max:50,step:.5,value:g.hd||5,style:{width:56},onChange:e=>upG(i,{hd:Number(e.target.value)||5})}),"mm"),zqE("label",{key:"x",title:"ระยะจากขอบซ้าย / ขวา ถึงศูนย์กลางรู"},"ห่างขอบข้าง",zqE("input",{type:"number",min:.5,max:500,step:.5,value:g.hx||5,style:{width:56},onChange:e=>upG(i,{hx:Number(e.target.value)||5})}),"mm"),zqE("label",{key:"y",title:"ระยะจากขอบบนถึงศูนย์กลางรู — ว่าง = กึ่งกลางความสูง (4 รู = เท่าระยะขอบข้าง)"},"ห่างขอบบน",zqE("input",{type:"number",min:0,max:500,step:.5,value:g.hy||"",placeholder:g.holes===4?"= ขอบข้าง":"กึ่งกลาง",style:{width:76},onChange:e=>upG(i,{hy:Number(e.target.value)||0})}),"mm")]:null):null,
 hlp(g,i),zqE("textarea",{key:"t",...caret(i),rows:Math.min(14,Math.max(5,L.length+1)),value:g.text,placeholder:"พิมพ์ที่นี่ — ดู 📖 วิธีพิมพ์ด้านบน",onChange:e=>upG(i,{text:e.target.value})}),
 zqE("details",{key:"n"},zqE("summary",{style:{fontSize:".75rem",cursor:"pointer"}},"หมายเหตุท้ายหน้า (NOTE)"),zqE("textarea",{rows:3,value:g.note||zqKitNoteDef(g.mat),onChange:e=>upG(i,{note:e.target.value})})),
 zqE("small",{key:"c",className:"zq-muted"},L.length+" ชิ้น"+(L.length?" · "+B.pages.filter(p=>p.gi===i).length+" หน้า":""))]};

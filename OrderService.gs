@@ -31,7 +31,8 @@ function ordKitClean_(k) {
       manu: S(g.manu, 40), col: /^(r1|or|r)$/.test(g.col) ? g.col : '', font: S(g.font, 12) || 'arial', wf: N(g.wf, 0.3, 3, 1), spec: S(g.spec, 600), text: S(g.text, 12000) };
     if (g && g.kind === 'strip') return { kind: 'strip', type: S(g.type, 12), dir: g.dir === 'HOR' ? 'HOR' : 'VER', sets: N(g.sets, 1, 20, 2), per: N(g.per, 1, 20, 10), font: S(g.font, 12), wf: N(g.wf, 0.3, 3, 1), text: S(g.text, 12000) };
     return { kind: 'card', w: N(g && g.w, 5, 1000, 60), h: N(g && g.h, 5, 1000, 15), shape: /^(rect|button|vert)$/.test(g && g.shape) ? g.shape : 'rect',
-      mat: g && (g.mat === 'aluminum' || g.mat === 'stainless') ? g.mat : 'plastic', letter: N(g && g.letter, 1, 200, 5), font: S(g && g.font, 12) || 'arial', wf: N(g && g.wf, 0.3, 3, 1), text: S(g && g.text, 12000), note: S(g && g.note, 600) };
+      mat: g && (g.mat === 'aluminum' || g.mat === 'stainless') ? g.mat : 'plastic', letter: N(g && g.letter, 1, 200, 5), font: S(g && g.font, 12) || 'arial', wf: N(g && g.wf, 0.3, 3, 1), text: S(g && g.text, 12000), note: S(g && g.note, 600),
+      holes: [0, 2, 4].indexOf(Number(g && g.holes)) >= 0 ? Number(g.holes) : 0, hd: N(g && g.hd, 1, 50, 5), hx: N(g && g.hx, 0.5, 500, 5), hy: N(g && g.hy, 0, 500, 0) };
   }) };
   if (JSON.stringify(out).length > 40000) throw new Error('ข้อมูลตัวช่วย Card holder / Strip marker ยาวเกินไป — แยกเป็นหลายใบสั่ง');
   return out;
