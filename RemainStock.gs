@@ -110,9 +110,11 @@ var RS_PREV_SHEET = 'RemainStockPrev', RS_SAVED_SHEET = 'RemainStockSaved';
 var RS_SAVED_HEADER = ['DATE', 'CODE', 'DESC', 'QTY_USED', 'UNIT', 'VALUE', 'WHY'];
 function rsMeasure_(ss, tot, rows) {
   var prevSh = ss.getSheetByName(RS_PREV_SHEET) || ss.insertSheet(RS_PREV_SHEET), today = ordToday_(), used = [];
-  if (prevSh.getLastRow() > 1) prevSh.getRange(2, 1, prevSh.getLastRow() - 1, 6).getDisplayValues().forEach(function (r) {
-    var k = r[0], q0 = Number(r[1]), q1 = tot[k] || 0, c = Number(r[2]) || 0;
-    if (k && q1 < q0) used.push([today, k, r[3], String(Math.round((q0 - q1) * 1000) / 1000), r[4], String(Math.round((q0 - q1) * c * 100) / 100), r[5]]);
+  var newFmt = prevSh.getLastColumn() >= 7;            // a list written by the old rule (6 columns, open projects included) is not compared once
+  if (newFmt && prevSh.getLastRow() > 1) prevSh.getRange(2, 1, prevSh.getLastRow() - 1, 7).getDisplayValues().forEach(function (r) {
+    var k = r[0], q0 = Number(r[1]), q1 = tot[k] || 0, c = Number(r[2]) || 0, bk = Number(r[6]) || 0;
+    var u = Math.min(q0 - q1, q0 - bk);                    // stock booked for a project is not "ช่วยใช้" when it is issued
+    if (k && u > 0) used.push([today, k, r[3], String(Math.round(u * 1000) / 1000), r[4], String(Math.round(u * c * 100) / 100), r[5]]);
   });
   if (used.length) {
     var agg = rsSavedAgg_();                          // read the tally before the new rows are added
@@ -123,11 +125,13 @@ function rsMeasure_(ss, tot, rows) {
   }
   var snap = rsCompute_(rows.map(function (r) { return r[STOCK_W - 1]; }), true);   // packed column (K)
   rsSnapPut_(snap);                                   // the page reads this instead of recomputing
-  var cur = snap.items.filter(function (x) { return !x.skip; })
-    .map(function (x) { return [x.key, String(x.qty), String(x.cost || 0), x.desc || '', x.unit || '', (x.why || []).join(',')]; });
-  var all = [['CODE', 'QTY', 'COST', 'DESC', 'UNIT', 'WHY']].concat(cur);
+  // remember only what the page lists today (rsView_): a By Project CODE of a project that is still open, or stock fully
+  // booked for a project, is not "Stock ช่วยใช้" — issuing it later is normal production, not stock saved from scrap
+  var cur = rsView_(snap, true).items.filter(function (x) { return !x.skip; })
+    .map(function (x) { return [x.key, String(x.qty), String(x.cost || 0), x.desc || '', x.unit || '', (x.why || []).join(','), String(x.booked || 0)]; });
+  var all = [['CODE', 'QTY', 'COST', 'DESC', 'UNIT', 'WHY', 'BOOKED']].concat(cur);
   prevSh.clearContents();
-  var rg2 = prevSh.getRange(1, 1, all.length, 6); rg2.setNumberFormat('@'); rg2.setValues(all);
+  var rg2 = prevSh.getRange(1, 1, all.length, 7); rg2.setNumberFormat('@'); rg2.setValues(all);
 }
 function rsSheet_(name, header) {
   var s = ss_().getSheetByName(name);
@@ -136,6 +140,30 @@ function rsSheet_(name, header) {
 }
 // Running tally of RemainStockSaved (Script property RS_SAVED_AGG) so the page never reads the whole log:
 // { m: { 'MM/yyyy': [items, value] }, all: [items, value], recent: [last 10 rows] }
+// one-time repair (RS_FIX_PJ): before 02/12/2026 every By Project CODE of a project in Booking BOM was remembered, even while
+// the project was open, so issuing it for production was logged as "ถูกนำไปใช้". Those rows have no reason (WHY empty) and
+// their project is not closed: remove them and rebuild the tally.
+function rsFixPj_() {
+  if (schedProp_('RS_FIX_PJ')) return 0;
+  var n = 0;
+  withLock_(function () {
+    var s = ss_().getSheetByName(RS_SAVED_SHEET), W = RS_SAVED_HEADER.length, pre = {};
+    try { pre = bomPreState_(); } catch (e) { errLog_(e, 'rsFixPj_'); return; }
+    if (s && s.getLastRow() > 1) {
+      var rows = s.getRange(2, 1, s.getLastRow() - 1, W).getDisplayValues();
+      var keep = rows.filter(function (r) {
+        var k = ordCodeKey_(r[1]), pm = /PP\d{4}[A-Z]/.exec(k), ps = pm && pre[pm[0]];
+        var bad = !String(r[6] || '').trim() && unitProjC_(k) && !(ps && !ps.active && ps.closed.length);
+        if (bad) n++; return !bad;
+      });
+      if (n) { s.getRange(2, 1, rows.length, W).clearContent(); if (keep.length) { var rg = s.getRange(2, 1, keep.length, W); rg.setNumberFormat('@'); rg.setValues(keep); } }
+    }
+    schedProp_('RS_SAVED_AGG', null);                                       // rebuilt from the log on the next read
+    schedProp_('RS_FIX_PJ', nowStr_() + ' · ' + n);
+    if (n) audit_([['System', 'Stock ช่วยใช้: ลบรายการ "ถูกนำไปใช้" ที่นับผิด (CODE By Project ของโปรเจกต์ที่ยังไม่ปิด)', '', n + ' แถว']]);
+  });
+  return n;
+}
 function rsSavedAgg_() {
   var a = null; try { a = JSON.parse(schedProp_('RS_SAVED_AGG') || 'null'); } catch (e) {}
   if (a && a.all) return a;
@@ -365,6 +393,7 @@ function getRemainStock(token) { apiOnly_();
   var out = rsView_(rsSnap_(), admin);
   out.claims = rsClaims_(true);
   out.groups = rsGroups_();
+  try { rsFixPj_(); } catch (e) { errLog_(e, 'rsFixPj_'); }
   out.saved = rsSavedSummary_(admin);
   perf_('getRemainStock', t0);
   return out;
