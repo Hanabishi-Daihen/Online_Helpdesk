@@ -1,34 +1,48 @@
-# อัปเดตระบบด้วย GitHub (แทนการคัดลอกไฟล์ทีละไฟล์)
+# Deploy ผ่าน GitHub (ไม่ต้อง Copy โค้ดไป Apps Script)
 
-หลังตั้งค่าครั้งเดียวตามด้านล่าง การอัปเดตทุกครั้งคือ **GitHub → Actions → deploy → Run workflow** เท่านั้น
-ระบบจะรันชุดทดสอบทั้งหมดก่อน แล้วส่ง **ทุกไฟล์** ขึ้น Apps Script และทำ New version ให้ ถ้าทดสอบไม่ผ่านจะไม่ Deploy
+GitHub Actions workflow `deploy` (`.github/workflows/deploy.yml`) ทำงานตามลำดับนี้:
 
-## ไฟล์ที่เกี่ยวข้อง
-| ไฟล์ | หน้าที่ |
-|---|---|
-| `.github/workflows/test.yml` | รันชุดทดสอบทุกครั้งที่ push และเมื่อมี Pull request |
-| `.github/workflows/deploy.yml` | กดรันเอง: ทดสอบ → `clasp push` → `clasp deploy` ไปที่ Deployment เดิม (ลิงก์เว็บไม่เปลี่ยน) |
-| `.claspignore` | ส่งขึ้น Apps Script เฉพาะ `*.gs`, `index.html` + ไฟล์ส่วนของหน้าเว็บ `ui_*.html`, `OrderApprovalPage.html`, `appsscript.json` |
-| `.clasp.json.example` | ตัวอย่างสำหรับใช้ clasp บนเครื่องตัวเอง (ไฟล์จริง `.clasp.json` ไม่ถูก commit) |
+1. รันชุดทดสอบทั้งหมด ถ้ามีข้อใดไม่ผ่าน จะไม่ Deploy
+2. `clasp push`: ส่งไฟล์ทุกไฟล์ที่ Apps Script ใช้ขึ้นไปแทนของเดิม ได้แก่ ไฟล์ `.gs` ทั้งหมด, `index.html`, `ui_*.html`, `OrderApprovalPage.html` และ `appsscript.json`
+3. `clasp deploy`: สร้าง **New version** ให้ Web app เดิม ลิงก์ของ Web app ไม่เปลี่ยน
 
-## ตั้งค่าครั้งเดียว (เจ้าของ Apps Script ทำ)
-1. **เปิด Apps Script API** ของบัญชี Google ที่เป็นเจ้าของสคริปต์: https://script.google.com/home/usersettings → Google Apps Script API = On
-2. **ล็อกอิน clasp บนเครื่อง PC** (ต้องมี Node.js):
-   ```
-   npm install -g @google/clasp@2.4.2
-   clasp login
-   ```
-   จะได้ไฟล์ `.clasprc.json` ในโฟลเดอร์ผู้ใช้ (Windows: `C:\Users\<ชื่อ>\.clasprc.json`)
-3. **เก็บรหัส 3 ค่าใน GitHub** → repository → Settings → Secrets and variables → Actions → New repository secret
-   - `CLASPRC_JSON` = เนื้อหาทั้งไฟล์ `.clasprc.json` (เป็นสิทธิ์เข้าถึงบัญชี — ห้ามส่งในแชตหรือ commit)
-   - `SCRIPT_ID` = Apps Script → ⚙ Project Settings → Script ID
-   - `DEPLOYMENT_ID` = Apps Script → Deploy → Manage deployments → Web app → Deployment ID
-4. **ตรวจไฟล์ใน Apps Script ก่อน Deploy ครั้งแรก**: `clasp push` จะทำให้โปรเจกต์มีไฟล์ตรงกับ GitHub ทุกไฟล์ — ไฟล์ที่มีใน Apps Script แต่ไม่มีใน GitHub จะถูกลบ (ถ้ามีไฟล์ทดลองของตัวเองให้ย้ายเก็บก่อน)
+## ตั้งค่าครั้งเดียว
 
-## อัปเดตระบบ
-GitHub → **Actions** → **deploy** → **Run workflow** → ใส่หมายเหตุเวอร์ชัน (ไม่ใส่ก็ได้) → Run
-- ทดสอบผ่าน → ส่งไฟล์ → New version บน Deployment เดิม (ผู้ใช้ใช้ลิงก์เดิม)
-- ทดสอบไม่ผ่าน → หยุด ไม่มีอะไรเปลี่ยนในระบบจริง · ดูผลที่ Actions → test → Artifacts (`test-output`)
+1. **เปิด Apps Script API** ที่ https://script.google.com/home/usersettings แล้วตั้ง Google Apps Script API เป็น **On** โดยใช้บัญชีที่เป็นเจ้าของสคริปต์
+2. **ขอสิทธิ์ clasp บน PC** (ทำครั้งเดียว):
+   - ติดตั้ง Node.js LTS จาก https://nodejs.org
+   - เปิด Command Prompt แล้วพิมพ์:
+     ```
+     npm install -g @google/clasp@2.4.2
+     clasp login
+     ```
+   - เบราว์เซอร์จะเปิดขึ้นมา ให้ล็อกอินด้วยบัญชีที่เป็นเจ้าของสคริปต์ แล้วกด Allow
+   - จะได้ไฟล์ `C:\Users\<ชื่อผู้ใช้>\.clasprc.json`
+3. **ใส่ Secret ใน GitHub** ที่ repo → Settings → Secrets and variables → Actions → **New repository secret**:
 
-## ถ้ายังไม่พร้อมตั้งค่า
-ใช้วิธีเดิมได้ตามปกติ (คัดลอกไฟล์ที่เปลี่ยนไปวางใน Apps Script แล้ว Deploy → New version)
+   | ชื่อ | ค่า |
+   |---|---|
+   | `CLASPRC_JSON` | ข้อความทั้งหมดในไฟล์ `.clasprc.json` |
+   | `SCRIPT_ID` | Apps Script → ⚙ Project Settings → Script ID |
+   | `DEPLOYMENT_ID` | Apps Script → Deploy → Manage deployments → Deployment ID ของ Web app (ขึ้นต้นด้วย `AKfy…`) |
+
+4. **ตรวจก่อนรันครั้งแรก**:
+   - ใน Apps Script ไม่มีไฟล์ที่ต้องใช้แต่ไม่อยู่ใน repo เพราะ `clasp push` จะลบไฟล์ใน Apps Script ที่ไม่อยู่ใน repo
+   - การตั้งค่า Web app ตรงกับ `appsscript.json` คือ Execute as **Me** และ Who has access **Anyone** ถ้าใช้ค่าอื่นอยู่ ต้องแก้ `appsscript.json` ให้ตรงก่อน
+
+## Deploy
+
+- **กดเอง**: GitHub → **Actions** → **deploy** → **Run workflow** → เลือก branch → ใส่หมายเหตุ (ไม่บังคับ) → Run ใช้เวลาประมาณ 10 นาที (ทดสอบก่อน แล้วจึง Deploy)
+- **อัตโนมัติ (ไม่บังคับ)**: Settings → Secrets and variables → Actions → แท็บ **Variables** → New repository variable ชื่อ `AUTO_DEPLOY` ค่า `true`
+  - ทุกครั้งที่มีโค้ดใหม่ push เข้า branch หลัก ระบบจะทดสอบแล้ว Deploy ให้เอง
+  - ปิดได้ด้วยการลบตัวแปรนี้ หรือเปลี่ยนค่าเป็น `false`
+
+ดูผลได้ที่ Actions → รายการ run ล่าสุด (✓ เขียว = Deploy แล้ว) และที่ Apps Script → Deploy → Manage deployments ซึ่งจะมี version ใหม่พร้อมหมายเหตุและรหัส commit
+
+**ย้อนกลับ**: Apps Script → Deploy → Manage deployments → ✏️ → Version: เลือก version ก่อนหน้า → Deploy
+
+## ความปลอดภัย
+
+- `CLASPRC_JSON` คือสิทธิ์เข้าถึงบัญชี Google เจ้าของสคริปต์ (Drive / Apps Script) ให้เก็บใน Secret เท่านั้น ห้ามวางในแชท อีเมล หรือไฟล์ใน repo
+- ถ้าสงสัยว่ารั่ว ให้ยกเลิกสิทธิ์ที่ https://myaccount.google.com/permissions (รายการ "clasp") แล้วทำขั้น 2–3 ใหม่
+- **repo นี้เป็น Public** ทุกคนอ่านโค้ดได้ แม้ Secret จะไม่ถูกเปิดเผย แต่ควรเปลี่ยนเป็น Private: Settings → General → Danger Zone → Change visibility

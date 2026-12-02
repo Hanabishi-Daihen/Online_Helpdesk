@@ -1,4 +1,7 @@
-# Push the code to Apps Script and update the web app deployment — run by hand (Actions → deploy → Run workflow).
+# Push the code to Apps Script and update the web app deployment.
+#   by hand:    Actions → deploy → Run workflow (any branch)
+#   automatic:  every push to the default branch, when the repository variable AUTO_DEPLOY is "true"
+#               (Settings → Secrets and variables → Actions → Variables)
 # Runs the tests first; nothing is deployed when a test fails.
 # Repository secrets (Settings → Secrets and variables → Actions):
 #   CLASPRC_JSON   contents of ~/.clasprc.json after `clasp login` on a PC (the Google account that owns the script)
@@ -6,14 +9,20 @@
 #   DEPLOYMENT_ID  Apps Script → Deploy → Manage deployments → the web app's Deployment ID
 name: deploy
 on:
+  push:
   workflow_dispatch:
     inputs:
       note:
         description: 'Version note (shown in Manage deployments)'
         required: false
         default: ''
+concurrency:
+  group: deploy
+  cancel-in-progress: false
 jobs:
   test:
+    # a push deploys only from the default branch and only when AUTO_DEPLOY is on (test.yml already tests every push)
+    if: github.event_name == 'workflow_dispatch' || (vars.AUTO_DEPLOY == 'true' && github.ref_name == github.event.repository.default_branch)
     uses: ./.github/workflows/test.yml
   deploy:
     needs: test
