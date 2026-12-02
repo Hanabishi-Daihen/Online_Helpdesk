@@ -41,10 +41,10 @@ function syncSchedulesInner_(why, force) {
     if (typeof wsWarmSafe_ === 'function') wsWarmSafe_('ตารางงาน');        // Workspace.gs: pre-build the shared page caches
     info.ok = true; info.rows = rows.length; info.projects = Object.keys(projects).length; info.zeroDates = zero; info.hash = hash;
     info.msg = 'อัปเดต ' + rows.length + ' แถว (' + info.projects + ' Project)';
-    try {                                                                   // ProjectOwner.gs: "Design by" column, if the file has one
-      var om = typeof ownFromCsv_ === 'function' ? ownFromCsv_(h, data.slice(1)) : null;
-      if (om) { var ro = ownMerge_(om, 'Sync'); info.owners = ro; info.msg += ' · ผู้รับผิดชอบ: ใหม่ ' + ro.add + ' · เปลี่ยน ' + ro.change + (ro.keepManual ? ' · Admin ตั้งเองไว้ ' + ro.keepManual : ''); }
-    } catch (e) { console.warn('ownMerge_', e); info.msg += ' · อ่านผู้รับผิดชอบไม่สำเร็จ'; }
+    try {                                                                   // ProjectOwner.gs: projects not in the owner list yet → "รอระบุ"
+      var nn = typeof ownAddNew_ === 'function' ? ownAddNew_(Object.keys(projects), 'Sync') : 0;
+      if (nn) { info.ownersNew = nn; info.msg += ' · โปรเจกต์ใหม่รอระบุผู้รับผิดชอบ ' + nn; }
+    } catch (e) { console.warn('ownAddNew_', e); }
     audit_([['System', 'ซิงค์ตารางงานจาก OneDrive', '', info.why + ' · ' + info.msg]]);
   } catch (e) {
     info.ok = false; info.msg = e.message || String(e);

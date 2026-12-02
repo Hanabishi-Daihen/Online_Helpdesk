@@ -1,4 +1,4 @@
-// ผู้รับผิดชอบโปรเจกต์ (ProjectOwner.gs): Design by from the schedule CSV, forward-only merge, Admin names, history
+// ผู้รับผิดชอบโปรเจกต์ (ProjectOwner.gs): Control Schedule import (main), new projects from the schedule sync (รอระบุ), Admin names, history
 const vm=require('vm'),fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const ROOT=path.resolve(__dirname,'../..');
 const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSync(path.join(ROOT,f),'utf8')).join('\n');
@@ -29,30 +29,32 @@ const E=f=>{try{f();return''}catch(e){return e.message}};
 const _ins=SS.insertSheet;SS.insertSheet=n=>{const sh=_ins(n),gr=sh.getRange.bind(sh);sh.setFrozenRows=()=>{};sh.getRange=(r,c,nr,nc)=>{const R=gr(r,c,nr,nc);nr=nr||1;nc=nc||1;R.setFontWeight=()=>R;
  R.getDisplayValues=()=>R.getValues().map(x=>x.map(String));R.clearContent=()=>{for(let i=0;i<nr;i++)if(sh.rows[r+i-1])for(let j=0;j<nc;j++)sh.rows[r+i-1][c+j-1]='';while(sh.rows.length>1&&sh.rows[sh.rows.length-1].every(x=>x===''||x==null))sh.rows.pop();return R};return R};return sh};
 
-const c=mk();c.ss_=()=>SS;c.requireAdmin_=()=>{};c.errLog_=e=>{throw e};
+
+const c=mk();c.ss_=()=>SS;c.requireAdmin_=()=>{};c.errLog_=e=>{throw e};c.audit_=()=>{};
+let sched=[['PP0352D02'],['PP0352D03'],['PP1048B01'],['PP1048B02'],['PP1057D01']];c.schedCached_=()=>sched;
 T('project key = first 7 characters',c.ownKey_('pp1048b01')==='PP1048B'&&c.ownKey_('MP0123A02')==='MP0123A'&&c.ownKey_('TR-2601')==='');
 T('names: one spelling',c.ownName_('JAPAN')==='Japan'&&c.ownName_('Japanis')==='Japan'&&c.ownName_('-')===''&&c.ownName_('#N/A')===''&&c.ownName_('koson')==='Koson'&&c.ownName_(' Panuwat ')==='Panuwat'&&c.ownName_('TAWEE&NIROJ')==='Tawee&Niroj');
-const H=['ProjectNo','MVA','RatingVolt','Purchaser','Customer','DeliveryByPO','NewDelivery','ActualPlanDelivery','Process','Start-date','Finish-date','Design by'];
-T('a file without the column → null (nothing changes)',c.ownFromCsv_(H.slice(0,11),[['PP1048B01']])===null);
-const R=[['PP1048B01','','','','','','','','TN','','','Thutchanon'],['PP1048B02','','','','','','','','TO','','','Thutchanon'],['PP1057D01','','','','','','','','TO','','','Thutchanon'],['PP1062D01','','','','','','','','TN','','','-'],['PP1043A01','','','','','','','','TN','','','Premwit']];
-let m=c.ownFromCsv_(H,R);
-T('column found anywhere; blank / "-" left out',m.PP1048B==='Thutchanon'&&m.PP1057D==='Thutchanon'&&!('PP1062D' in m)&&m.PP1043A==='Premwit',m);
-let r=c.ownMerge_(m,'Sync');
-T('first sync: 3 new projects + 3 log rows',r.add===3&&book.sheets.ProjectOwner.rows.length===4&&book.sheets.ProjectOwnerLog.rows.length===4,r);
-let o=c.getProjectOwners('');const v1=o.v;
-T('page map + version',o.m.PP1048B[0]==='Thutchanon'&&o.m.PP1048B[1]==='sync'&&v1&&c.getProjectOwners(v1).same===1,o);
-c.setProjectOwner('t','PP1043A01','tawee');
-o=c.getProjectOwners(v1);
-T('Admin name → manual, new version',o.m.PP1043A[0]==='Tawee'&&o.m.PP1043A[1]==='manual'&&o.v!==v1,o);
-// next file: PP1057D changes, PP1043A changes in the file (manual kept), PP1048B missing, a new project
-r=c.ownMerge_({PP1057D:'Nuttapol',PP1043A:'Panudech',PP1064D:'Panudech'},'Sync');
-o=c.getProjectOwners('');
-T('forward only: change applied, manual kept, missing project kept, new added',r.change===1&&r.keepManual===1&&r.add===1&&o.m.PP1057D[0]==='Nuttapol'&&o.m.PP1043A[0]==='Tawee'&&o.m.PP1048B[0]==='Thutchanon'&&o.m.PP1064D[0]==='Panudech',[r,o.m]);
+T('schedule sync before the first import adds nothing',c.ownAddNew_(['PP1062D01'],'Sync')===0&&!book.sheets.ProjectOwner);
+let r=c.importProjectOwners('t',[['PP1048B','Thutchanon'],['PP1057D','thutchanon'],['PP1043A','Premwit'],['PP1062D','-']]);
+let o=c.getProjectOwners('');
+T('first import: 3 named (blank "-" skipped), schedule projects not in the file = baseline (old, no name)',r.add===3&&o.m.PP1048B[0]==='Thutchanon'&&o.m.PP1048B[1]==='cs'&&o.m.PP1057D[0]==='Thutchanon'&&o.m.PP0352D[1]==='old'&&o.m.PP0352D[0]===''&&!o.m.PP1062D&&r.old===1,[r,o.m]);
+T('import result carries the page map',r.map&&r.map.m&&r.map.m.PP1043A[0]==='Premwit');
+sched=sched.concat([['PP1062D01'],['PP1064D01']]);
+let n=c.ownAddNew_(sched.map(x=>x[0]),'Sync');o=c.getProjectOwners('');
+T('after the import: new schedule projects added as รอระบุ (new), known ones untouched',n===2&&o.m.PP1062D[1]==='new'&&o.m.PP1062D[0]===''&&o.m.PP1064D[1]==='new'&&o.m.PP0352D[1]==='old',[n,o.m]);
+T('same schedule again → nothing added',c.ownAddNew_(sched.map(x=>x[0]),'Sync')===0);
+const v1=c.getProjectOwners('').v;
+c.setProjectOwner('t','PP1062D01','Premwit');o=c.getProjectOwners(v1);
+T('Admin assigns a waiting project → manual, new version',o.m.PP1062D[0]==='Premwit'&&o.m.PP1062D[1]==='manual'&&o.v!==v1,o.m&&o.m.PP1062D);
+r=c.importProjectOwners('t',[['PP1057D','Nuttapol'],['PP1062D','Panudech'],['PP1048B','Thutchanon']]);o=c.getProjectOwners('');
+T('next import (Control Schedule = main): changes applied, also over a name Admin set, unchanged counted, missing projects kept',r.change===2&&r.same===1&&o.m.PP1057D[0]==='Nuttapol'&&o.m.PP1062D[0]==='Panudech'&&o.m.PP1062D[1]==='cs'&&o.m.PP1043A[0]==='Premwit'&&o.m.PP1064D[1]==='new',[r,o.m]);
 let lg=c.getProjectOwnerLog('PP1057D02');
 T('history newest first: Thutchanon → Nuttapol',lg.project==='PP1057D'&&lg.rows[0].old==='Thutchanon'&&lg.rows[0].name==='Nuttapol'&&lg.rows[1].name==='Thutchanon',lg);
-c.setProjectOwner('t','PP1043A','');
-o=c.getProjectOwners('');
-T('remove the manual name → back to the latest file name',o.m.PP1043A[0]==='Panudech'&&o.m.PP1043A[1]==='sync',o.m.PP1043A);
-T('same file again → nothing written, version kept',(()=>{const v=o.v,n=book.sheets.ProjectOwnerLog.rows.length;c.ownMerge_({PP1057D:'Nuttapol',PP1064D:'Panudech'},'Sync');return c.getProjectOwners('').v===v&&book.sheets.ProjectOwnerLog.rows.length===n})());
+lg=c.getProjectOwnerLog('PP1062D');
+T('history of a new project: found in schedule → Admin → Control Schedule',lg.rows.length===3&&lg.rows[2].src==='new'&&lg.rows[1].src==='manual'&&lg.rows[0].src==='cs',lg.rows);
+c.setProjectOwner('t','PP1064D','Tawee');c.setProjectOwner('t','PP1064D','');o=c.getProjectOwners('');
+T('remove a manual name with no Control Schedule name → back to รอระบุ',o.m.PP1064D[0]===''&&o.m.PP1064D[1]==='new',o.m.PP1064D);
+c.setProjectOwner('t','PP1043A','Tawee');c.setProjectOwner('t','PP1043A','');o=c.getProjectOwners('');
+T('remove a manual name → back to the Control Schedule name',o.m.PP1043A[0]==='Premwit'&&o.m.PP1043A[1]==='cs',o.m.PP1043A);
 T('bad id refused',/เลขโปรเจกต์/.test(E(()=>c.setProjectOwner('t','TR-2601','x'))));
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);
