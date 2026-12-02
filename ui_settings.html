@@ -326,6 +326,56 @@ zqE("div",{className:"zq-em-f",style:{borderTop:"1px solid #f0ebe3",paddingTop:"
 cfg&&cfg.od?zqE("small",{className:"zq-muted"},"โฟลเดอร์: ",zqE("code",{},cfg.od.path)," · ตั้งเมื่อ "+(cfg.od.at||"-")+" · ",zqE("a",{href:zqDocOdQ(cfg.od,"RQN26"),target:"_blank",rel:"noopener",style:{color:"#cc785c"}},"ทดลองค้น RQN26 ↗")):zqE("small",{className:"zq-muted"},"ยังไม่ได้ตั้ง — ผู้ใช้เปิดไฟล์ได้ด้วยการคัดลอกที่อยู่ไฟล์เท่านั้น"),zqE("small",{className:"zq-muted"},"ผู้ใช้ต้องลงชื่อเข้าใช้ Microsoft 365 ของบริษัท และมีสิทธิ์ดูโฟลเดอร์นี้ (แชร์ให้คนที่ใช้งาน)")),
 zqE("p",{className:"zq-muted"},"ข้อมูลเก็บในแท็บ FileList ของสเปรดชีต Helpdesk_ItemStock (เขียนทับทุกครั้ง) · ถ้าไฟล์ไม่เปลี่ยน รอบอัตโนมัติจะข้าม · หัวคอลัมน์: ID, AddressLink (ที่อยู่ไฟล์เต็ม เช่น \\\\192.168.0.26\\...\\ชื่อไฟล์.pdf), FileName · ระบบอ่านเลข RQN / DS1 / โปรเจกต์ / Rev จากชื่อไฟล์เอง")):null,
 msg?zqE("div",{className:"zq-em-msg "+msg.k,style:{padding:".2rem .1rem"}},msg.t):null)},
+/* ── 👤 ผู้รับผิดชอบโปรเจกต์ (ProjectOwner.gs): one small map { PROJECT: [Design name, 'sync' | 'manual'] } for the schedule page,
+   kept in this browser and asked again only by version · project = first 7 characters of the ID (PP1048B01 → PP1048B) ── */
+zqOwnK=id=>{const m=/^([A-Z]{2}\d{4}[A-Z])/.exec(String(id||"").trim().toUpperCase());return m?m[1]:""},
+zqOwnInit=()=>{if(window.__zqOwn)return window.__zqOwn;let o=null;try{o=JSON.parse(localStorage.getItem("zqOwn")||"null")}catch(e){}return window.__zqOwn=o&&o.m?o:{v:"",m:{}}},
+zqOwnSet=o=>{window.__zqOwn=o;try{localStorage.setItem("zqOwn",JSON.stringify(o))}catch(e){}window.dispatchEvent(new CustomEvent("zq:own",{detail:o}))},
+zqOwnLoad=()=>{const W=window;if(W.__zqOwnP&&Date.now()-W.__zqOwnT<6e4)return W.__zqOwnP;W.__zqOwnT=Date.now();const cur=zqOwnInit();
+  return W.__zqOwnP=wl("getProjectOwners",cur.v||"").then(r=>{r&&!r.same&&r.m&&zqOwnSet({v:r.v,m:r.m});return W.__zqOwn}).catch(()=>{W.__zqOwnT=0;return cur})},
+zqOwnUse=()=>{const[s,setS]=Q.useState(zqOwnInit);Q.useEffect(()=>{const h=e=>setS(e.detail);window.addEventListener("zq:own",h);zqOwnLoad();return()=>window.removeEventListener("zq:own",h)},[]);return s},
+zqOwnOf=(s,F)=>{const k=zqOwnK(F&&(F.id||F.title)),x=k&&s&&s.m[k];return x?x[0]:""},
+zqOwnCol=n=>{let h=0;for(const ch of String(n))h=(h*31+ch.charCodeAt(0))>>>0;return["#7c3aed","#0f766e","#c2410c","#1d4ed8","#be185d","#4d7c0f","#0e7490","#9a3412","#6d28d9","#b45309"][h%10]},
+zqOwnAv=(n,sz)=>zqE("span",{"aria-hidden":"true",style:{width:sz||24,height:sz||24,borderRadius:99,display:"inline-grid",placeItems:"center",flex:"none",background:n?zqOwnCol(n):"#e6dfd8",color:n?"#fff":"#8e8b82",fontSize:(sz||24)*.42,fontWeight:700}},n?n.slice(0,2).toUpperCase():"?"),
+/* filter row under the process chips: people with their number of jobs, several can be picked, "ไม่ระบุ" = no owner yet */
+zqOwnFilter=({s,rows,sel,set})=>{const[all,setAll]=Q.useState(!1);
+  const cnt=Q.useMemo(()=>{const c={};(rows||[]).forEach(F=>{const n=zqOwnOf(s,F)||"—";c[n]=(c[n]||0)+1});return c},[rows,s]);
+  const L=Object.keys(cnt).filter(n=>n!=="—").sort((a,b)=>cnt[b]-cnt[a]||a.localeCompare(b)),top=all?L:L.slice(0,10),on=n=>sel.indexOf(n)>=0,tog=n=>set(on(n)?sel.filter(x=>x!==n):sel.concat([n]));
+  const chip=(n,label,k)=>zqE("button",{key:k||n,type:"button",onClick:()=>tog(n),"aria-pressed":on(n),className:"inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs transition-all "+(on(n)?"bg-[#181715] text-[#faf9f5] font-medium shadow-xs":"bg-[#faf9f5] text-[#6c6a64] hover:bg-[#efe9de] border border-[#e6dfd8]")},label,zqE("span",{style:{fontSize:10,opacity:.75}},(cnt[n]||0).toLocaleString()));
+  return zqE("div",{style:{borderTop:"1px dashed #e6dfd8",paddingTop:10,marginTop:4,display:"flex",flexDirection:"column",gap:8}},
+    zqE("div",{className:"flex items-center gap-2",style:{flexWrap:"wrap"}},zqE("span",{"aria-hidden":"true"},"👤"),zqE("h4",{className:"font-semibold text-xs text-[#141413]"},"กรองตามผู้รับผิดชอบ (Design)"),zqE("span",{className:"text-[11px] text-[#8e8b82]"},sel.length?"(เลือกแล้ว "+sel.length+" คน)":"(ทุกคน)"),sel.length?zqE("button",{type:"button",className:"text-[#8e8b82] hover:text-[#141413] text-xs",style:{marginLeft:"auto"},onClick:()=>set([])},"แสดงทุกคน"):null),
+    zqE("div",{className:"flex flex-wrap gap-1.5 p-0.5"},top.map(n=>chip(n,[zqE(Q.Fragment,{key:"a"},zqOwnAv(n,16)),zqE("span",{key:"n",className:"font-semibold"},n)])),cnt["—"]?chip("—",zqE("span",{className:"font-semibold"},"ไม่ระบุ"),"none"):null,
+      L.length>10?zqE("button",{type:"button",className:"text-[#cc785c] hover:underline text-xs font-medium",onClick:()=>setAll(!all)},all?"แสดงน้อยลง":"+ อีก "+(L.length-10)+" คน"):null))},
+/* table cell: Design name (click = filter by this person) · Admin ✎ sets or removes a name · 🕘 history */
+zqOwnCell=({s,F,adm,onPick})=>{const k=zqOwnK(F&&(F.id||F.title)),x=k&&s.m[k],n=x?x[0]:"",[ed,setEd]=Q.useState(!1);
+  return zqE("div",{style:{display:"flex",alignItems:"center",gap:6,minWidth:160}},zqOwnAv(n),
+    n?zqE("button",{type:"button",title:"กรองเฉพาะ "+n,onClick:()=>onPick&&onPick(n),style:{all:"unset",cursor:"pointer",fontSize:12,fontWeight:600,color:"#141413",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:110}},n):zqE("span",{style:{fontSize:12,color:"#8e8b82"}},k?"ไม่ระบุ":"–"),
+    x&&x[1]==="manual"?zqE("span",{title:"Admin ตั้งเอง — ไฟล์ซิงค์ไม่ทับ",style:{fontSize:9,fontWeight:700,color:"#9a4f36",background:"#fbf0ec",borderRadius:5,padding:"0 4px",whiteSpace:"nowrap",flex:"none"}},"แก้เอง"):null,
+    k?zqE("button",{type:"button","aria-label":(adm?"แก้ผู้รับผิดชอบ / ":"")+"ประวัติ "+k,title:adm?"แก้ผู้รับผิดชอบ / ดูประวัติ":"ดูประวัติผู้รับผิดชอบ",onClick:()=>setEd(!0),style:{all:"unset",cursor:"pointer",fontSize:11,color:"#8e8b82",padding:"0 2px"}},adm?"✎":"🕘"):null,
+    ed?zqE(zqOwnEdit,{s,k,adm,onClose:()=>setEd(!1)}):null)},
+zqOwnEdit=({s,k,adm,onClose})=>{const x=s.m[k],[v,setV]=Q.useState(x?x[0]:""),[busy,setBusy]=Q.useState(""),[err,setErr]=Q.useState(""),[log,setLog]=Q.useState(null);
+  const names=Q.useMemo(()=>[...new Set(Object.values(s.m).map(a=>a[0]))].sort(),[s]);
+  Q.useEffect(()=>{let on=!0;wl("getProjectOwnerLog",k).then(r=>{on&&setLog(r)}).catch(()=>{on&&setLog({rows:[]})});return()=>{on=!1}},[k]);
+  const save=nm=>{setBusy("s");setErr("");wl("setProjectOwner",nl,k,nm).then(r=>{r&&r.m&&zqOwnSet({v:r.v,m:r.m});setBusy("");onClose()}).catch(e=>{setBusy("");setErr(zqTh(e&&e.message||e))})};
+  const B={border:"1px solid #e6dfd8",borderRadius:10,padding:".35rem .7rem",fontSize:12,fontWeight:700,cursor:"pointer",background:"#fff"};
+  const srcTh=r=>r.src==="sync"?"ซิงค์ตารางงาน":r.src==="manual"?"Admin ตั้งเอง":"Admin ยกเลิกชื่อที่ตั้งเอง";
+  const hItem=(r,i)=>zqE("div",{key:i,style:{fontSize:12,borderLeft:"3px solid "+(i?"#e6dfd8":"#cc785c"),paddingLeft:8}},
+    zqE("div",{},r.old?zqE("span",{style:{textDecoration:"line-through",color:"#8e8b82"}},r.old+" → "):null,zqE("b",{},r.name||"(ไม่ระบุ)")),
+    zqE("div",{style:{fontSize:11,color:"#8e8b82"}},r.time+" · "+srcTh(r)+(r.by?" · "+r.by:"")));
+  const HIST=zqE("div",{},zqE("b",{style:{fontSize:12}},"🕘 ประวัติ"),
+    !log?zqE("div",{style:{fontSize:12,color:"#8e8b82"}},"กำลังโหลด…"):log.rows&&log.rows.length?zqE("div",{style:{display:"flex",flexDirection:"column",gap:6,marginTop:6}},log.rows.map(hItem)):zqE("div",{style:{fontSize:12,color:"#8e8b82",marginTop:4}},"ยังไม่มีประวัติ"));
+
+  return zqE("div",{role:"dialog","aria-modal":"true","aria-label":"ผู้รับผิดชอบ "+k,onClick:onClose,style:{position:"fixed",inset:0,zIndex:120,background:"rgba(20,20,19,.45)",display:"grid",placeItems:"center",padding:16}},
+    zqE("div",{onClick:e=>e.stopPropagation(),style:{background:"#fff",borderRadius:16,width:"min(440px,100%)",maxHeight:"85vh",overflow:"auto",padding:16,display:"flex",flexDirection:"column",gap:12,boxShadow:"0 20px 50px -20px rgba(0,0,0,.5)"}},
+      zqE("div",{style:{display:"flex",alignItems:"center",gap:8}},zqE("b",{style:{fontFamily:"'JetBrains Mono',monospace"}},k),zqE("span",{style:{fontSize:12,color:"#6c6a64"}},"ผู้รับผิดชอบ (Design)"),zqE("button",{type:"button",onClick:onClose,"aria-label":"ปิด",style:{...B,marginLeft:"auto",padding:".2rem .55rem"}},"✕")),
+      adm?zqE("div",{style:{display:"flex",flexDirection:"column",gap:8}},
+        zqE("div",{style:{display:"flex",gap:6,flexWrap:"wrap"}},zqE("input",{list:"zq-own-names",value:v,autoFocus:!0,placeholder:"ชื่อผู้รับผิดชอบ","aria-label":"ชื่อผู้รับผิดชอบ",onChange:e=>setV(e.target.value),onKeyDown:e=>{e.key==="Enter"&&v.trim()&&save(v)},style:{flex:"1 1 180px",border:"1px solid #e6dfd8",borderRadius:10,padding:".4rem .6rem",fontSize:13}}),
+          zqE("datalist",{id:"zq-own-names"},names.map(n=>zqE("option",{key:n,value:n}))),
+          zqE("button",{type:"button",disabled:!!busy||!v.trim(),onClick:()=>save(v),style:{...B,background:"#141413",color:"#fff",borderColor:"#141413"}},busy?"กำลังบันทึก…":"บันทึก")),
+        x&&x[1]==="manual"?zqE("button",{type:"button",disabled:!!busy,onClick:()=>save(""),style:{...B,alignSelf:"flex-start",fontWeight:600}},"↺ ใช้ชื่อจากไฟล์ซิงค์แทน"):null,
+        zqE("small",{style:{color:"#8e8b82",fontSize:11}},"ชื่อที่ตั้งเองมีป้าย \"แก้เอง\" และไฟล์ซิงค์จะไม่ทับ · ใช้กับทุกงานของโปรเจกต์ "+k),
+        err?zqE("div",{className:"zq-em-msg err"},err):null):null,
+      HIST))},
 /* search words / filters / tab of a page, kept for this browser tab (sessionStorage) so leaving a page and coming back does not reset them.
    ov(): a value handed over by another page (e.g. a badge click) wins over the kept one */
 zqKeep=(k,v0,ov)=>{const K="zqK:"+k,[v,setV]=Q.useState(()=>{let o=null;try{o=ov&&ov()}catch(e){}if(o!=null&&o!==""){try{sessionStorage.setItem(K,JSON.stringify(o))}catch(e){}return o}try{const x=sessionStorage.getItem(K);if(x!=null)return JSON.parse(x)}catch(e){}return v0});

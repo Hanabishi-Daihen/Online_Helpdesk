@@ -28,7 +28,7 @@ var API_FNS = (function () {
   'getIssueFull getIssues getIssuesVer getItem360 getKitTemplate getKitTemplates getMany getMyDay getNotify ' +
   'getOrderAgeSummary getOrderApprovalPulse getOrderBoot getOrderDb getOrderTemplate getOrderTrack getOrderTrackSummary ' +
   'getOrders getP360Cfg getPendingBundle getPendingMeta getPendingSource getProject360 getProjects getPublicTemplates ' +
-  'getPulse getRemainFlags getRemainStock getRtSource getScheduleSource getSchedules getSettings getStockAlert ' +
+  'getPulse getProjectOwners getProjectOwnerLog setProjectOwner getRemainFlags getRemainStock getRtSource getScheduleSource getSchedules getSettings getStockAlert ' +
   'getStockAlertMailCfg getStockAlertSummary getStockAlertUndo getStockBundle getStockCostCode getStockCosts getStockMeta ' +
   'getStockSource getSystemHealth getUsageSummary importBom importScheduleRows installTriggers listBackups logUsage ' +
   'orderItemInfo previewBomShortMail previewEmail previewStockAlertEmail removeAdminUser resetAdminPassword ' +
