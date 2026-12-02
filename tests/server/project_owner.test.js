@@ -56,5 +56,9 @@ c.setProjectOwner('t','PP1064D','Tawee');c.setProjectOwner('t','PP1064D','');o=c
 T('remove a manual name with no Control Schedule name → back to รอระบุ',o.m.PP1064D[0]===''&&o.m.PP1064D[1]==='new',o.m.PP1064D);
 c.setProjectOwner('t','PP1043A','Tawee');c.setProjectOwner('t','PP1043A','');o=c.getProjectOwners('');
 T('remove a manual name → back to the Control Schedule name',o.m.PP1043A[0]==='Premwit'&&o.m.PP1043A[1]==='cs',o.m.PP1043A);
+o=c.setProjectOwners('t',['PP1064D01','PP1064D02','PP0352D02','TR-1'],'nuttapol');
+T('bulk: one name for several projects (job IDs folded to projects), returns the map',o.n===2&&o.m.PP1064D[0]==='Nuttapol'&&o.m.PP1064D[1]==='manual'&&o.m.PP0352D[0]==='Nuttapol',o.m);
+T('bulk: same name again changes nothing',c.setProjectOwners('t',['PP1064D'],'Nuttapol').n===0);
+T('bulk: no projects / no name refused',/เลือกโปรเจกต์/.test(E(()=>c.setProjectOwners('t',[],'A')))&&/ผู้รับผิดชอบ/.test(E(()=>c.setProjectOwners('t',['PP1064D'],'-'))));
 T('bad id refused',/เลขโปรเจกต์/.test(E(()=>c.setProjectOwner('t','TR-2601','x'))));
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

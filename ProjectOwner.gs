@@ -79,25 +79,38 @@ function getProjectOwners(ver) { apiOnly_();
   try { var s = JSON.stringify(out); if (s.length < 95000) C.put(ck, s, 21600); } catch (e) {}
   return out;
 }
-// Admin: name = a person · '' = remove the manual name (back to the file's name, if any)
+// Admin: name = a person · '' = remove the manual name (back to the Control Schedule name, or "รอระบุ")
 function setProjectOwner(token, id, name) { apiOnly_();
   requireAdmin_(token);
   var k = ownKey_(id); if (!k) throw new Error('ไม่พบเลขโปรเจกต์ใน "' + String(id || '').substring(0, 30) + '" (รูปแบบ PP1234A)');
-  var v = ownName_(name);
-  withLock_(function () {
-    var cur = ownRead_(), o = cur[k], now = nowStr_(), who = 'Admin', old = o ? o.name : '';
-    if (v) {
-      if (!o) o = cur[k] = { file: '', first: now };
-      o.name = v; o.src = 'manual'; o.upd = now; o.by = who;
-    } else {
-      if (!o) return;
-      o.name = o.file || ''; o.src = o.file ? 'cs' : 'new'; o.upd = now; o.by = who;
-    }
-    if (old !== o.name || v) ownLog_([[now, k, old, o.name, v ? 'manual' : 'manual-off', who]]);
-    ownWrite_(cur); ownBump_();
-    audit_([['Admin', 'ตั้งผู้รับผิดชอบโปรเจกต์', k, (old || '-') + ' → ' + (o.name || '-') + (v ? '' : ' (ใช้ชื่อจาก Control Schedule)')]]);
-  });
+  ownSetMany_([k], name);
   return getProjectOwners('');
+}
+// Admin: one name for several projects at once (ids = projects or job IDs) → the page map + { n }
+function setProjectOwners(token, ids, name) { apiOnly_();
+  requireAdmin_(token);
+  var keys = {}; (Array.isArray(ids) ? ids : []).slice(0, 2000).forEach(function (id) { var k = ownKey_(id); if (k) keys[k] = 1; });
+  if (!Object.keys(keys).length) throw new Error('ยังไม่ได้เลือกโปรเจกต์');
+  if (!ownName_(name)) throw new Error('เลือกผู้รับผิดชอบก่อน');
+  var n = ownSetMany_(Object.keys(keys), name), out = getProjectOwners('');
+  out.n = n; return out;
+}
+function ownSetMany_(keys, name) {
+  var v = ownName_(name), n = 0;
+  withLock_(function () {
+    var cur = ownRead_(), now = nowStr_(), who = 'Admin', log = [], au = [];
+    keys.forEach(function (k) {
+      var o = cur[k], old = o ? o.name : '';
+      if (v) { if (!o) o = cur[k] = { file: '', first: now }; if (o.name === v && o.src === 'manual') return; o.name = v; o.src = 'manual'; }
+      else { if (!o || o.src !== 'manual') return; o.name = o.file || ''; o.src = o.file ? 'cs' : 'new'; }
+      o.upd = now; o.by = who; n++;
+      log.push([now, k, old, o.name, v ? 'manual' : 'manual-off', who]); au.push(k + ' ' + (old || '-') + ' → ' + (o.name || '-'));
+    });
+    if (!n) return;
+    ownWrite_(cur); ownLog_(log); ownBump_();
+    audit_([['Admin', 'ตั้งผู้รับผิดชอบโปรเจกต์' + (n > 1 ? ' ' + n + ' โปรเจกต์' : ''), n === 1 ? keys[0] : '', au.slice(0, 20).join(' · ') + (au.length > 20 ? ' …' : '') + (v ? '' : ' (ใช้ชื่อจาก Control Schedule)')]]);
+  });
+  return n;
 }
 // Admin: rows accepted from the Control Schedule file [[PROJECT, DESIGN BY], …] — added or updated (old name logged), SRC = cs.
 // Blank names and projects not sent change nothing. → { add, change, same, map }
