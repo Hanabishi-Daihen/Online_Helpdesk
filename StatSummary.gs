@@ -202,22 +202,25 @@ function statBom_(now) {
   var lines = {}, over = {}, out = [];
   projs.forEach(function (p) {
     var cat = shipCat_(p.project), d8 = bomShipD8_(p.imported), need = {}, got = {}, key = bomKey_(p.project);
+    var pn = (/PP\d{4}/.exec(key) || [''])[0], isPc = function (c) { return !!pn && statProjC_(c) && c.indexOf(pn) >= 0; };   // By Project CODE of this project (4556PP1039C00201) = part of its BOM
     (itemsBy[p.project] || []).forEach(function (it) { var c = ordCodeKey_(it.code); if (c && !statSkip_(c)) need[c] = (need[c] || 0) + (Number(it.qty) || 0); });
     if (!lines[cat]) { try { lines[cat] = shipLines_(m, cat); } catch (e) { lines[cat] = []; } }
     lines[cat].forEach(function (f) {
-      if (!BOM_SHIP_DEPT.test(f[4] || '') || String(f[2]) < d8) return;
-      var x = /PP\d{4}[A-Z]{1,2}\d{2}/.exec(String(f[3] || '').toUpperCase()); if (x && bomKey_(x[0]) !== key) return;   // another unit's line
       var c = ordCodeKey_(f[0]), q = Number(f[6]) || 0; if (!c || statSkip_(c)) return;
+      if ((!BOM_SHIP_DEPT.test(f[4] || '') && !isPc(c)) || String(f[2]) < d8) return;          // By Project CODEs count wherever they were issued
+      var x = /PP\d{4}[A-Z]{1,2}\d{2}/.exec(String(f[3] || '').toUpperCase()); if (x && bomKey_(x[0]) !== key) return;   // another unit's line
       got[c] = (got[c] || 0) + ((Number(f[9]) || 0) > 0 ? -Math.abs(q) : Math.abs(q));
     });
-    var nc = Object.keys(need), issued = 0, under = 0, extra = Object.keys(got).filter(function (c) { return !need[c] && got[c] > 0; });
+    var nc = Object.keys(need), issued = 0, under = 0, ex0 = Object.keys(got).filter(function (c) { return !need[c] && got[c] > 0; });
+    var pc = ex0.filter(isPc), extra = ex0.filter(function (c) { return !isPc(c); });
     nc.forEach(function (c) {
       var g = got[c] || 0; if (g > 0) issued++; if (g > 0 && g < need[c]) under++;
       if (g > need[c] && need[c] > 0) { var o = over[c] || (over[c] = { code: c, n: 0, pct: [] }); o.n++; o.pct.push((g - need[c]) / need[c] * 100); }
     });
     if (!Object.keys(got).length) return;                                // nothing issued yet: no score
     out.push({ project: p.project, title: p.title, status: p.status, imported: String(p.imported || '').substring(0, 10), n: nc.length, issued: issued, notIssued: nc.length - issued, under: under, extra: extra.length,
-      extraCodes: extra.slice(0, 12), acc: statR_(issued / (nc.length + extra.length) * 100, 1) });
+      extraCodes: extra.slice(0, 12), pc: pc.length, pcCodes: pc.slice(0, 12),
+      acc: statR_((issued + pc.length) / (nc.length + pc.length + extra.length) * 100, 1) });   // By Project CODEs issued = matched BOM lines
   });
   var desc = {}; try { var A = statAgg_(); desc = A ? A.desc : {}; } catch (e) { errLog_(e, 'StatSummary:215'); }
   return { projects: out, avg: out.length ? statR_(out.reduce(function (s, p) { return s + p.acc; }, 0) / out.length, 1) : null,

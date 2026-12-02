@@ -61,7 +61,7 @@ T('usage: only CONTROL WIRING + By Project CODEs (TANKING left out), lines older
 T('usage: returns list',S.returns.length===1&&S.returns[0].code==='42046001'&&S.returns[0].rp===2,S.returns);
 T('projects: CONTROL WIRING cost and returns per project, type from the BOM title',S.$projects.some(p=>p.cat==='1048P2'&&p.$c===16300&&p.$cr===200&&p.type==='LCC'),S.$projects);
 const bp=S.bom.projects.find(p=>p.project==='PP1048B02');
-T('BOM vs issued: 2 of 3 BOM CODEs issued, 1 extra CODE (the lug), accuracy 2/(3+1)',bp&&bp.issued===2&&bp.notIssued===1&&bp.extra===1&&bp.extraCodes[0]==='47280030'&&bp.acc===50,bp);
+T('BOM vs issued: 2 of 3 BOM CODEs issued, 1 extra CODE (the lug), the By Project CODE of PP1048 counts as BOM (any department): accuracy (2+1)/(3+1+1)',bp&&bp.issued===2&&bp.notIssued===1&&bp.extra===1&&bp.extraCodes[0]==='47280030'&&bp.pc===1&&bp.pcCodes[0]==='4556PP1048C00201'&&bp.acc===60,bp);
 T('BOM vs issued: a project with nothing issued gets no score',!S.bom.projects.find(p=>p.project==='PP1050B01'));
 T('stock: only the unit CODEs (ordered by DS13) + By Project leftovers; another unit part left out',S.stock.$value===3*100+5000*20+40*500+10*30+2*5000+5*100&&S.stock.buckets[5].wait&&S.stock.buckets[5].n===1&&S.stock.buckets[0].n===2&&S.stock.buckets[3].n===1&&S.stock.buckets[4].n===1&&S.stock.pcN===1&&S.stock.$pcV===10000&&S.stock.items===6,S.stock);
 T('never issued but a PR/PO within 5 years → รอใช้งาน, not in the idle lists',S.waiting.some(x=>x.code==='77770001'&&x.pr)&&!S.$dead.some(x=>x.code==='77770001')&&!S.dead.some(x=>x.code==='77770001')&&S.dead.some(x=>x.code==='99990002'),[S.waiting,S.dead]);
