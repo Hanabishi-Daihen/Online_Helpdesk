@@ -62,6 +62,16 @@ T('project: every line of 1030P1 (all departments), newest first',p.cat==='1030P
 T('project: quotes, commas, Thai text and a line break inside a field survive range edges',p.lines.some(x=>x[1]==='รีเลย์ซ็อกเก็ต "PYFZ-14" (FOR MY4N)')&&p.lines.some(x=>x[1]==='Annunciator Type: ESPAN02E-24 DC.110V., I/P: No Contacts,')&&p.lines.some(x=>x[1]==='SOCKET RELAY PYFZ-14 line two'),p.lines.map(x=>x[1]));
 T('project: numbers (qty, unit cost, cost) and the reversal (+)',(()=>{const x=p.lines.find(l=>l[9]===37800);return x&&x[6]===1&&x[8]===37800&&p.lines.find(l=>l[0]==='46420024'&&l[6]===67)[9]===-12768.5})());
 T('project: old style P99901',c.getEstCost('','PP099901').lines.length===1);
+// ค้นหา CODE ทุกโปรเจกต์
+let cs=c.getEstCodeSearch('','46420024');
+T('code search: one CODE, its project, 2 lines, net qty 69, cost, department',cs.codes.length===1&&cs.codes[0].projects.length===1&&cs.codes[0].projects[0].cat==='1030P1'&&cs.codes[0].projects[0].n===2&&cs.codes[0].qty===69&&Math.abs(cs.codes[0].cost+13149.65)<0.01&&cs.codes[0].projects[0].depts[0]==='CONTROL WIRING'&&cs.codes[0].projects[0].last==='02/11/2026',cs);
+cs=c.getEstCodeSearch('','4556PP1030C00201');
+T('code search: a return nets the Q\'TY to 0',cs.codes[0].qty===0&&cs.codes[0].projects[0].n===2,cs.codes[0]);
+cs=c.getEstCodeSearch('','winding thermo');
+T('code search: words of the description',cs.codes.length===1&&cs.codes[0].code==='37000017'&&cs.codes[0].unit==='EA',cs);
+cs=c.getEstCodeSearch('','2000000');
+T('code search: start of a CODE → several CODEs, several projects',cs.codes.length===2&&cs.codes.some(x=>x.code==='20000002'&&x.projects[0].cat==='P99901'),cs);
+T('code search: too short refused',/อย่างน้อย 2/.test(E(()=>c.getEstCodeSearch('','x'))));
 T('project: bad number refused',/เลขโปรเจกต์ไม่ถูกต้อง/.test(E(()=>c.getEstCost('','PP10'))));
 // unchanged file → skipped; changed → rebuilt
 fetches=[];r=c.syncShipRun_('อัตโนมัติ',false);
@@ -69,6 +79,7 @@ T('auto sync: the same file → skipped after the first range',r.ok&&r.unchanged
 FILE=Buffer.from(H+'\n'+L.slice(0,6).join('\n')+'\n','utf8');ETAG='"2"';c.SHIP_CELL=120;   // tiny cells: a project is split over many rows
 r=c.syncShipRun_('อัตโนมัติ',false);p=c.getEstCost('','1030P1');
 T('changed file → rebuilt; a project split over several cells reads back whole',r.ok&&!r.unchanged&&r.rows===6&&p.lines.length===6&&book.sheets.Ship.rows.length>3,[r,p.lines.length,book.sheets.Ship.rows.length]);
+T('code search after a rebuild with tiny cells (index split over many rows): still found, old project gone',(()=>{const x=c.getEstCodeSearch('','46420024');const y=c.getEstCodeSearch('','20000002');return x.codes.length===1&&x.codes[0].projects[0].n===2&&y.codes.length===0})());
 T('rebuilt: the new data replaces the old (no P99901 any more)',c.getEstCost('','P99901').lines.length===0&&!c.getEstMeta('').sum.some(s=>s[1]==='P99901'));
 // Thai Windows-874 CSV (Access "ANSI" export) and a server that ignores Range
 c.SHIP_CELL=45000;FILE=Buffer.from(H+'\r\n20000001,'+'\xe4\xc1\xe9 \xcd\xd1\xb4'+',28/10/2026,152000/1,CONSTRUCTION UNIT,1024P2,WH3,3,SH,500,-1500,USR4\r\n','latin1');ETAG='"3"';ranged=false;

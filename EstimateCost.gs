@@ -112,7 +112,7 @@ function syncShipInner_(why, force) {
   try {
     var first = shipFirst_(url), prev = shipInfo_();
     var got = first, off = 0, enc = null, cols = null, hash = null, chunk = 0, kept = 0, skipped = 0, bytes = 0, tmp = null, ss = null;
-    var idx = {}, sum = {}, out = [], depts = {}, oldest = '', newest = '', SA = { agg: {}, desc: {} };   // SA: monthly totals for สถิติและต้นทุน
+    var idx = {}, sum = {}, out = [], depts = {}, oldest = '', newest = '', SA = { agg: {}, desc: {} }, CI = { p: {}, d: {} };   // SA: monthly totals for สถิติและต้นทุน · CI: CODE → projects (ค้นหาทุกโปรเจกต์)
     var flush = function (groups) {
       Object.keys(groups).forEach(function (cat) {
         var ls = groups[cat], parts = [ls];
@@ -175,6 +175,7 @@ function syncShipInner_(why, force) {
         s[2]++; s[3] += cost; if (d8 > s[4]) s[4] = d8; if (cost > 0) s[5] += cost;   // [5] = returns (positive cost)
         if (/^SV/i.test(g('code'))) s[6] += cost;   // [6] = service jobs (SV…): สถิติและต้นทุน leaves them out
         statAggAdd_(SA, g('code'), g('desc'), g('unit'), dept, d8, shipNum_(g('qty')), cost);
+        cidxAdd_(CI, g('code'), g('desc'), g('unit'), cat, dept, d8, shipNum_(g('qty')), cost);
         depts[dept] = 1; kept++;
         if (d8 && (!oldest || d8 < oldest)) oldest = d8; if (d8 > newest) newest = d8;
       };
@@ -221,6 +222,8 @@ function syncShipInner_(why, force) {
     audit_([['System', 'ซิงค์ข้อมูล Shipment จาก OneDrive', '', info.why + ' · ' + info.msg]]);
     try { statAggSave_(SA); } catch (e) { console.warn('statAggSave_', e); }
     SA = null;
+    try { cidxSave_(CI); } catch (e) { console.warn('cidxSave_', e); }
+    CI = null;
     // Booking BOM (what MF has issued) and สถิติและต้นทุน run in a second execution: a 50 MB file leaves no time for them here
     var q = postQueue_('ship', why); info.msg += q === 'queued' ? ' · ' + SHIP_POST_WAIT : q === 'done' ? ' · คำนวณ Booking BOM / สถิติแล้ว' : ' · คำนวณต่อไม่สำเร็จ: ' + q;
   } catch (e) {
@@ -382,4 +385,75 @@ function shipPost_(why) {
     }
   } catch (e) { errLog_(e, 'shipPost_ info'); }
   return info;
+}
+
+// ── ค้นหา CODE ทุกโปรเจกต์: CODE → the projects that issued it ─────────────────
+// Built by the Shipment sync (cidxAdd_ per line, cidxSave_ once). Sheet ShipCode in Helpdesk_Shipment:
+//   SHARD (first 2 characters of the CODE, '#D' = the CODE dictionary) | PART | gzip+base64 (≤ 45k chars)
+//   shard line: CODE \t CATEGORY \t lines \t net Q'TY (issued − returned) \t cost \t last yyyymmdd \t first yyyymmdd \t departments (|)
+//   dictionary line: CODE \t DESCRIPTION \t UNIT
+// A search reads the dictionary (cached) and only the shards of the CODEs found.
+var SHIP_CIDX = 'ShipCode';
+function cidxShard_(code) { var c = ordCodeKey_(code); return c.length >= 2 ? c.substring(0, 2) : (c || '_') + '_'; }
+function cidxAdd_(CI, code, desc, unit, cat, dept, d8, qty, cost) {
+  code = ordCodeKey_(code); if (!code || !cat) return;
+  var k = code + '\t' + cat, a = CI.p[k] || (CI.p[k] = [0, 0, 0, '', '', {}]), ret = cost > 0;
+  a[0]++; a[1] += ret ? -Math.abs(qty) : Math.abs(qty); a[2] += cost;
+  if (d8 && d8 > a[3]) a[3] = d8; if (d8 && (!a[4] || d8 < a[4])) a[4] = d8; a[5][dept] = 1;
+  if (!CI.d[code]) CI.d[code] = [String(desc || '').replace(/[\t\n]/g, ' ').substring(0, 90), String(unit || '').substring(0, 12)];
+}
+function cidxSave_(CI) {
+  var sh = {}, rows = [], map = {};
+  Object.keys(CI.p).forEach(function (k) {
+    var a = CI.p[k], code = k.split('\t')[0], z = cidxShard_(code);
+    (sh[z] = sh[z] || []).push([k, a[0], Math.round(a[1] * 1000) / 1000, Math.round(a[2] * 100) / 100, a[3], a[4], Object.keys(a[5]).join('|')].join('\t'));
+  });
+  sh['#D'] = Object.keys(CI.d).map(function (c) { return c + '\t' + CI.d[c][0] + '\t' + CI.d[c][1]; });
+  Object.keys(sh).forEach(function (z) {
+    var b = shipB64_(sh[z].join('\n'));
+    for (var i = 0, part = 0; i < b.length; i += SHIP_CELL, part++) { rows.push([z, String(part), b.substring(i, i + SHIP_CELL)]); (map[z] = map[z] || []).push(rows.length + 1); }
+  });
+  var ss = shipSS_(true), s = ss.getSheetByName(SHIP_CIDX) || ss.insertSheet(SHIP_CIDX);
+  s.clearContents(); ensureRows_(s, rows.length + 1);
+  s.getRange(1, 1, 1, 3).setValues([['SHARD', 'PART', 'DATA']]);
+  if (rows.length) { var rg = s.getRange(2, 1, rows.length, 3); fmtText_(rg); rg.setValues(rows); }
+  schedProp_('SHIP_CIDX', JSON.stringify({ ver: Utilities.getUuid().substring(0, 12), rows: map, codes: Object.keys(CI.d).length, pairs: Object.keys(CI.p).length }));
+}
+function cidxMeta_() { try { return JSON.parse(schedProp_('SHIP_CIDX') || 'null'); } catch (e) { return null; } }
+function cidxRead_(M, z) {
+  var rows = M.rows[z] || []; if (!rows.length) return '';
+  var C = CacheService.getScriptCache(), key = 'cidx_' + M.ver + '_' + z.replace(/[^A-Za-z0-9]/g, '_'), hit = null;
+  try { var n = Number(C.get(key + '_n') || 0); if (n) { var o = C.getAll(Array.from({ length: n }, function (x, i) { return key + '_' + i; })), ps = []; for (var i = 0; i < n; i++) ps.push(o[key + '_' + i]); if (ps.every(Boolean)) hit = ps.join(''); } } catch (e) {}
+  if (!hit) {
+    var s = shipSS_(false).getSheetByName(SHIP_CIDX);
+    hit = s.getRange(rows[0], 3, rows[rows.length - 1] - rows[0] + 1, 1).getValues().map(function (r) { return r[0]; }).join('');
+    try { var put = {}, k = 0; for (var j = 0; j < hit.length; j += 90000) put[key + '_' + (k++)] = hit.substring(j, j + 90000); put[key + '_n'] = String(k); C.putAll(put, 21600); } catch (e) {}
+  }
+  return shipUnB64_(hit);
+}
+// Admin: q = a CODE (or its start, ≥ 3 characters) or words of the description → the CODEs (≤ 30) and every project that issued them
+function getEstCodeSearch(token, q) { apiOnly_();
+  requireAdmin_(token);
+  q = String(q || '').trim(); if (q.length < 2) throw new Error('พิมพ์ CODE หรือชื่อสินค้าอย่างน้อย 2 ตัวอักษร');
+  var M = cidxMeta_(); if (!M || !M.rows) return { noIdx: true };
+  var Q = ordCodeKey_(q), words = q.toLowerCase().split(/\s+/).filter(Boolean), found = [];
+  cidxRead_(M, '#D').split('\n').forEach(function (l) {
+    var f = l.split('\t'), c = f[0]; if (!c) return;
+    var rank = c === Q ? 0 : Q.length >= 3 && !/\s/.test(q) && c.indexOf(Q) === 0 ? 1 : words.every(function (w) { return (c + ' ' + f[1]).toLowerCase().indexOf(w) >= 0; }) ? 2 : -1;
+    if (rank >= 0) found.push({ code: c, desc: f[1] || '', unit: f[2] || '', r: rank });
+  });
+  found.sort(function (a, b) { return a.r - b.r || (a.code < b.code ? -1 : 1); });
+  var total = found.length, list = found.slice(0, 30), want = {}, by = {};
+  list.forEach(function (x) { want[x.code] = 1; by[x.code] = x; x.projects = []; x.n = 0; x.qty = 0; x.cost = 0; delete x.r; });
+  var shards = {}; list.forEach(function (x) { shards[cidxShard_(x.code)] = 1; });
+  var m = shipMeta_(), names = m ? shipNames_(m) : {};
+  Object.keys(shards).forEach(function (z) {
+    cidxRead_(M, z).split('\n').forEach(function (l) {
+      var f = l.split('\t'); if (!want[f[0]]) return;
+      var x = by[f[0]], nm = names[f[1]] || {}, p = { cat: f[1], no: nm.no || shipProj_(f[1]), cust: nm.cust || nm.title || '', n: +f[2], qty: +f[3], cost: +f[4], last: shipShow_(f[5]), l8: f[5], first: shipShow_(f[6]), depts: f[7] ? f[7].split('|') : [] };
+      x.projects.push(p); x.n += p.n; x.qty += p.qty; x.cost += p.cost;
+    });
+  });
+  list.forEach(function (x) { x.projects.sort(function (a, b) { return a.l8 < b.l8 ? 1 : a.l8 > b.l8 ? -1 : 0; }); x.qty = Math.round(x.qty * 1000) / 1000; x.cost = Math.round(x.cost * 100) / 100; });
+  return { codes: list, total: total, more: total > list.length, range: m && m.oldest ? shipShow_(m.oldest) + ' – ' + shipShow_(m.newest) : '' };
 }
