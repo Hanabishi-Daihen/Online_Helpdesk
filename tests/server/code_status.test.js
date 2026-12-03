@@ -57,7 +57,7 @@ T('page may call them (allow-list)',['getCodeStatus','saveCodeStatus','deleteCod
 // งานของฉัน: newly retired · still in orders / BOM · retired with stock left
 {c.stockRowsFor_=w=>c.stockData_().filter(l=>w[l.split('\t')[0]]);
  c.ordAll_=()=>[{id:'ORD26-0101',issueDate:c.nowStr_().substring(0,10),des:'S.Somchai',items:[{code:'46001008',material:'PILOT LAMP'},{code:'46001009'}]},{id:'ORD26-0001',issueDate:'01/01/2020',des:'X',items:[{code:'46001008'}]}];
- const today=new Date(),t0=new Date(today.getFullYear(),today.getMonth(),today.getDate()).getTime();
+ const t0=new Date(2026,10,18).getTime();   // the day the stubbed clock (formatDate) saves the rows — not the real date, or the 14-day window runs out
  const x=c.wsCodeStatus_([{project:'PP1045A01',items:[{code:'43400001',qty:2,material:'TRIP RELAY'},{code:'46001009',qty:1}]}],t0);
  T('my day: newly retired by Admin listed (not the automatic ones)',x.recent.some(r=>r.code==='46001008'&&r.level==='off'&&/เปลี่ยนรุ่น/.test(r.reason)&&r.replace==='46001009')&&!x.recent.some(r=>r.code==='43400001'),x.recent);
  T('my day: open orders (≤120 days) with a ⛔ CODE',x.inOrdN===1&&x.inOrd[0].id==='ORD26-0101'&&x.inOrd[0].code==='46001008',x.inOrd);
