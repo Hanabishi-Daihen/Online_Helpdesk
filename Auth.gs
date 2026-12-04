@@ -62,7 +62,7 @@ function api(tok, fn, args) {
 // role "ผู้ดู" (viewer): sees everything a user sees and can report issues, but cannot write orders or book stock
 var VIEWER_DENY = { saveOrder: 1, exportOrder: 1, saveOrderKitPdf: 1, saveKitTemplate: 1, deleteKitTemplate: 1, submitOrderApproval: 1, claimRemain: 1, exportBomForm: 1, trackFillRef: 1 };
 // signed-in calls that are not page functions
-var AUTH_FNS = { authLogout: 1, authChangePassword: 1, authProfile: 1, authUsers: 1, authUserAction: 1, authSaveCfg: 1 };
+var AUTH_FNS = { authLogout: 1, authChangePassword: 1, authProfile: 1, authUsers: 1, authUserAction: 1, authUserMenus: 1, authSaveCfg: 1 };
 
 // ── settings ──
 var AUTH_DEF = { on: true, domains: '', approve: true, days: 30 };
@@ -74,19 +74,21 @@ function authDomains_() { return authCfg_().domains.toLowerCase().split(/[\s,;]+
 function authDomainOk_(email) { var d = String(email).split('@')[1] || '', L = authDomains_(); return L.indexOf(d) >= 0; }
 
 // ── users sheet ──
-var USR_SHEET = 'Users', USR_HEAD = ['Email', 'Name', 'Dept', 'Status', 'Salt', 'Hash', 'Created', 'Last login', 'Note', 'Role'];
+var USR_SHEET = 'Users', USR_HEAD = ['Email', 'Name', 'Dept', 'Status', 'Salt', 'Hash', 'Created', 'Last login', 'Note', 'Role', 'Menus'];   // Menus = this person's menu overrides { id: 1 | 0 } (JSON)
 function usrSheet_() { var s = sheet_(USR_SHEET, USR_HEAD); if (s.getLastRow() === 0) s.appendRow(USR_HEAD); return s; }
 function usrAll_() {
   var s = usrSheet_(), n = s.getLastRow() - 1;
   return n > 0 ? s.getRange(2, 1, n, USR_HEAD.length).getDisplayValues().map(function (r, i) {
     var rv = String(r[9] || '').toLowerCase(), role = rv === 'admin' || rv === 'viewer' ? rv : 'user';   // viewer = ผู้ดู (no orders)
-    return { row: i + 2, e: String(r[0]).trim().toLowerCase(), n: r[1], d: r[2], st: r[3] || 'active', s: r[4], h: r[5], c: r[6], t: r[7], note: r[8], role: role, admin: role === 'admin' };
+    return { row: i + 2, e: String(r[0]).trim().toLowerCase(), n: r[1], d: r[2], st: r[3] || 'active', s: r[4], h: r[5], c: r[6], t: r[7], note: r[8], role: role, admin: role === 'admin', m: usrMenus_(r[10]) };
   }).filter(function (u) { return u.e; }) : [];
 }
+function usrMenus_(v) { var o = {}; try { var x = JSON.parse(String(v || '') || '{}'); Object.keys(x || {}).forEach(function (k) { if (/^[A-Za-z0-9_-]{1,40}$/.test(k)) o[k] = x[k] ? 1 : 0; }); } catch (e) {} return o; }
 function usrFind_(email) { email = authEmail_(email); return usrAll_().filter(function (u) { return u.e === email; })[0] || null; }
 function usrWrite_(u) {
   var s = usrSheet_(), row = u.row || s.getLastRow() + 1, rg = s.getRange(row, 1, 1, USR_HEAD.length);
-  fmtText_(rg); rg.setValues([[u.e, u.n || '', u.d || '', u.st || 'active', u.s || '', u.h || '', u.c || nowStr_(), u.t || '', u.note || '', u.role === 'admin' || u.role === 'viewer' ? u.role : 'user']]);
+  fmtText_(rg); rg.setValues([[u.e, u.n || '', u.d || '', u.st || 'active', u.s || '', u.h || '', u.c || nowStr_(), u.t || '', u.note || '', u.role === 'admin' || u.role === 'viewer' ? u.role : 'user', u.m && Object.keys(u.m).length ? JSON.stringify(u.m) : '']]);
+  if (s.getRange(1, USR_HEAD.length).getValue() !== USR_HEAD[USR_HEAD.length - 1]) s.getRange(1, 1, 1, USR_HEAD.length).setValues([USR_HEAD]);   // sheets made before the Menus column
   u.row = row; return u;
 }
 function authEmail_(e) { e = String(e || '').trim().toLowerCase(); return /^[^@\s<>"']{1,64}@[a-z0-9.-]{3,190}\.[a-z]{2,24}$/.test(e) ? e : ''; }
@@ -100,7 +102,7 @@ function authPassCheck_(pw, email, name) {
   if (/^(password|12345678|qwerty12|daihen12|daihen123|abcd1234)/i.test(pw)) throw new Error('รหัสผ่านนี้เดาง่ายเกินไป');
   return pw;
 }
-function authPub_(u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, admin: !!u.admin, role: u.role || 'user' }; }
+function authPub_(u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, admin: !!u.admin, role: u.role || 'user', menus: u.admin ? {} : u.m || {} }; }
 // Admin role from the session: the page turns Admin mode on (token '' — the server trusts the session, see isAdmin_)
 function authAdminInfo_(name) {
   var names = []; try { names = admUsers_().map(function (a) { return a.n; }).concat(usrAll_().filter(function (u) { return u.admin && u.st === 'active'; }).map(function (u) { return u.n; })); } catch (e) { errLog_(e, 'Auth:103'); }
@@ -268,7 +270,8 @@ function authForgotReset(email, code, pass, remember, device) {
 // → { user, cfg } for a valid session · { none: true }
 function authMe(tok) {
   var v = authSession_(tok); if (!v) return { none: true, on: authCfg_().on };
-  return { user: { email: v.e, name: v.n, dept: v.d, admin: !!v.a, role: v.a ? 'admin' : v.r || 'user' }, admin: v.a ? authAdminInfo_(v.n) : null, on: authCfg_().on };
+  var m = {}; if (!v.a) { try { var x = usrFind_(v.e); m = x && x.m || {}; } catch (e) { errLog_(e, 'authMe menus'); } }   // the menus this person may see (kept with the account in the browser)
+  return { user: { email: v.e, name: v.n, dept: v.d, admin: !!v.a, role: v.a ? 'admin' : v.r || 'user', menus: m }, admin: v.a ? authAdminInfo_(v.n) : null, on: authCfg_().on };
 }
 
 // ── signed in ──
@@ -305,7 +308,7 @@ function authProfile(tok, name, dept) {
 // ── Admin ──
 function authUsers(token) {
   requireAdmin_(token);
-  return { cfg: authCfg_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t }; }) };
+  return { cfg: authCfg_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t, menus: u.m || {} }; }) };
 }
 // act: approve | disable | enable | reject | delete | reset (→ temporary password) | signout | admin | user | viewer (role)
 function authUserAction(token, email, act) {
@@ -326,6 +329,17 @@ function authUserAction(token, email, act) {
   if (act !== 'approve' && act !== 'enable') sesRevoke_(email);
   audit_([['Admin', { approve: 'อนุมัติผู้ใช้', disable: 'ระงับผู้ใช้', enable: 'เปิดใช้ผู้ใช้', reject: 'ปฏิเสธผู้สมัคร', delete: 'ลบผู้ใช้', reset: 'รีเซ็ตรหัสผ่านผู้ใช้', signout: 'ออกจากระบบทุกเครื่อง (ผู้ใช้)', admin: 'ตั้งเป็น Admin', user: 'เปลี่ยนเป็นผู้ใช้ทั่วไป (สั่งของได้)', viewer: 'ตั้งเป็นผู้ดู (สั่งของไม่ได้)' }[act], '', u.n + ' <' + u.e + '>']]);
   var out = authUsers(token); if (temp) out.temp = temp; return out;
+}
+// Admin: one person's menu overrides { id: 1 | 0 } — only what differs from the default for everybody (Settings → เมนู).
+// The person gets them with the account on the next page load / sign-in; nobody is signed out.
+function authUserMenus(token, email, menus) {
+  requireAdmin_(token); email = authEmail_(email); if (!email) throw new Error('อีเมลไม่ถูกต้อง');
+  var m = usrMenus_(JSON.stringify(menus || {}));
+  if (Object.keys(m).length > 80) throw new Error('รายการเมนูมากเกินไป');
+  var u = withLock_(function () { var x = usrFind_(email); if (!x) return null; x.m = m; return usrWrite_(x); });
+  if (!u) throw new Error('ไม่พบผู้ใช้ ' + email);
+  audit_([['Admin', 'ตั้งเมนูรายผู้ใช้', '', u.n + ' <' + email + '> · ' + (Object.keys(m).length ? Object.keys(m).map(function (k) { return k + (m[k] ? ' เปิด' : ' ปิด'); }).join(', ') : 'ใช้ค่าเริ่มต้น')]]);
+  return authUsers(token);
 }
 function authSaveCfg(token, c) {
   requireAdmin_(token); c = c || {};

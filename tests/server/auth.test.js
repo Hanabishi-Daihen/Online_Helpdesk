@@ -5,7 +5,7 @@ const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSy
 const mkSheet=()=>{let rows=[];const sh={rows,getLastRow:()=>rows.length,getMaxColumns:()=>26,appendRow:r=>{rows.push(r.map(String))},deleteRow:r=>{rows.splice(r-1,1)},setFrozenRows(){},
  getRange(r,c,nr,nc){nr=nr||1;nc=nc||1;const R={setValues(v){v.forEach((row,i)=>{while(rows.length<r+i)rows.push([]);row.forEach((x,j)=>rows[r+i-1][c+j-1]=String(x))});return R},
   getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>(rows[r+i-1]||[])[c+j-1]==null?'':(rows[r+i-1]||[])[c+j-1])),getDisplayValues(){return R.getValues()},
-  clearContent(){for(let i=0;i<nr;i++)for(let j=0;j<nc;j++)if(rows[r+i-1])rows[r+i-1][c+j-1]='';while(rows.length&&rows[rows.length-1].every(x=>x===''||x==null))rows.pop();return R},setNumberFormat:()=>R,setFontWeight:()=>R,setBackground:()=>R,setValue(v){return R.setValues([[v]])}};return R}};return sh};
+  clearContent(){for(let i=0;i<nr;i++)for(let j=0;j<nc;j++)if(rows[r+i-1])rows[r+i-1][c+j-1]='';while(rows.length&&rows[rows.length-1].every(x=>x===''||x==null))rows.pop();return R},setNumberFormat:()=>R,setFontWeight:()=>R,setBackground:()=>R,setValue(v){return R.setValues([[v]])},getValue:()=>R.getValues()[0][0]};return R}};return sh};
 const props={ADMIN_PASSCODE:'control'},cache={},sheets={},mails=[];
 const SS={getSheetByName:n=>sheets[n]||null,insertSheet:n=>sheets[n]=mkSheet()};
 const dig=(alg,s)=>Array.from(crypto.createHash(alg).update(typeof s==='string'?Buffer.from(s,'utf8'):Buffer.from(s)).digest()).map(b=>b>127?b-256:b);
@@ -101,6 +101,17 @@ T('viewer: order writing / Export / booking refused with a clear message',['save
 T('viewer: reading still works (not refused for the role)',!/ผู้ดู/.test(E(()=>mk().api(tV,'getIssues',[]))));
 T('viewer: role comes back to the page',mk().authMe(tV).user.role==='viewer');
 c.authUserAction('ADM','somchai@example.co.th','user');
+// ── menus per person: saved with the account, sent with sign-in / authMe, Admin only ──
+T('menus: Admin only',/Admin only/.test(E(()=>c.authUserMenus('x','somchai@example.co.th',{order:0}))));
+T('menus: page may call it',!!c.AUTH_FNS.authUserMenus);
+r=c.authUserMenus('ADM','somchai@example.co.th',{order:0,stock:1,'bad key!':1,'x_m1':0});
+T('menus: saved (bad ids dropped), list sends them back',JSON.stringify(r.users.find(u=>u.email==='somchai@example.co.th').menus)===JSON.stringify({order:0,stock:1,x_m1:0}),r.users);
+T('menus: own column in the Users sheet (header Menus)',sheets.Users.rows[0][10]==='Menus'&&/"order":0/.test(sheets.Users.rows[1][10]),sheets.Users.rows[0]);
+r=mk().api('', 'authLogin',['somchai@example.co.th','NewPass2026',true,'pc2']);
+T('menus: sign-in answer carries them',!!r.token&&r.user.menus.order===0&&r.user.menus.stock===1,r.user||r);
+T('menus: authMe carries them (no flash after reload)',JSON.stringify(mk().authMe(r.token).user.menus)===JSON.stringify({order:0,stock:1,x_m1:0}));
+T('menus: unknown account refused',/ไม่พบ|not found/i.test(E(()=>c.authUserMenus('ADM','nobody@example.co.th',{order:0}))));
+r=c.authUserMenus('ADM','somchai@example.co.th',{});T('menus: {} = back to the default',JSON.stringify(r.users.find(u=>u.email==='somchai@example.co.th').menus)==='{}');
 // ── sign-in off ──
 c.authSaveCfg('ADM',{on:false});c=mk();c.getPulse=()=>({ok:2});T('sign-in off: pages work without a session',c.api('', 'getPulse',[]).ok===2);
 T('sign-in off: console call still refused',/AUTH_REQUIRED/.test(E(()=>mk().getSchedules())));

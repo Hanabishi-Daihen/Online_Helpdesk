@@ -8,16 +8,18 @@
   var boot = function () { var M = window.__M, r = { getIssues: M.getIssues || [], getSettings: M.getSettings, getPublicTemplates: M.getPublicTemplates || { issue: null, report: null, categories: null }, getPulse: M.getPulse || { iss: 'm1' }, getSchedules: M.getSchedules || [] };
     ['getIssues', 'getMyDay', 'getBomSummary', 'getStockAlertSummary', 'getOrderAgeSummary', 'getOrderTrackSummary', 'getNotify'].forEach(function (k) { if (M[k] !== undefined) r[k] = M[k]; });
     return { r: r, v: M.getDataVers || { iss: 'm1', sched: 'm1' } }; };
+  // the menus this account may see (Auth.gs sends them with the account): tests set localStorage zqMockMenus
+  var withMenus = function (u) { var m = {}; try { m = JSON.parse(localStorage.getItem('zqMockMenus') || '{}'); } catch (e) {} return u.admin ? u : Object.assign({}, u, { menus: m }); };
   var F = {
     authInfo: function () { return window.__M.authInfo; },
     authWarm: function () { return { ok: 1 }; },
     authLogin: function (id, pw) { if (id === 'admin1' && pw === 'Admin2026x') { try { localStorage.setItem('zqMockAdm', '1'); } catch (e) {} return { token: TOK, expires: Date.now() + 864e5, user: adm, boot: boot(), admin: { token: 'session', user: '', name: 'A.Admin', names: ['A.Admin'] } }; }
-      return pw === 'Passw0rd99' ? { token: TOK, expires: Date.now() + 864e5, user: user, boot: boot() } : { err: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }; },
+      return pw === 'Passw0rd99' ? { token: TOK, expires: Date.now() + 864e5, user: withMenus(user), boot: boot() } : { err: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }; },
     authRegisterStart: function () { return { sent: true, minutes: 15 }; },
     authRegisterVerify: function (e, c) { return c === '123456' ? { pending: true, name: 'New User' } : { err: 'รหัสไม่ถูกต้อง (เหลือ 4 ครั้ง)' }; },
     authForgotStart: function () { return { sent: true, minutes: 15 }; },
     authForgotReset: function (e, c, p) { return c === '654321' ? { token: TOK, expires: Date.now() + 864e5, user: user } : { err: 'รหัสไม่ถูกต้อง' }; },
-    authMe: function (t) { var A = false; try { A = localStorage.getItem('zqMockAdm') === '1'; } catch (e) {} return t === TOK ? (A ? { user: adm, admin: { token: 'session', user: '', name: 'A.Admin', names: ['A.Admin'] }, on: true } : { user: user, on: true }) : { none: true, on: true }; },
+    authMe: function (t) { var A = false; try { A = localStorage.getItem('zqMockAdm') === '1'; } catch (e) {} return t === TOK ? (A ? { user: adm, admin: { token: 'session', user: '', name: 'A.Admin', names: ['A.Admin'] }, on: true } : { user: withMenus(user), on: true }) : { none: true, on: true }; },
     authLogout: function () { return { ok: true }; },
     authChangePassword: function () { return { ok: true }; }
   };
@@ -28,7 +30,7 @@
       withFailureHandler: function (f) { bad = f; inner.withFailureHandler(f); return w; },
       api: function (tok, fn, args) {
         (window.__apiLog = window.__apiLog || []).push([fn, !!tok, fn === 'getMany' && args && args[0] ? args[0].map(function (c) { return c[0]; }).join('+') : '']);
-        if (F[fn]) { setTimeout(function () { try { ok(F[fn].apply(null, args || [])); } catch (e) { bad(e); } }, 30); return; }
+        if (F[fn]) { var ms = 30; try { if (fn === 'authMe') ms = +localStorage.getItem('zqMockMeDelay') || 30; } catch (e) {} setTimeout(function () { try { ok(F[fn].apply(null, args || [])); } catch (e) { bad(e); } }, ms); return; }
         if (tok !== TOK && fn !== 'getAppUrl') { setTimeout(function () { bad(new Error('AUTH_REQUIRED: test')); }, 30); return; }
         return inner.api(tok, fn, args);
       }
