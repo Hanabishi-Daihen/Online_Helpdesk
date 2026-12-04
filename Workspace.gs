@@ -156,7 +156,7 @@ function wsOrderState_(o) {
 function getItem360(token, code) { apiOnly_();
   var t0 = Date.now(), k = ordCodeKey_(code), admin = isAdmin_(token);
   if (!k) throw new Error('CODE ไม่ถูกต้อง');
-  var out = { code: String(code).trim(), key: k, found: false, desc: '', comment: '', unit: '', by: '', rqn: '', onhand: 0, locs: [], admin: admin };
+  var out = { code: String(code).trim(), key: k, found: false, desc: '', comment: '', unit: '', by: '', rqn: '', onhand: 0, locs: [], admin: admin, money: admin || priceOk_('stock', token) };
   try {
     var rows = stockRowsFor_((function () { var w = {}; w[k] = 1; return w; })());   // CODE index
     for (var i = 0; i < rows.length; i++) {
@@ -165,7 +165,7 @@ function getItem360(token, code) { apiOnly_();
       out.found = true; out.code = String(f[0]).trim();
       out.desc = out.desc || f[1] || ''; out.comment = out.comment || f[2] || ''; out.unit = out.unit || f[4] || '';
       out.by = out.by || String(f[7] || '').trim(); out.rqn = out.rqn || f[9] || '';
-      if (admin && !out.cost && saNum_(f[8])) out.cost = saNum_(f[8]);
+      if (out.money && !out.cost && saNum_(f[8])) out.cost = saNum_(f[8]);
       out.onhand = Math.round((out.onhand + q) * 1000) / 1000;
       if (f[10] && f[10] > (out._lu || '')) out._lu = f[10];
       if (f[11] === '0') out._off = (out._off || 0) + 1; else if (f[11] === '1') out._on = (out._on || 0) + 1;

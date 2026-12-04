@@ -39,6 +39,15 @@ const { chromium } = require('playwright');
   await p.reload(); await p.waitForTimeout(2500);
   const nav2 = await p.locator('aside nav button').allInnerTexts();
   check('after reload: authMe brings the new menus (Order Item back)', nav2.some(x => /Order Item/.test(x)) && !nav2.some(x => /Item stock/.test(x)), nav2);
+  check('Estimate Cost hidden without the price permission', !nav2.some(x => /Estimate Cost/.test(x)));
+  // Admin opens Estimate Cost for this person (menu + "est" price) → shown; Stock ช่วยใช้ shows มูลค่า only with "remain"
+  await p.evaluate(() => { localStorage.setItem('zqMockMenus', JSON.stringify({ myday: 0, stock: 0, stockalert: 0, estcost: 1 })); localStorage.setItem('zqMockPrice', JSON.stringify({ est: 1 })); });
+  await p.reload(); await p.waitForTimeout(2500);
+  const nav3 = await p.locator('aside nav button').allInnerTexts();
+  check('Estimate Cost shown with menu + price permission', nav3.some(x => /Estimate Cost/.test(x)), nav3);
+  await p.locator('aside nav button', { hasText: 'Estimate Cost' }).first().click(); await p.waitForTimeout(1500);
+  const ecTxt = await p.locator('body').innerText(), ecH = await p.locator('h2', { hasText: 'Estimate Cost' }).count();
+  check('Estimate Cost page opens for the person (no lock, no Admin-only settings)', ecH === 1 && !/หน้านี้ยังไม่ได้เปิด/.test(ecTxt) && !/หัวรายงาน \/ ผู้ลงนาม/.test(ecTxt), ecTxt.slice(0, 300));
   await p.screenshot({ path: OUT + 'menu_user.png' });
   await ctx.close();
   // ── 2) Admin: ตั้งค่าระบบ → ☰ เมนู → 👥 เมนูรายผู้ใช้ ──
@@ -54,7 +63,7 @@ const { chromium } = require('playwright');
       const w = { withSuccessHandler(f) { ok = f; inner.withSuccessHandler(f); return w; }, withFailureHandler(f) { inner.withFailureHandler(f); return w; },
         api(t, fn, a) {
           if (fn === 'authUsers') { setTimeout(() => ok({ cfg: { on: true }, users: U }), 20); return; }
-          if (fn === 'authUserMenus') { window.__saved.push([a[1], a[2]]); U = U.map(u => u.email === a[1] ? { ...u, menus: a[2] } : u); setTimeout(() => ok({ cfg: { on: true }, users: U }), 20); return; }
+          if (fn === 'authUserMenus') { window.__saved.push(a.length > 3 ? [a[1], a[2], a[3]] : [a[1], a[2]]); U = U.map(u => u.email === a[1] ? { ...u, menus: a[2], price: a[3] || u.price || {} } : u); setTimeout(() => ok({ cfg: { on: true }, users: U }), 20); return; }
           return inner.api(t, fn, a);
         } };
       return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
@@ -80,13 +89,23 @@ const { chromium } = require('playwright');
   check('unsaved mark', /ยังไม่บันทึก/.test(await S.innerText()));
   await S.locator('button', { hasText: '💾 บันทึก' }).click(); await p2.waitForTimeout(500);
   const sv = await p2.evaluate(() => window.__saved);
-  check('saved only what differs from the default', sv.length === 1 && sv[0][0] === 'somchai@example.co.th' && JSON.stringify(sv[0][1]) === JSON.stringify({ stock: 0 }), sv);
+  check('saved only what differs from the default', sv.length === 1 && sv[0][0] === 'somchai@example.co.th' && JSON.stringify(sv[0][1]) === JSON.stringify({ stock: 0 }) && JSON.stringify(sv[0][2]) === '{}', sv);
   check('saved message', /บันทึกเมนูของ S\.Somchai/.test(await S.innerText()));
   await rows.nth(1).click(); await p2.waitForTimeout(300);
   await S.locator('select[aria-label="คัดลอกเมนูจากผู้ใช้อื่น"]').selectOption('somchai@example.co.th');
   await S.locator('button', { hasText: '💾 บันทึก' }).click(); await p2.waitForTimeout(500);
   const sv2 = await p2.evaluate(() => window.__saved);
   check('copy from another person', sv2.length === 2 && sv2[1][0] === 'malee@example.co.th' && JSON.stringify(sv2[1][1]) === JSON.stringify({ stock: 0 }), sv2);
+  // 💰 prices: Estimate Cost menu turns on the "est" part with it; parts toggle; saved with the menus
+  await rows.nth(0).click(); await p2.waitForTimeout(300);
+  check('Estimate Cost chip off by default', await S.locator('button[aria-pressed="false"]', { hasText: 'Estimate Cost' }).count() >= 1);
+  await S.locator('button[aria-pressed]:not([data-price])', { hasText: 'Estimate Cost' }).first().click();
+  check('Estimate Cost on → price part "est" on too', await S.locator('button[data-price=est][aria-pressed="true"]').count() === 1);
+  await S.locator('button[data-price=stats]').click();
+  await S.locator('button', { hasText: '💾 บันทึก' }).click(); await p2.waitForTimeout(500);
+  const sv3 = await p2.evaluate(() => window.__saved);
+  check('menus + prices saved together', sv3.length === 3 && sv3[2][0] === 'somchai@example.co.th' && JSON.stringify(sv3[2][1]) === JSON.stringify({ stock: 0, estcost: 1 }) && JSON.stringify(Object.keys(sv3[2][2]).sort()) === JSON.stringify(['est', 'stats']), sv3);
+  check('row shows 💰 ดูราคา 2/4', /ดูราคา 2\/4/.test(await rows.nth(0).innerText()), await rows.nth(0).innerText());
   await S.screenshot({ path: OUT + 'menu_user_admin.png' });
   console.log(fails.length ? 'FAILED: ' + fails.join(' · ') : 'all checks passed'); console.log('errors:', errs);
   srv.close(); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);

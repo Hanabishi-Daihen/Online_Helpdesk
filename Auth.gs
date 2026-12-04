@@ -74,20 +74,34 @@ function authDomains_() { return authCfg_().domains.toLowerCase().split(/[\s,;]+
 function authDomainOk_(email) { var d = String(email).split('@')[1] || '', L = authDomains_(); return L.indexOf(d) >= 0; }
 
 // ── users sheet ──
-var USR_SHEET = 'Users', USR_HEAD = ['Email', 'Name', 'Dept', 'Status', 'Salt', 'Hash', 'Created', 'Last login', 'Note', 'Role', 'Menus'];   // Menus = this person's menu overrides { id: 1 | 0 } (JSON)
+var USR_SHEET = 'Users', USR_HEAD = ['Email', 'Name', 'Dept', 'Status', 'Salt', 'Hash', 'Created', 'Last login', 'Note', 'Role', 'Menus', 'Price'];   // Menus = this person's menu overrides { id: 1 | 0 } (JSON) · Price = what prices they may see (JSON, PRICE_KEYS)
 function usrSheet_() { var s = sheet_(USR_SHEET, USR_HEAD); if (s.getLastRow() === 0) s.appendRow(USR_HEAD); return s; }
 function usrAll_() {
   var s = usrSheet_(), n = s.getLastRow() - 1;
   return n > 0 ? s.getRange(2, 1, n, USR_HEAD.length).getDisplayValues().map(function (r, i) {
     var rv = String(r[9] || '').toLowerCase(), role = rv === 'admin' || rv === 'viewer' ? rv : 'user';   // viewer = ผู้ดู (no orders)
-    return { row: i + 2, e: String(r[0]).trim().toLowerCase(), n: r[1], d: r[2], st: r[3] || 'active', s: r[4], h: r[5], c: r[6], t: r[7], note: r[8], role: role, admin: role === 'admin', m: usrMenus_(r[10]) };
+    return { row: i + 2, e: String(r[0]).trim().toLowerCase(), n: r[1], d: r[2], st: r[3] || 'active', s: r[4], h: r[5], c: r[6], t: r[7], note: r[8], role: role, admin: role === 'admin', m: usrMenus_(r[10]), p: usrPrice_(r[11]) };
   }).filter(function (u) { return u.e; }) : [];
 }
 function usrMenus_(v) { var o = {}; try { var x = JSON.parse(String(v || '') || '{}'); Object.keys(x || {}).forEach(function (k) { if (/^[A-Za-z0-9_-]{1,40}$/.test(k)) o[k] = x[k] ? 1 : 0; }); } catch (e) {} return o; }
+// prices a person may see (Admin: all): stock = ราคา/หน่วย in Item stock and Item 360 · stats = ฿ in สถิติและต้นทุน ·
+// remain = มูลค่า in Stock ช่วยใช้ · est = the Estimate Cost page
+var PRICE_KEYS = ['stock', 'stats', 'remain', 'est'];
+function usrPrice_(v) { var o = {}; try { var x = JSON.parse(String(v || '') || '{}') || {}; PRICE_KEYS.forEach(function (k) { if (x[k]) o[k] = 1; }); } catch (e) {} return o; }
+function priceAll_() { var o = {}; PRICE_KEYS.forEach(function (k) { o[k] = 1; }); return o; }
+// this call's person may see one kind of price: Admin always · a signed-in user when Admin allowed it (Settings → เมนู → 👥)
+function priceOk_(key, token) {
+  if (isAdmin_(token)) return true;
+  var u = typeof __user !== 'undefined' ? __user : null; if (!u || !u.e || u.e.indexOf('admin:') === 0) return false;
+  var C = CacheService.getScriptCache(), ck = 'prc_' + u.e, v = C.get(ck);
+  if (v == null) { var x = null; try { x = usrFind_(u.e); } catch (e) { errLog_(e, 'priceOk_'); } v = JSON.stringify(x && x.st === 'active' ? x.p : {}); try { C.put(ck, v, 21600); } catch (e) {} }
+  try { return !!(JSON.parse(v) || {})[key]; } catch (e) { return false; }
+}
+function requirePrice_(key, token) { if (!priceOk_(key, token)) throw new Error('Admin only: ไม่มีสิทธิ์ดูราคาส่วนนี้ — ติดต่อ Admin'); }
 function usrFind_(email) { email = authEmail_(email); return usrAll_().filter(function (u) { return u.e === email; })[0] || null; }
 function usrWrite_(u) {
   var s = usrSheet_(), row = u.row || s.getLastRow() + 1, rg = s.getRange(row, 1, 1, USR_HEAD.length);
-  fmtText_(rg); rg.setValues([[u.e, u.n || '', u.d || '', u.st || 'active', u.s || '', u.h || '', u.c || nowStr_(), u.t || '', u.note || '', u.role === 'admin' || u.role === 'viewer' ? u.role : 'user', u.m && Object.keys(u.m).length ? JSON.stringify(u.m) : '']]);
+  fmtText_(rg); rg.setValues([[u.e, u.n || '', u.d || '', u.st || 'active', u.s || '', u.h || '', u.c || nowStr_(), u.t || '', u.note || '', u.role === 'admin' || u.role === 'viewer' ? u.role : 'user', u.m && Object.keys(u.m).length ? JSON.stringify(u.m) : '', u.p && Object.keys(u.p).length ? JSON.stringify(u.p) : '']]);
   if (s.getRange(1, USR_HEAD.length).getValue() !== USR_HEAD[USR_HEAD.length - 1]) s.getRange(1, 1, 1, USR_HEAD.length).setValues([USR_HEAD]);   // sheets made before the Menus column
   u.row = row; return u;
 }
@@ -102,7 +116,7 @@ function authPassCheck_(pw, email, name) {
   if (/^(password|12345678|qwerty12|daihen12|daihen123|abcd1234)/i.test(pw)) throw new Error('รหัสผ่านนี้เดาง่ายเกินไป');
   return pw;
 }
-function authPub_(u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, admin: !!u.admin, role: u.role || 'user', menus: u.admin ? {} : u.m || {} }; }
+function authPub_(u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, admin: !!u.admin, role: u.role || 'user', menus: u.admin ? {} : u.m || {}, price: u.admin ? priceAll_() : u.p || {} }; }
 // Admin role from the session: the page turns Admin mode on (token '' — the server trusts the session, see isAdmin_)
 function authAdminInfo_(name) {
   var names = []; try { names = admUsers_().map(function (a) { return a.n; }).concat(usrAll_().filter(function (u) { return u.admin && u.st === 'active'; }).map(function (u) { return u.n; })); } catch (e) { errLog_(e, 'Auth:103'); }
@@ -270,8 +284,8 @@ function authForgotReset(email, code, pass, remember, device) {
 // → { user, cfg } for a valid session · { none: true }
 function authMe(tok) {
   var v = authSession_(tok); if (!v) return { none: true, on: authCfg_().on };
-  var m = {}; if (!v.a) { try { var x = usrFind_(v.e); m = x && x.m || {}; } catch (e) { errLog_(e, 'authMe menus'); } }   // the menus this person may see (kept with the account in the browser)
-  return { user: { email: v.e, name: v.n, dept: v.d, admin: !!v.a, role: v.a ? 'admin' : v.r || 'user', menus: m }, admin: v.a ? authAdminInfo_(v.n) : null, on: authCfg_().on };
+  var m = {}, pr = v.a ? priceAll_() : {}; if (!v.a) { try { var x = usrFind_(v.e); m = x && x.m || {}; pr = x && x.p || {}; } catch (e) { errLog_(e, 'authMe menus'); } }   // the menus this person may see (kept with the account in the browser)
+  return { user: { email: v.e, name: v.n, dept: v.d, admin: !!v.a, role: v.a ? 'admin' : v.r || 'user', menus: m, price: pr }, admin: v.a ? authAdminInfo_(v.n) : null, on: authCfg_().on };
 }
 
 // ── signed in ──
@@ -308,7 +322,7 @@ function authProfile(tok, name, dept) {
 // ── Admin ──
 function authUsers(token) {
   requireAdmin_(token);
-  return { cfg: authCfg_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t, menus: u.m || {} }; }) };
+  return { cfg: authCfg_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t, menus: u.m || {}, price: u.p || {} }; }) };
 }
 // act: approve | disable | enable | reject | delete | reset (→ temporary password) | signout | admin | user | viewer (role)
 function authUserAction(token, email, act) {
@@ -332,13 +346,16 @@ function authUserAction(token, email, act) {
 }
 // Admin: one person's menu overrides { id: 1 | 0 } — only what differs from the default for everybody (Settings → เมนู).
 // The person gets them with the account on the next page load / sign-in; nobody is signed out.
-function authUserMenus(token, email, menus) {
+function authUserMenus(token, email, menus, price) {
   requireAdmin_(token); email = authEmail_(email); if (!email) throw new Error('อีเมลไม่ถูกต้อง');
-  var m = usrMenus_(JSON.stringify(menus || {}));
+  var m = usrMenus_(JSON.stringify(menus || {})), p = price == null ? null : usrPrice_(JSON.stringify(price));   // price left out = unchanged
   if (Object.keys(m).length > 80) throw new Error('รายการเมนูมากเกินไป');
-  var u = withLock_(function () { var x = usrFind_(email); if (!x) return null; x.m = m; return usrWrite_(x); });
+  var u = withLock_(function () { var x = usrFind_(email); if (!x) return null; x.m = m; if (p) x.p = p; return usrWrite_(x); });
   if (!u) throw new Error('ไม่พบผู้ใช้ ' + email);
-  audit_([['Admin', 'ตั้งเมนูรายผู้ใช้', '', u.n + ' <' + email + '> · ' + (Object.keys(m).length ? Object.keys(m).map(function (k) { return k + (m[k] ? ' เปิด' : ' ปิด'); }).join(', ') : 'ใช้ค่าเริ่มต้น')]]);
+  try { CacheService.getScriptCache().put('prc_' + email, JSON.stringify(u.p || {}), 21600); } catch (e) {}   // takes effect on this person's next call
+  var pk = Object.keys(u.p || {});
+  audit_([['Admin', 'ตั้งเมนูรายผู้ใช้', '', u.n + ' <' + email + '> · ' + (Object.keys(m).length ? Object.keys(m).map(function (k) { return k + (m[k] ? ' เปิด' : ' ปิด'); }).join(', ') : 'ใช้ค่าเริ่มต้น') +
+    ' · ดูราคา: ' + (pk.length ? pk.join(', ') : 'ไม่มี')]]);
   return authUsers(token);
 }
 function authSaveCfg(token, c) {

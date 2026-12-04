@@ -9,7 +9,7 @@
     ['getIssues', 'getMyDay', 'getBomSummary', 'getStockAlertSummary', 'getOrderAgeSummary', 'getOrderTrackSummary', 'getNotify'].forEach(function (k) { if (M[k] !== undefined) r[k] = M[k]; });
     return { r: r, v: M.getDataVers || { iss: 'm1', sched: 'm1' } }; };
   // the menus this account may see (Auth.gs sends them with the account): tests set localStorage zqMockMenus
-  var withMenus = function (u) { var m = {}; try { m = JSON.parse(localStorage.getItem('zqMockMenus') || '{}'); } catch (e) {} return u.admin ? u : Object.assign({}, u, { menus: m }); };
+  var withMenus = function (u) { var m = {}; try { m = JSON.parse(localStorage.getItem('zqMockMenus') || '{}'); } catch (e) {} var pr = {}; try { pr = JSON.parse(localStorage.getItem('zqMockPrice') || '{}'); } catch (e) {} return u.admin ? u : Object.assign({}, u, { menus: m, price: pr }); };
   var F = {
     authInfo: function () { return window.__M.authInfo; },
     authWarm: function () { return { ok: 1 }; },

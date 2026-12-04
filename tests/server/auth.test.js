@@ -111,6 +111,19 @@ r=mk().api('', 'authLogin',['somchai@example.co.th','NewPass2026',true,'pc2']);
 T('menus: sign-in answer carries them',!!r.token&&r.user.menus.order===0&&r.user.menus.stock===1,r.user||r);
 T('menus: authMe carries them (no flash after reload)',JSON.stringify(mk().authMe(r.token).user.menus)===JSON.stringify({order:0,stock:1,x_m1:0}));
 T('menus: unknown account refused',/ไม่พบ|not found/i.test(E(()=>c.authUserMenus('ADM','nobody@example.co.th',{order:0}))));
+// ── prices per person: Admin allows parts (stock / stats / remain / est); the server checks every call ──
+r=c.authUserMenus('ADM','somchai@example.co.th',{estcost:1},{stock:1,est:1,bad:1});
+T('price: saved (only known parts), list sends them',JSON.stringify(r.users.find(u=>u.email==='somchai@example.co.th').price)===JSON.stringify({stock:1,est:1}),r.users);
+T('price: own column L (Price)',sheets.Users.rows[0][11]==='Price'&&/"est":1/.test(sheets.Users.rows[1][11]),sheets.Users.rows[0]);
+{ const lg=mk().api('', 'authLogin',['somchai@example.co.th','NewPass2026',true,'pc3']);
+  T('price: sign-in + authMe carry them',lg.user.price.est===1&&!lg.user.price.stats&&mk().authMe(lg.token).user.price.stock===1,lg.user);
+  const w=mk(); w.__user={e:'somchai@example.co.th',n:'S.Somchai'};
+  T('price: priceOk_ follows the account',w.priceOk_('est','')&&w.priceOk_('stock','')&&!w.priceOk_('stats','')&&!w.priceOk_('remain',''));
+  const w2=mk(); T('price: Estimate Cost refused without the "est" part',(()=>{c.authUserMenus('ADM','somchai@example.co.th',{},{stock:1});return /ไม่มีสิทธิ์ดูราคา/.test(E(()=>w2.api(lg.token,'getEstCost',['PP1030D01'])))})());
+  T('price: menus-only save keeps the prices',(()=>{const x=c.authUserMenus('ADM','somchai@example.co.th',{order:0});return x.users.find(u=>u.email==='somchai@example.co.th').price.stock===1})());
+  const w3=mk(); w3.__user={e:'nobody@example.co.th',n:'N'}; T('price: unknown person sees none',!w3.priceOk_('stock',''));
+  T('price: Admin sees all',(()=>{const a=mk();a.__user={e:'admin:a',n:'A',a:1};return a.priceOk_('est','')&&JSON.stringify(a.authPub_({e:'x',admin:true}).price)==='{"stock":1,"stats":1,"remain":1,"est":1}'})()); }
+c.authUserMenus('ADM','somchai@example.co.th',{},{});
 r=c.authUserMenus('ADM','somchai@example.co.th',{});T('menus: {} = back to the default',JSON.stringify(r.users.find(u=>u.email==='somchai@example.co.th').menus)==='{}');
 // ── sign-in off ──
 c.authSaveCfg('ADM',{on:false});c=mk();c.getPulse=()=>({ok:2});T('sign-in off: pages work without a session',c.api('', 'getPulse',[]).ok===2);

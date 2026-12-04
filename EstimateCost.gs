@@ -255,7 +255,7 @@ function shipMeta_() {
 }
 // the page: departments, projects (with line count / total / last ship date), report settings
 function getEstMeta(token) { apiOnly_();
-  requireAdmin_(token);
+  requirePrice_('est', token);
   var m = shipMeta_(), L = shipInfo_();
   return { ok: !!m, ver: m ? m.ver : '', sum: m ? m.sum.map(function (s) { return [s[0], s[1], shipProj_(s[1]), s[2], s[3], shipShow_(s[4]), s[4]]; }) : [],
     range: m && m.oldest ? shipShow_(m.oldest) + ' – ' + shipShow_(m.newest) : '', last: L, cfg: estCfg_(), hasUrl: !!schedProp_('SHIP_SRC_URL'),
@@ -307,7 +307,7 @@ function shipLines_(m, cat) {
 }
 // the lines of one project (every department — the page filters), newest ship date first
 function getEstCost(token, proj) { apiOnly_();
-  requireAdmin_(token);
+  requirePrice_('est', token);
   var cat = shipCat_(proj);
   if (!cat) throw new Error('เลขโปรเจกต์ไม่ถูกต้อง — ใช้รูปแบบ PP103001 / PP1030D01 หรือ 1030P1');
   var m = shipMeta_(); if (!m) throw new Error('ยังไม่มีข้อมูล Shipment — ตั้งค่าลิงก์และกดซิงค์ที่ ตั้งค่าระบบ → ☁ แหล่งข้อมูล OneDrive');
@@ -433,7 +433,7 @@ function cidxRead_(M, z) {
 }
 // Admin: q = a CODE (or its start, ≥ 3 characters) or words of the description → the CODEs (≤ 30) and every project that issued them
 function getEstCodeSearch(token, q) { apiOnly_();
-  requireAdmin_(token);
+  requirePrice_('est', token);
   q = String(q || '').trim(); if (q.length < 2) throw new Error('พิมพ์ CODE หรือชื่อสินค้าอย่างน้อย 2 ตัวอักษร');
   var M = cidxMeta_(); if (!M || !M.rows) return { noIdx: true };
   var Q = ordCodeKey_(q), words = q.toLowerCase().split(/\s+/).filter(Boolean), found = [];

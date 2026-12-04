@@ -336,6 +336,6 @@ function getStatSummary(token) { apiOnly_();
   var admin = isAdmin_(token), S = null;
   try { S = statGet_(); } catch (e) { console.warn('statGet_', e); }
   if (!S) return { none: true, admin: admin, hasShip: !!schedProp_('SHIP_SRC_URL') };
-  var out = admin ? S : statPublic_(S); delete out.mmAll; out.admin = admin; return out;   // mmAll is for Stock Alert only
+  var money = admin || priceOk_('stats', token), out = money ? S : statPublic_(S); delete out.mmAll; out.admin = admin; out.money = money; return out;   // mmAll is for Stock Alert only
 }
 function statRebuild(token) { apiOnly_(); requireAdmin_(token); var S = statBuild_(); audit_([['Admin', 'คำนวณสถิติและต้นทุนใหม่', '', S.secs + ' วินาที']]); return getStatSummary(token); }

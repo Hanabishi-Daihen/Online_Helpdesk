@@ -365,7 +365,8 @@ function rsSnapBuild_() {
 }
 function rsSnap_() { return rsSnapGet_() || rsSnapBuild_(); }
 // per-viewer copy: refresh the day counters, strip prices for non-Admin, sort
-function rsView_(snap, admin) {
+function rsView_(snap, admin, money) {
+  if (money === undefined) money = admin;
   var cfg = rsCfg_(), total = 0, bk = {};
   try { bk = bomBooked_(); } catch (e) { errLog_(e, 'RemainStock:341'); }                          // Booking BOM: reserved stock is not leftover
   var pre = {}; try { pre = bomPreState_(); } catch (e) { errLog_(e, 'RemainStock:pre'); }
@@ -379,22 +380,22 @@ function rsView_(snap, admin) {
     if (y.still != null && y.still >= cfg.days && y.why.indexOf('still') < 0) y.why.unshift('still');
     if (!y.why.length && !y.skip) return null;                    // a By Project CODE whose project is still open
     if (!y.skip) total += y.value || 0;
-    if (!admin) { delete y.cost; delete y.value; delete y.rqn; }
+    if (!money) { delete y.cost; delete y.value; } if (!admin) delete y.rqn;
     return y;
   }).filter(Boolean);
-  items.sort(function (a, b) { return admin ? (b.value - a.value) : ((b.still || 0) - (a.still || 0) || (b.rqnAge || 0) - (a.rqnAge || 0)); });
-  return { items: items, cfg: cfg, admin: admin, histStart: schedProp_('RS_HIST_START') || '', total: admin ? Math.round(total) : null,
+  items.sort(function (a, b) { return money ? (b.value - a.value) : ((b.still || 0) - (a.still || 0) || (b.rqnAge || 0) - (a.rqnAge || 0)); });
+  return { items: items, cfg: cfg, admin: admin, money: money, histStart: schedProp_('RS_HIST_START') || '', total: money ? Math.round(total) : null,
     stockTime: (stockInfo_() || {}).time || '' };
 }
 
 // ── the list ────────────────────────────────────────────────────────
 function getRemainStock(token) { apiOnly_();
-  var t0 = Date.now(), admin = isAdmin_(token);
-  var out = rsView_(rsSnap_(), admin);
+  var t0 = Date.now(), admin = isAdmin_(token), money = admin || priceOk_('remain', token);
+  var out = rsView_(rsSnap_(), admin, money);
   out.claims = rsClaims_(true);
   out.groups = rsGroups_();
   try { rsFixPj_(); } catch (e) { errLog_(e, 'rsFixPj_'); }
-  out.saved = rsSavedSummary_(admin);
+  out.saved = rsSavedSummary_(money);
   perf_('getRemainStock', t0);
   return out;
 }

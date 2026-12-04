@@ -263,7 +263,7 @@ function getStockBundle() { apiOnly_(); return stockBundle_(); }
 
 // public: LASTCOST / Requisition No for the rows on screen (keys = ["CODE|LOCATION", ...], max 200)
 function getStockCosts(token, costCode, keys) { apiOnly_();
-  var admin = isAdmin_(token), cost = admin || stockCostOk_(costCode);
+  var admin = isAdmin_(token), cost = admin || priceOk_('stock', token) || stockCostOk_(costCode);
   if (!cost && !admin) return { cost: false, admin: false, map: {} };
   var want = {}, codes = {};
   (keys || []).slice(0, 200).forEach(function (k) { k = String(k); want[k] = 1; codes[k.split('|')[0]] = 1; });
@@ -424,7 +424,7 @@ function setStockCostCode(token, code) { apiOnly_();
 
 // act: '' = all · 'on' = hide codes closed in the Official system (ACTIVE=0) · 'off' = only those
 function searchStock(token, q, field, loc, page, size, by, sort, costCode, act) { apiOnly_();
-  var admin = isAdmin_(token), cost = admin || stockCostOk_(costCode);
+  var admin = isAdmin_(token), cost = admin || priceOk_('stock', token) || stockCostOk_(costCode);
   size = Math.min(Math.max(Number(size) || 50, 10), 100); page = Math.max(1, Number(page) || 1);
   q = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim().substring(0, 80);
   field = { code: 'code', desc: 'desc' }[field] || 'all'; loc = String(loc || '').trim(); by = String(by || '').trim();
