@@ -22,6 +22,12 @@ const { chromium } = require('playwright');
           if (/^ai/.test(fn)) window.__ai.push([fn, a]);
           if (fn === 'aiAsk' && a[0] === 'ask') { if (/พัง/.test(a[1].q)) return later(bad, new Error('Gemini ตอบผิดพลาด (500): x')); return later(ok, { text: 'ตอบ: ' + a[1].q + ' (ประวัติ ' + a[1].hist.length + ')', model: 'gemini-2.5-flash', ms: 1200, tools: ['stock_alert'], left: null }); }
           if (fn === 'aiAsk' && a[0] === 'issue') return later(ok, { id: a[1].id, text: '{}', model: 'gemini-2.5-flash', ms: 900, tools: [], data: { summary: 'พิมพ์ไม่ออก', cause: 'กระดาษติด', steps: ['เปิดฝา', 'ดึงกระดาษ'], similar: [{ id: 'ISS-1', why: 'อาการเดียวกัน' }], reply: 'เรียนคุณ S.Somchai รบกวนเปิดฝาเครื่อง' } });
+          if (fn === 'aiAsk' && a[0] === 'plan') return later(ok, { text: '• ' + a[1].days + ' วัน: PP1048B Assembly 12/12 (S.Somchai)', model: 'gemini-2.5-flash', ms: 500, tools: [] });
+          if (fn === 'aiAsk' && a[0] === 'project') return later(ok, { text: '• ' + a[1].project + ' เสี่ยง 2 CODE', model: 'gemini-2.5-flash', ms: 500, tools: [] });
+          if (fn === 'aiAsk' && a[0] === 'stats') return later(ok, { text: '• เบิกเพิ่ม (' + (a[1].focus || 'ทั้งหมด') + ')', model: 'gemini-2.5-flash', ms: 500, tools: [] });
+          if (fn === 'aiAsk' && a[0] === 'docs') return later(ok, { text: 'PP1048B Drawing Rev3.pdf', model: 'gemini-2.5-flash', ms: 500, tools: ['find_docs PP1048B'] });
+          if (fn === 'aiAsk' && a[0] === 'order') return later(ok, { model: 'gemini-2.5-flash', ms: 500, tools: [], data: { verdict: 'stop', summary: 'มี CODE เลิกใช้', items: [{ code: a[1].items[0].code, level: 'stop', msg: 'เลิกผลิต ใช้ 43401099 แทน' }] } });
+          if (fn === 'aiAsk' && a[0] === 'triage') return later(ok, { model: 'gemini-2.5-flash', ms: 500, tools: [], data: { category: a[1].cats[a[1].cats.length - 2], priority: a[1].pris[a[1].pris.length - 1], why: 'หยุดสายการผลิต', missing: ['เลขเครื่อง'] } });
           if (fn === 'aiAsk' && a[0] === 'stock') return later(ok, { text: '• ภาพรวม: ต้องสั่ง 3 รายการ\n• A1 หมด', model: 'gemini-2.5-flash', ms: 800, tools: [] });
           if (fn === 'getIssues') return later(ok, ISS);
           if (fn === 'aiGetCfg') return later(ok, cfg);
@@ -42,7 +48,7 @@ const { chromium } = require('playwright');
   const ai = p.locator('aside nav button', { hasText: 'ผู้ช่วย AI' });
   check('Admin: ผู้ช่วย AI in the sidebar', await ai.count() === 1);
   await ai.first().click(); await p.waitForTimeout(800);
-  check('page opens with the three tabs', await p.locator('h2', { hasText: 'ผู้ช่วย AI' }).count() === 1 && await p.locator('[role=tab]').count() === 3);
+  check('page opens with the three tabs', await p.locator('h2', { hasText: 'ผู้ช่วย AI' }).count() === 1 && await p.locator('[role=tab]').count() === 8);
   // ask: a suggestion, then a typed follow-up (history goes along)
   await p.locator('[data-ai-sug]').first().click(); await p.waitForTimeout(500);
   const ta = p.locator('textarea[aria-label="คำถามถึงผู้ช่วย AI"]');
@@ -63,7 +69,45 @@ const { chromium } = require('playwright');
   await p.locator('[role=tab]', { hasText: 'สรุป Stock Alert' }).click(); await p.waitForTimeout(300);
   await p.locator('button', { hasText: 'สรุป Stock Alert' }).last().click(); await p.waitForTimeout(500);
   check('stock: summary text shown', /A1 หมด/.test(await p.locator('[data-ai-stock]').innerText()));
+  // plan
+  await p.locator('[role=tab]', { hasText: 'แผนผลิต' }).click(); await p.waitForTimeout(300);
+  await p.locator('button', { hasText: '30 วัน' }).click(); await p.locator('button', { hasText: 'สรุปแผนผลิต 30 วัน' }).click(); await p.waitForTimeout(500);
+  check('plan tab: 30-day summary', /30 วัน: PP1048B Assembly/.test(await p.locator('[data-ai-text=plan]').innerText()));
+  // project risk
+  await p.locator('[role=tab]', { hasText: 'ความเสี่ยงโปรเจกต์' }).click(); await p.waitForTimeout(300);
+  await p.locator('input[aria-label="เลขโปรเจกต์"]').fill('pp1048b'); await p.locator('button', { hasText: 'วิเคราะห์ความเสี่ยง PP1048B' }).click(); await p.waitForTimeout(500);
+  check('project tab: risk for the project typed (upper-cased)', /PP1048B เสี่ยง 2 CODE/.test(await p.locator('[data-ai-text=project]').innerText()));
+  // order check (pasted lines)
+  await p.locator('[role=tab]', { hasText: 'ตรวจใบสั่ง' }).click(); await p.waitForTimeout(300);
+  await p.locator('textarea[aria-label="รายการที่จะสั่ง"]').fill('43401027 10 PCS\nสายไฟ 5 M'); await p.locator('button', { hasText: 'ตรวจรายการนี้' }).click(); await p.waitForTimeout(500);
+  const oq = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiAsk' && x[1][0] === 'order').pop()[1][1].items);
+  check('order tab: lines parsed (CODE, qty, unit; text-only line = material)', oq[0].code === '43401027' && oq[0].qty === '10' && oq[0].unit === 'PCS' && oq[1].code === '' && /สายไฟ/.test(oq[1].material), oq);
+  check('order tab: verdict + item shown', /เลิกผลิต ใช้ 43401099 แทน/.test(await p.locator('[data-ai-order=stop]').innerText()));
+  // stats + docs
+  await p.locator('[role=tab]', { hasText: 'อธิบายสถิติ' }).click(); await p.locator('button', { hasText: 'อธิบายสถิติล่าสุด' }).click(); await p.waitForTimeout(500);
+  check('stats tab', /เบิกเพิ่ม/.test(await p.locator('[data-ai-text=stats]').innerText()));
+  await p.locator('[role=tab]', { hasText: 'หาเอกสาร' }).click(); await p.locator('input[aria-label="หาเอกสาร"]').fill('drawing ตู้ PP1048B'); await p.locator('button', { hasText: 'ค้นหา' }).last().click(); await p.waitForTimeout(200);
+  await p.locator('button', { hasText: 'ให้ AI หา' }).click(); await p.waitForTimeout(500);
+  check('docs tab', /Rev3/.test(await p.locator('[data-ai-text=docs]').innerText()));
   await p.screenshot({ path: OUT + 'ai_assist.png' });
+  // new issue form: AI suggests category + priority, one click applies them
+  await p.locator('aside nav button', { hasText: 'แจ้งปัญหาใหม่' }).first().click(); await p.waitForTimeout(800);
+  check('form: no AI button before a description', await p.locator('[data-ai-inline=triage]').count() === 0);
+  await p.locator('textarea').first().fill('เครื่องย้ำหางปลาเสีย หยุดสายการผลิต');
+  await p.locator('[data-ai-inline=triage] button', { hasText: 'ช่วยเลือกหมวด' }).click(); await p.waitForTimeout(500);
+  const tq = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiAsk' && x[1][0] === 'triage').pop()[1][1]);
+  check('form: sends the description + the form\'s own categories and priorities', /หยุดสายการผลิต/.test(tq.desc) && tq.cats.length >= 3 && tq.pris.length >= 3, tq);
+  await p.locator('button', { hasText: 'ใช้หมวดและความสำคัญนี้' }).click(); await p.waitForTimeout(300);
+  const pb = await p.evaluate(() => Array.from(document.querySelectorAll('main button')).filter(x => x.className.indexOf('scale-[1.01]') >= 0).map(x => x.textContent));
+  check('form: priority applied (the suggested card is the selected one)', pb.length === 1 && pb[0].indexOf(tq.pris[tq.pris.length - 1]) >= 0, pb);
+  await p.locator('main input[type=text]').first().fill('PP1048B เครื่องย้ำ'); await p.locator('main button', { hasText: 'ถัดไป' }).first().click(); await p.waitForTimeout(400);
+  const selv = await p.evaluate(() => Array.from(document.querySelectorAll('main select')).map(s => s.value));
+  check('form: category applied (step 2 select)', selv.indexOf(tq.cats[tq.cats.length - 2]) >= 0, selv);
+  // stats page button
+  await p.locator('aside nav button', { hasText: 'สถิติ' }).first().click().catch(() => {}); await p.waitForTimeout(1200);
+  const sb = p.locator('[data-ai-inline=stats] button', { hasText: 'อธิบายสถิติ' });
+  if (await sb.count()) { await sb.click(); await p.waitForTimeout(500); check('stats page: AI explains the open tab', /เบิกเพิ่ม \((การเบิกใช้|BOM|สุขภาพ|การจัดซื้อ)/.test(await p.locator('[data-ai-inline=stats]').innerText())); }
+  else console.log('  (stats page has no summary in the mock — button not shown, as designed)');
   // settings card
   await p.locator('aside nav button:has-text("ตั้งค่าระบบ")').first().click(); await p.waitForTimeout(1500);
   await p.locator('.zq-sett-tabs button', { hasText: '⚙' }).first().click(); await p.waitForTimeout(400);

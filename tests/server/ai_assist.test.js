@@ -89,6 +89,56 @@ ctx.saData_=()=>({time:'10/12/2026',count:3,items:[{code:'A1',desc:'RELAY',qty:0
 calls=[];replies=[txt('สรุป: A1 หมด')];r=ctx.aiAsk('t','stock',{});
 const sp=calls[0].body.contents[0].parts[0].text;
 T('stock: alert items only (ok level left out), plain text',sp.indexOf('A1')>=0&&sp.indexOf('C3')>=0&&sp.indexOf('B2')<0&&r.text==='สรุป: A1 หมด'&&!calls[0].body.tools);
+
+// ── production plan + owners (tool) ──
+ctx.schedCached_=()=>[
+ ['PP1048B01','5','22kV','DS13','EGAT','01/01/2027','','20/01/2027','Assembly','12/12/2026','18/12/2026'],
+ ['PP1048B01','5','22kV','DS13','EGAT','01/01/2027','','20/01/2027','Test','05/01/2027','08/01/2027'],
+ ['PP2000A01','10','33kV','DS13','PEA','15/12/2026','','15/12/2026','Wiring','01/11/2026','30/11/2026'],
+ ['PP3000C01','2','22kV','DS13','MEA','','','','Assembly','','']];
+ctx.getProjectOwners=()=>({v:'1',m:{PP1048B:['S.Somchai','cs'],PP2000A:['','new']}});
+ctx.getProjects=()=>[{base:'PP1048B01',total:40,ready:30,short:4,late:2}];
+let pl=ctx.aiRunTool_('production_plan',{from_days:0,to_days:14},'t');
+T('plan: next 14 days = work overlapping the window only, today shown',pl.today==='10/12/2026'&&pl.rows===1&&pl.plan[0].process==='Assembly'&&pl.plan[0].startsInDays===2,pl);
+T('plan: owner + BOM readiness attached',pl.plan[0].owner==='S.Somchai'&&pl.plan[0].bom&&pl.plan[0].bom.short===4,pl.plan[0]);
+pl=ctx.aiRunTool_('production_plan',{project:'pp1048b'},'t');
+T('plan: a project → all its steps, no date window',pl.rows===2&&pl.from==='',pl);
+pl=ctx.aiRunTool_('production_plan',{from_days:-30,to_days:0,owner:'รอ'},'t');
+T('plan: owner not set → "รอระบุ", past window works',pl.rows===1&&pl.plan[0].project==='PP2000A01'&&pl.plan[0].owner==='รอระบุ',pl);
+pl=ctx.aiRunTool_('production_plan',{from_days:0,to_days:10,by_delivery:true},'t');
+T('plan: by delivery date',pl.rows===1&&pl.plan[0].project==='PP2000A01',pl);
+let ow=ctx.aiRunTool_('project_owner',{owner:'somchai'},'t');
+T('owners: by name',ow.total===1&&ow.owners[0].project==='PP1048B',ow);
+// docs + codes tools
+ctx.docIndex_=()=>({n:2,rows:[['1',0,'PP1048B Drawing Panel Rev3.pdf','','','PP1048B','3','pdf',''],['2',0,'Breaker spec.pdf','RQN123','','','','pdf','']]});ctx.docLookup=()=>({hits:[],r:[],d:[]});
+let dc=ctx.aiRunTool_('find_docs',{query:'pp1048b drawing'},'t');
+T('docs: all words must match, path not sent',dc.files.length===1&&dc.files[0].rev==='3'&&JSON.stringify(dc).indexOf('\\\\')<0,dc);
+ctx.orderItemInfo=c=>({[c[0]]:{total:5,pending:[]}});ctx.checkOrderDup=()=>({'43401027':{orders:[{id:'OR-1'}]}});ctx.csAll_=(w,only)=>({'43401027':{level:'off',reason:'เลิกผลิต'}});
+let cc=ctx.aiRunTool_('check_codes',{codes:['43401027']},'t');
+T('codes: stock, duplicates, retired status together',cc.info&&cc.duplicates['43401027']&&cc.status['43401027'].level==='off',cc);
+// ── jobs ──
+calls=[];replies=[txt('• สัปดาห์นี้ PP1048B Assembly')];r=ctx.aiAsk('t','plan',{days:14});
+const pp=calls[0].body.contents[0].parts[0].text;
+T('job plan: schedule rows + delivery list in the prompt, text answer',pp.indexOf('PP1048B01')>=0&&pp.indexOf('ส่งมอบในช่วงนี้')>=0&&r.text.indexOf('PP1048B')>=0&&!calls[0].body.tools,pp.substring(0,200));
+ctx.getProject360=(t,b)=>({base:b,bom:[{short:2}]});calls=[];replies=[txt('เสี่ยง 2 CODE')];r=ctx.aiAsk('t','project',{project:'pp1048b'});
+T('job project: Project 360 + its plan',calls[0].body.contents[0].parts[0].text.indexOf('PP1048B')>=0&&r.text==='เสี่ยง 2 CODE');
+T('job project: needs a project',/เลขโปรเจกต์/.test(E(()=>ctx.aiAsk('t','project',{}))));
+calls=[];replies=[txt(JSON.stringify({category:'ระบบไอที',priority:'Critical',why:'x',missing:['เลขเครื่อง']}))];
+r=ctx.aiAsk('t','triage',{title:'คอมเปิดไม่ติด',desc:'คอมพิวเตอร์เปิดไม่ติดตั้งแต่เช้า',cats:['ระบบไอที','อื่นๆ'],pris:['Low','Medium','High']});
+T('job triage: JSON, category kept, made-up priority dropped',calls[0].body.generationConfig.responseMimeType==='application/json'&&r.data.category==='ระบบไอที'&&r.data.priority===''&&r.data.missing[0]==='เลขเครื่อง',r.data);
+T('job triage: too short refused',/รายละเอียด/.test(E(()=>ctx.aiAsk('t','triage',{desc:'x'}))));
+calls=[];replies=[txt(JSON.stringify({verdict:'stop',summary:'มี CODE เลิกใช้',items:[{code:'43401027',level:'stop',msg:'เลิกผลิต'}]}))];
+r=ctx.aiAsk('t','order',{items:[{code:'43401027',qty:'10',unit:'PCS'},{code:'',material:''}]});
+const op=calls[0].body.contents[0].parts[0].text;
+T('job order: empty lines dropped, code checks in the prompt, verdict parsed',op.indexOf('เลิกผลิต')>=0&&op.indexOf('OR-1')>=0&&r.data.verdict==='stop'&&r.input===undefined,r);
+T('job order: no items refused',/ยังไม่มีรายการ/.test(E(()=>ctx.aiAsk('t','order',{items:[]}))));
+ctx.getStatSummary=()=>({built:'09/12/2026',money:false,use:{months:[1,2]}});calls=[];replies=[txt('• เบิกเพิ่ม')];r=ctx.aiAsk('t','stats',{focus:'การจัดซื้อ'});
+T('job stats: summary + focus, no money wording without permission',calls[0].body.contents[0].parts[0].text.indexOf('การจัดซื้อ')>=0&&calls[0].body.contents[0].parts[0].text.indexOf('ราคาสูงผิดปกติ')<0&&r.text==='• เบิกเพิ่ม');
+ctx.getStatSummary=()=>({none:true});T('job stats: nothing built yet → clear message',/คำนวณใหม่/.test(E(()=>ctx.aiAsk('t','stats',{}))));
+calls=[];replies=[fc('find_docs',{query:'PP1048B drawing'}),txt('PP1048B Drawing Panel Rev3.pdf')];r=ctx.aiAsk('t','docs',{q:'drawing ตู้ PP1048B'});
+T('job docs: only the doc-related tools offered, tool result used',calls[0].body.tools[0].functionDeclarations.map(f=>f.name).sort().join()==='find_docs,item_info,project_info,search_stock'&&calls[1].body.contents.some(c=>c.parts.some(p=>p.functionResponse&&p.functionResponse.response.result.indexOf('Rev3')>=0))&&/Rev3/.test(r.text));
+T('unknown job / prototype names refused',/ไม่รู้จัก/.test(E(()=>ctx.aiAsk('t','toString',{})))&&/ไม่รู้จัก/.test(E(()=>ctx.aiAsk('t','nope',{}))));
+T('ask offers the plan / owner / docs / stats / codes tools',calls.length&&(()=>{replies=[txt('x')];calls=[];ctx.aiAsk('t','ask',{q:'อีก 7 วันผลิตอะไร'});const n=calls[0].body.tools[0].functionDeclarations.map(f=>f.name);return['production_plan','project_owner','find_docs','stats_summary','check_codes'].every(k=>n.indexOf(k)>=0)&&/production_plan/.test(calls[0].body.systemInstruction.parts[0].text)})());
 // ── settings + models + test ──
 g=ctx.aiSaveCfg('t',{model:'models/gemini-x-pro"; drop',limit:99999,maxOut:10});
 T('settings clamped and model name cleaned',g.cfg.model==='gemini-x-prodrop'&&g.cfg.limit===1000&&g.cfg.maxOut===512,g.cfg);

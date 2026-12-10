@@ -74,7 +74,15 @@ var AI_TOOLS = [
   { name: 'order_track', description: 'ติดตามใบสั่ง: ใบสั่งที่ยังไม่ครบ ขั้นตอนปัจจุบัน (อนุมัติ → PR → PO → ของเข้า) และอายุใบสั่ง', parameters: { type: 'OBJECT', properties: {} } },
   { name: 'project_info', description: 'ภาพรวมโปรเจกต์ (Project 360) เช่น PP1048B: ตารางงาน ความพร้อมของ BOM ของขาด ใบสั่ง และเคสแจ้งปัญหา', parameters: { type: 'OBJECT', properties: { project: { type: 'STRING', description: 'เลขโปรเจกต์ เช่น PP1048B' } }, required: ['project'] } },
   { name: 'find_issues', description: 'ค้นหาเคสแจ้งปัญหา (Helpdesk) ด้วยคำค้น และ/หรือสถานะ', parameters: { type: 'OBJECT', properties: { query: { type: 'STRING' }, status: { type: 'STRING', description: 'New / Waiting / In Progress / Resolved / Closed หรือเว้นว่าง' } } } },
-  { name: 'forecast', description: 'พยากรณ์ของขาด: CODE ที่จะขาดตามตารางผลิต วันที่จะขาด และควรสั่งภายในวันไหน', parameters: { type: 'OBJECT', properties: {} } }
+  { name: 'forecast', description: 'พยากรณ์ของขาด: CODE ที่จะขาดตามตารางผลิต วันที่จะขาด และควรสั่งภายในวันไหน', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'production_plan', description: 'แผนผลิต (ตารางงานการผลิต): งานแต่ละขั้นตอน (Process) วันเริ่ม-เสร็จ วันส่งมอบ ลูกค้า MVA ผู้ดูแลโปรเจกต์ และความพร้อมของ BOM · ใช้ตอบ "อีก N วันจะผลิตอะไร", "สัปดาห์นี้มีงานอะไร", "ใครดูแลโปรเจกต์ไหน", "ส่งมอบเดือนนี้มีอะไร" · ช่วงวันนับจากวันนี้ (0 = วันนี้, ติดลบ = ย้อนหลัง)', parameters: { type: 'OBJECT', properties: {
+    from_days: { type: 'NUMBER', description: 'เริ่มนับจากวันนี้กี่วัน (ค่าเริ่มต้น 0)' }, to_days: { type: 'NUMBER', description: 'ถึงอีกกี่วัน (ค่าเริ่มต้น 30)' },
+    project: { type: 'STRING', description: 'เลขโปรเจกต์ เช่น PP1048B (ระบุแล้วจะได้ทุกขั้นตอนของโปรเจกต์ ไม่จำกัดช่วงวัน)' }, process: { type: 'STRING', description: 'ชื่อขั้นตอน เช่น Assembly, Wiring, Test' },
+    owner: { type: 'STRING', description: 'ชื่อผู้ดูแลโปรเจกต์' }, query: { type: 'STRING', description: 'คำค้นอื่น เช่น ชื่อลูกค้า' }, by_delivery: { type: 'BOOLEAN', description: 'true = กรองตามวันส่งมอบแทนวันเริ่ม-เสร็จ' } } } },
+  { name: 'project_owner', description: 'ผู้ดูแลโปรเจกต์: ใครดูแลโปรเจกต์ไหน หรือคนนี้ดูแลโปรเจกต์อะไรบ้าง', parameters: { type: 'OBJECT', properties: { project: { type: 'STRING' }, owner: { type: 'STRING' } } } },
+  { name: 'find_docs', description: 'ค้นหาเอกสาร Spec / Drawing / ใบสั่ง ในคลังเอกสาร ด้วยคำค้น เลขโปรเจกต์ CODE เลข PO หรือ RQN · คืนชื่อไฟล์ โปรเจกต์ Rev ชนิดไฟล์ (ผู้ใช้เปิดไฟล์ได้ที่เมนู ค้นหาเอกสาร)', parameters: { type: 'OBJECT', properties: { query: { type: 'STRING' } }, required: ['query'] } },
+  { name: 'stats_summary', description: 'สถิติและต้นทุน: การเบิกใช้รายเดือน, BOM เทียบของจริง, สุขภาพสต็อก (ค้างนาน หมุนเวียน), การจัดซื้อ (ค้าง เลยกำหนด Lead time) และค่าใช้จ่ายถ้ามีสิทธิ์', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'check_codes', description: 'ตรวจ CODE หลายตัว: คงเหลือ PR/PO ที่ค้าง ใบสั่งซ้ำที่เปิดอยู่ และสถานะ CODE เลิกใช้ / ใช้แทน', parameters: { type: 'OBJECT', properties: { codes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['codes'] } }
 ];
 // shrink a page answer so the request stays small: long lists cut, long text cut, private / money-only keys dropped
 function aiSlim_(v, d, n) {
@@ -105,9 +113,74 @@ function aiRunTool_(name, a, token) {
         return { total: rows.length, cases: rows.slice(-20).reverse().map(aiIssueObj_) };
       }
       case 'forecast': return getForecast(token);
+      case 'production_plan': return aiPlan_(a, token);
+      case 'project_owner': return aiOwners_(a);
+      case 'find_docs': return aiDocs_(a.query);
+      case 'stats_summary': return getStatSummary(token);
+      case 'check_codes': return aiCodes_(a.codes);
     }
     return { error: 'ไม่มีเครื่องมือนี้' };
   } catch (e) { return { error: String(e && e.message || e).substring(0, 200) }; }
+}
+
+// ── data helpers for the tools ──
+function aiToday_() { var t = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy').split('/'); return new Date(+t[2], +t[1] - 1, +t[0]).getTime(); }
+function aiDate_(v) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v || '').trim()); return m && +m[3] > 1950 ? new Date(+m[3], +m[2] - 1, +m[1]).getTime() : null; }
+function aiOwnMap_() { try { return getProjectOwners('').m || {}; } catch (e) { return {}; } }
+// schedule rows [ProjectNo, MVA, RatingVolt, Purchaser, Customer, DeliveryByPO, NewDelivery, ActualPlanDelivery, Process, Start, Finish]
+function aiPlan_(a, token) {
+  a = a || {};
+  var rows = []; try { rows = schedCached_() || []; } catch (e) {}
+  var own = aiOwnMap_(), t0 = aiToday_(), D = 864e5, P = String(a.project || '').toUpperCase().replace(/\s+/g, ''),
+    hasWin = a.from_days != null || a.to_days != null || !P, from = t0 + (Number(a.from_days) || 0) * D, to = t0 + (a.to_days == null ? 30 : Number(a.to_days)) * D,
+    proc = String(a.process || '').toLowerCase(), who = String(a.owner || '').toLowerCase(), q = String(a.query || '').toLowerCase(), ready = {};
+  try { (getProjects(token) || []).forEach(function (p) { ready[p.base] = { bomItems: p.total, ready: p.ready, short: p.short, late: p.late }; }); } catch (e) {}
+  var out = [];
+  rows.forEach(function (r) {
+    var id = String(r[0] || '').toUpperCase(); if (!id) return;
+    var k = ownKey_(id), o = own[k] || ['', ''], name = o[0] || 'รอระบุ';
+    if (P && id.replace(/\s+/g, '').indexOf(P) < 0) return;
+    if (proc && String(r[8]).toLowerCase().indexOf(proc) < 0) return;
+    if (who && name.toLowerCase().indexOf(who) < 0) return;
+    if (q && r.join(' ').toLowerCase().indexOf(q) < 0) return;
+    var st = aiDate_(r[9]), fi = aiDate_(r[10]), dl = aiDate_(r[7]) || aiDate_(r[6]) || aiDate_(r[5]);
+    if (hasWin) {
+      if (a.by_delivery) { if (dl == null || dl < from || dl > to) return; }
+      else { var s0 = st != null ? st : fi, f0 = fi != null ? fi : st; if (s0 == null || s0 > to || f0 < from) return; }
+    }
+    var x = { project: id, process: r[8], start: r[9], finish: r[10], startsInDays: st == null ? null : Math.round((st - t0) / D), delivery: r[7] || r[6] || r[5], deliveryPO: r[5], customer: r[4], mva: r[1], volt: r[2], purchaser: r[3], owner: name };
+    var b = typeof bomKey_ === 'function' ? bomKey_(id) : k; if (ready[b]) x.bom = ready[b];
+    out.push(x);
+  });
+  out.sort(function (x, y) { return (aiDate_(x.start) || 0) - (aiDate_(y.start) || 0); });
+  var pj = {}; out.forEach(function (x) { pj[x.project] = 1; });
+  return { today: Utilities.formatDate(new Date(t0), 'Asia/Bangkok', 'dd/MM/yyyy'), from: hasWin ? Utilities.formatDate(new Date(from), 'Asia/Bangkok', 'dd/MM/yyyy') : '', to: hasWin ? Utilities.formatDate(new Date(to), 'Asia/Bangkok', 'dd/MM/yyyy') : '',
+    rows: out.length, projects: Object.keys(pj).length, plan: out.slice(0, 80) };
+}
+function aiOwners_(a) {
+  a = a || {}; var m = aiOwnMap_(), P = String(a.project || '').toUpperCase().replace(/\s+/g, ''), who = String(a.owner || '').toLowerCase(), L = [];
+  Object.keys(m).forEach(function (k) { var n = m[k][0] || 'รอระบุ'; if (P && k.indexOf(P.substring(0, 7)) < 0) return; if (who && n.toLowerCase().indexOf(who) < 0) return; L.push({ project: k, owner: n, source: m[k][1] === 'manual' ? 'Admin ตั้ง' : m[k][1] === 'new' ? 'ยังไม่ระบุ' : 'Control Schedule' }); });
+  return { total: L.length, owners: L.slice(0, 120) };
+}
+function aiDocs_(q) {
+  q = String(q || '').trim(); var w = q.toLowerCase().split(/\s+/).filter(function (x) { return x.length >= 2; }).slice(0, 6), out = { query: q, files: [] };
+  try {
+    var X = docIndex_(false); (X.rows || []).forEach(function (r) {
+      if (out.files.length >= 30) return; var t = (r[2] + ' ' + r[3] + ' ' + r[4] + ' ' + r[5] + ' ' + r[8]).toLowerCase();
+      if (w.length && w.every(function (x) { return t.indexOf(x) >= 0; })) out.files.push({ name: r[2], project: r[5], rev: r[6], type: r[7], rqn: r[3], ds1: r[4] });
+    });
+    out.indexed = X.n || (X.rows || []).length;
+  } catch (e) { out.error = 'คลังเอกสารยังไม่ได้ซิงค์'; }
+  try { var L = docLookup(q); if (L && (L.r.length || L.d.length)) out.purchases = L; } catch (e) {}
+  return out;
+}
+function aiCodes_(codes) {
+  var C = (Array.isArray(codes) ? codes : String(codes || '').split(/[\s,;]+/)).map(function (c) { return String(c || '').trim(); }).filter(Boolean).slice(0, 30), only = {}, out = { codes: C };
+  if (!C.length) return out;
+  try { out.info = orderItemInfo(C); } catch (e) {}
+  try { out.duplicates = checkOrderDup(C, ''); } catch (e) {}
+  try { C.forEach(function (c) { only[ordCodeKey_(c)] = 1; }); out.status = csAll_(false, only); } catch (e) {}
+  return out;
 }
 
 var AI_SYS = 'คุณคือผู้ช่วย AI ในระบบ Online Helpdesk & Schedule Portal ของฝ่ายผลิตตู้ควบคุม (DAIHEN ELECTRIC) ' +
@@ -123,7 +196,7 @@ function aiRun_(token, sys, contents, opt) {
     var body = { systemInstruction: { parts: [{ text: sys }] }, contents: contents,
       generationConfig: { temperature: opt.temp == null ? 0.3 : opt.temp, maxOutputTokens: Math.min(Math.max(Number(cfg.maxOut) || 4096, 512), 16384) } };
     if (opt.json) body.generationConfig.responseMimeType = 'application/json';
-    if (opt.tools && round < 5) body.tools = [{ functionDeclarations: AI_TOOLS }];
+    if (opt.tools && round < 5) body.tools = [{ functionDeclarations: opt.only ? AI_TOOLS.filter(function (t) { return opt.only.indexOf(t.name) >= 0; }) : AI_TOOLS }];
     var j = aiFetch_('models/' + model + ':generateContent', body), um = j.usageMetadata || {};
     use.in += Number(um.promptTokenCount) || 0; use.out += (Number(um.candidatesTokenCount) || 0) + (Number(um.thoughtsTokenCount) || 0);
     var cand = (j.candidates || [])[0];
@@ -160,9 +233,11 @@ function aiAsk(token, kind, o) { apiOnly_();
       var contents = [];
       (Array.isArray(o.hist) ? o.hist : []).slice(-6).forEach(function (h) { if (h && h[0] && h[1]) { contents.push({ role: 'user', parts: [{ text: String(h[0]).substring(0, 2000) }] }); contents.push({ role: 'model', parts: [{ text: String(h[1]).substring(0, 4000) }] }); } });
       contents.push({ role: 'user', parts: [{ text: q }] });
-      res = aiRun_(token, AI_SYS + ' วันนี้คือ ' + nowStr_().split(' ')[0] + ' (วัน/เดือน/ปี ค.ศ.) ใช้เครื่องมือเพื่อดึงข้อมูลจริงก่อนตอบทุกครั้งที่คำถามเกี่ยวกับข้อมูลในระบบ', contents, { tools: true });
+      res = aiRun_(token, AI_SYS + ' วันนี้คือ ' + nowStr_().split(' ')[0] + ' (วัน/เดือน/ปี ค.ศ.) ใช้เครื่องมือเพื่อดึงข้อมูลจริงก่อนตอบทุกครั้งที่คำถามเกี่ยวกับข้อมูลในระบบ · คำถามเรื่องแผนผลิต / อีกกี่วันผลิตอะไร / ส่งมอบ / ผู้ดูแลโปรเจกต์ ใช้ production_plan หรือ project_owner (แปลง "สัปดาห์หน้า" "เดือนนี้" เป็นจำนวนวันเอง) · หาเอกสารใช้ find_docs · ถามสถิติใช้ stats_summary · ตรวจ CODE หลายตัวใช้ check_codes', contents, { tools: true });
     } else if (kind === 'issue') {
       res = aiIssue_(token, String(o.id || '').trim()); input = String(o.id || '');
+    } else if (Object.prototype.hasOwnProperty.call(AI_KINDS, kind)) {
+      res = AI_KINDS[kind](token, o); input = res.input || kind; delete res.input;
     } else if (kind === 'stock') {
       res = aiStock_(token); input = 'Stock Alert';
     } else throw new Error('ไม่รู้จักงานนี้');
@@ -178,6 +253,57 @@ function aiChat_(json, n, len) {
   var c = []; try { c = JSON.parse(json || '[]') || []; } catch (e) {}
   return c.filter(function (m) { return m && (m.message || m.text) && m.sender !== 'System'; }).slice(-n).map(function (m) { return (m.sender || '') + ': ' + String(m.message || m.text).substring(0, len); });
 }
+
+// one job per page button: plan · project · triage · order · stats · docs
+function aiOne_(token, prompt, opt) { return aiRun_(token, AI_SYS, [{ role: 'user', parts: [{ text: prompt }] }], opt || { temp: 0.3 }); }
+function aiParse_(res) { try { res.data = JSON.parse(String(res.text || '').replace(/^```(json)?\s*|\s*```$/g, '')); } catch (e) { res.data = null; } return res; }
+var AI_KINDS = {
+  plan: function (token, o) {
+    var days = Math.min(Math.max(Math.round(Number(o.days) || 14), 1), 120), d = aiPlan_({ from_days: 0, to_days: days }, token), dv = aiPlan_({ from_days: 0, to_days: days, by_delivery: true }, token);
+    var r = aiOne_(token, 'แผนผลิต ' + days + ' วันข้างหน้า (' + d.from + ' – ' + d.to + ') จากตารางงานการผลิต:\n' + aiJson_(d) + '\n\nส่งมอบในช่วงนี้:\n' + aiJson_(dv) +
+      '\n\nสรุปแผนผลิตให้หัวหน้าอ่านเข้าใจใน 1 หน้าจอ: 1) ภาพรวม (กี่โปรเจกต์ กี่งาน) 2) ไล่ตามสัปดาห์/วัน: โปรเจกต์ ขั้นตอน วันเริ่ม-เสร็จ ผู้ดูแล 3) ส่งมอบที่ใกล้ถึง 4) จุดเสี่ยง: งานที่ BOM ยังขาด/ของมาช้า, โปรเจกต์ที่ผู้ดูแล "รอระบุ", งานซ้อนกันมาก · ใช้ • นำหน้า');
+    r.input = 'แผนผลิต ' + days + ' วัน'; return r;
+  },
+  project: function (token, o) {
+    var P = String(o.project || '').trim().toUpperCase(); if (!P) throw new Error('ใส่เลขโปรเจกต์ก่อน เช่น PP1048B');
+    var d = getProject360(token, P), pl = aiPlan_({ project: P }, token);
+    var r = aiOne_(token, 'ข้อมูลโปรเจกต์ ' + P + ' (Project 360 / Booking BOM):\n' + aiJson_(d) + '\n\nแผนผลิตของโปรเจกต์:\n' + aiJson_(pl) +
+      '\n\nวิเคราะห์ความเสี่ยงของโปรเจกต์นี้: 1) สถานะโดยรวม (BOM พร้อมกี่ % วันเริ่มผลิต/ส่งมอบ ผู้ดูแล) 2) CODE ที่เสี่ยงขาดหรือของมาช้ากว่าวันใช้ เรียงตามความเร่งด่วน พร้อมเหตุผล (คงเหลือ จอง PR/PO วันที่ของเข้า) 3) สิ่งที่ควรทำก่อน (ใครทำอะไร) ไม่เกิน 5 ข้อ · ใช้ • นำหน้า');
+    r.input = 'ความเสี่ยง ' + P; return r;
+  },
+  triage: function (token, o) {
+    var desc = String(o.desc || '').trim(); if (desc.length < 5) throw new Error('พิมพ์รายละเอียดปัญหาก่อน');
+    var cats = (o.cats || []).map(String).slice(0, 40), pris = (o.pris || []).map(String).slice(0, 10);
+    var r = aiParse_(aiOne_(token, 'ผู้ใช้กำลังแจ้งปัญหาใหม่\nหัวข้อ/โปรเจกต์: ' + String(o.title || '').substring(0, 200) + '\nแผนก: ' + String(o.section || '') + '\nรายละเอียด: ' + desc.substring(0, 1500) +
+      '\n\nหมวดที่เลือกได้: ' + JSON.stringify(cats) + '\nระดับความสำคัญที่เลือกได้: ' + JSON.stringify(pris) +
+      '\nตอบ JSON เท่านั้น {"category":"หนึ่งในหมวดที่ให้","priority":"หนึ่งในระดับที่ให้","why":"เหตุผลสั้น ๆ","missing":["ข้อมูลที่ควรเพิ่มให้ผู้ดูแลแก้ได้เร็ว เช่น เลขเครื่อง รูป"]} · ความสำคัญสูงสุดเฉพาะเมื่อหยุดสายการผลิตหรืออันตราย', { json: true, temp: 0.1 }));
+    if (r.data) { if (cats.indexOf(r.data.category) < 0) r.data.category = ''; if (pris.indexOf(r.data.priority) < 0) r.data.priority = ''; }
+    r.input = 'แจ้งปัญหา: ' + desc.substring(0, 80); return r;
+  },
+  order: function (token, o) {
+    var it = (o.items || []).slice(0, 30).map(function (x) { return { code: String(x.code || '').trim(), material: String(x.material || '').substring(0, 120), spec: String(x.spec || '').substring(0, 160), qty: x.qty, unit: x.unit }; }).filter(function (x) { return x.code || x.material; });
+    if (!it.length) throw new Error('ใบสั่งยังไม่มีรายการ');
+    var chk = aiCodes_(it.map(function (x) { return x.code; }).filter(Boolean));
+    var r = aiParse_(aiOne_(token, 'ใบสั่งที่กำลังจะส่ง' + (o.project ? ' (โปรเจกต์ ' + o.project + ')' : '') + ':\n' + JSON.stringify(it) + '\n\nข้อมูลในระบบของ CODE เหล่านี้ (คงเหลือ PR/PO ค้าง ใบสั่งซ้ำ สถานะเลิกใช้):\n' + aiJson_(chk) +
+      '\n\nตรวจก่อนส่ง: CODE เลิกใช้/มีของใช้แทน, สั่งซ้ำกับใบสั่งหรือ PR/PO ที่ยังค้าง, มีของในคลังพออยู่แล้ว, จำนวนผิดปกติ (0, ติดลบ, มากเกินเทียบหน่วย), ไม่มี CODE หรือรายละเอียดไม่พอ, หน่วยไม่สอดคล้อง ' +
+      '· ตอบ JSON เท่านั้น {"verdict":"ok|warn|stop","summary":"สรุป 1 ประโยค","items":[{"code":"CODE หรือชื่อรายการ","level":"warn|stop|info","msg":"ปัญหาและสิ่งที่ควรทำ"}]} · items เฉพาะรายการที่มีข้อสังเกต', { json: true, temp: 0.1 }));
+    r.input = 'ตรวจใบสั่ง ' + it.length + ' รายการ'; return r;
+  },
+  stats: function (token, o) {
+    var d = getStatSummary(token); if (!d || d.none) throw new Error('ยังไม่มีสรุปสถิติ — กด ↻ คำนวณใหม่ ที่หน้าสถิติและต้นทุนก่อน');
+    var f = String(o.focus || '').substring(0, 200);
+    var r = aiOne_(token, 'สรุปสถิติและต้นทุน (คำนวณล่าสุด ' + (d.built || '') + '):\n' + aiJson_(d) + '\n\n' + (f ? 'ผู้ใช้อยากรู้: ' + f + '\n' : '') +
+      'อธิบายเป็นภาษาคน: 1) แนวโน้มสำคัญ (เบิกเพิ่ม/ลด เดือนไหน แผนกไหน เพราะอะไรเท่าที่ข้อมูลบอก) 2) จุดผิดปกติ (สต็อกค้างนาน สั่งเลยกำหนด BOM ไม่ตรง' + (d.money ? ' ราคาสูงผิดปกติ' : '') + ') 3) ข้อแนะนำ ไม่เกิน 4 ข้อ · ใช้ • นำหน้า · ห้ามเดาตัวเลขที่ไม่มีในข้อมูล');
+    r.input = 'อธิบายสถิติ' + (f ? ': ' + f : ''); return r;
+  },
+  docs: function (token, o) {
+    var q = String(o.q || '').trim(); if (!q) throw new Error('พิมพ์สิ่งที่ต้องการหาก่อน');
+    var r = aiRun_(token, AI_SYS + ' งานนี้คือช่วยหาเอกสาร: เรียก find_docs ด้วยคำค้นสั้น ๆ (เลขโปรเจกต์ CODE ชื่ออุปกรณ์ ภาษาอังกฤษ) ลองหลายคำได้ แล้วตอบรายการไฟล์ที่ตรงที่สุด (ชื่อไฟล์ โปรเจกต์ Rev) พร้อมบอกให้เปิดที่เมนู ค้นหาเอกสาร',
+      [{ role: 'user', parts: [{ text: q }] }], { tools: true, only: ['find_docs', 'item_info', 'project_info', 'search_stock'] });
+    r.input = 'ค้นเอกสาร: ' + q; return r;
+  }
+};
+
 // one case → { text, data: { summary, cause, steps[], similar[{id, why}], reply } }
 function aiIssue_(token, id) {
   if (!id) throw new Error('เลือกเคสก่อน');
