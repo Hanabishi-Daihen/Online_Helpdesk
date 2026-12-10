@@ -5,13 +5,14 @@ const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSy
 const signed=b=>Array.from(b).map(x=>x>127?x-256:x),buf=a=>Buffer.from(a.map(x=>x&255));
 const mkSheet=name=>{const rows=[];const sh={rows,getName:()=>name,getLastRow:()=>rows.length,getMaxRows:()=>Math.max(1000,rows.length),insertRowsAfter(){},setFrozenRows(){},
  getRange(r,c,nr,nc){nr=nr||1;nc=nc||1;const R={setValues(v){v.forEach((row,i)=>{while(rows.length<r+i)rows.push([]);row.forEach((x,j)=>rows[r+i-1][c+j-1]=x)});return R},setNumberFormat:()=>R,setFontWeight:()=>R,
-  getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>{const v=(rows[r+i-1]||[])[c+j-1];return v==null?'':v})),getDisplayValues:()=>R.getValues().map(x=>x.map(String))};return R}};return sh};
+  getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>{const v=(rows[r+i-1]||[])[c+j-1];return v==null?'':v})),getDisplayValues:()=>R.getValues().map(x=>x.map(String)),
+  setValue(v){return R.setValues([[v]])},getValue:()=>R.getValues()[0][0],getDisplayValue:()=>String(R.getValues()[0][0]),setWrap:()=>R};return R}};return sh};
 const book={};const SS={getSheetByName:n=>book[n]||null,insertSheet:n=>book[n]=mkSheet(n)};
 const props={},cache={};let calls=[],replies=[];
 const res=(code,o)=>({getResponseCode:()=>code,getContentText:()=>typeof o==='string'?o:JSON.stringify(o)});
 const ctx={console:{log(){},warn(){}},JSON,Math,Date,String,Number,Array,Object,Error,RegExp,isFinite,
  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k in props?props[k]:null,setProperty:(k,v)=>{props[k]=String(v)},deleteProperty:k=>{delete props[k]},getProperties:()=>({...props})})},
- Utilities:{formatDate:(d,z,f)=>f==='yyyyMMdd'?'20261210':f==='dd/MM/yyyy'?'10/12/2026':'10/12/2026 09:00:00',DigestAlgorithm:{MD5:'md5'},computeDigest:(a,s)=>signed(crypto.createHash(a).update(s).digest()),base64EncodeWebSafe:a=>buf(a).toString('base64url'),getUuid:()=>crypto.randomUUID()},
+ Utilities:{formatDate:(d,z,f)=>f==='yyyyMM'?String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0'):f==='yyyyMMdd'?'20261210':f==='dd/MM/yyyy'?'10/12/2026':'10/12/2026 09:00:00',DigestAlgorithm:{MD5:'md5'},computeDigest:(a,s)=>signed(crypto.createHash(a).update(s).digest()),base64EncodeWebSafe:a=>buf(a).toString('base64url'),getUuid:()=>crypto.randomUUID()},
  UrlFetchApp:{fetch(url,o){calls.push({url,o,body:o.payload?JSON.parse(o.payload):null});const r=replies.shift();if(!r)throw new Error('no reply queued');return typeof r==='function'?r(url,o):r}},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){},tryLock:()=>true})},
  CacheService:{getScriptCache:()=>({get:k=>k in cache?cache[k]:null,put:(k,v)=>{cache[k]=String(v)},remove:k=>{delete cache[k]}})}};
@@ -56,7 +57,7 @@ T('tool runs with the caller token',seen&&seen[0]==='tokA'&&seen[1]==='RELAY');
 const fr=b1.contents[b1.contents.length-1].parts[0].functionResponse,mt=b1.contents[b1.contents.length-2];
 T('model turn echoed unchanged (thought signature kept)',mt.role==='model'&&mt.parts[0].thoughtSignature==='sig1');
 const out=fr&&fr.response.result;
-T('tool result slimmed: list cut, _ / email keys dropped',fr.name==='search_stock'&&out.indexOf('_raw')<0&&out.indexOf('a@b')<0&&out.indexOf('อีก 35 รายการ')>=0,out&&out.substring(0,200));
+T('tool result: list cut at 40 but the full count travels first, _ / email keys dropped',fr.name==='search_stock'&&out.indexOf('_raw')<0&&out.indexOf('a@b')<0&&out.indexOf('อีก 20 รายการ')>=0&&out.indexOf('"summary_all_rows":{"rows":{"total":60}}')>=0,out&&out.substring(0,200));
 T('answer + tools used + usage, admin has no limit',r.text==='RELAY เหลือ 5 ชิ้น'&&r.tools[0]==='search_stock RELAY'&&r.usage.in===150&&r.left===null,r);
 const log=book.AiLog.rows;
 T('AiLog row: who, kind, tokens, OK',log[0][0]==='TIME'&&log[log.length-1][1]==='Admin A.Admin'&&log[log.length-1][2]==='ask'&&log[log.length-1][8]==='OK');
@@ -139,6 +140,49 @@ calls=[];replies=[fc('find_docs',{query:'PP1048B drawing'}),txt('PP1048B Drawing
 T('job docs: only the doc-related tools offered, tool result used',calls[0].body.tools[0].functionDeclarations.map(f=>f.name).sort().join()==='find_docs,item_info,project_info,search_stock'&&calls[1].body.contents.some(c=>c.parts.some(p=>p.functionResponse&&p.functionResponse.response.result.indexOf('Rev3')>=0))&&/Rev3/.test(r.text));
 T('unknown job / prototype names refused',/ไม่รู้จัก/.test(E(()=>ctx.aiAsk('t','toString',{})))&&/ไม่รู้จัก/.test(E(()=>ctx.aiAsk('t','nope',{}))));
 T('ask offers the plan / owner / docs / stats / codes tools',calls.length&&(()=>{replies=[txt('x')];calls=[];ctx.aiAsk('t','ask',{q:'อีก 7 วันผลิตอะไร'});const n=calls[0].body.tools[0].functionDeclarations.map(f=>f.name);return['production_plan','project_owner','find_docs','stats_summary','check_codes'].every(k=>n.indexOf(k)>=0)&&/production_plan/.test(calls[0].body.systemInstruction.parts[0].text)})());
+
+// ── smarter: counts before cutting, new tools, company knowledge, feedback → examples ──
+const big={rows:Array.from({length:120},(_,i)=>({code:'C'+i,st:i%3?'ok':'short',by:i%2?'DS13':'DS21',desc:'long text '+i}))};
+const js=ctx.aiJson_(big),sum=JSON.parse(js).summary_all_rows.rows;
+T('auto summary: full total + counts per short field, long text fields not counted',sum.total===120&&sum.count_by.st.short===40&&sum.count_by.st.ok===80&&sum.count_by.by.DS13===60&&!sum.count_by.desc&&!sum.count_by.code,sum);
+ctx.saData_=()=>({time:'t',count:100,items:Array.from({length:100},(_,i)=>({code:'A'+i,level:i<70?'low':'high',isOut:i===99}))});
+let sa=ctx.aiRunTool_('stock_alert',{},'t');
+T('stock_alert: totals by level over every item',sa.total===100&&sa.byLevel.low===70&&sa.byLevel['หมด']===1&&sa.byLevel.high===29&&sa.items.length===60,sa.byLevel);
+pl=ctx.aiRunTool_('production_plan',{from_days:-60,to_days:60},'t');
+T('plan: counts by process / owner / week',pl.byProcess.Assembly===1&&pl.byProcess.Test===1&&pl.byOwner['S.Somchai']===2&&pl.byWeekFromToday['เริ่มไปแล้ว']===1,pl);
+ctx.bomSnapGet_=()=>({projects:[{project:'PP1048B',title:'X',status:'active',needDate:'20/12/2026',daysLeft:10,count:{short:1,ok:1},total:2,items:[{code:'A1',st:'short',short:3,eta:''},{code:'B2',st:'ok'}]}]});
+let bi=ctx.aiRunTool_('bom_items',{project:'pp1048b',status:'short'},'t');
+T('bom_items: one project, status filter',bi.length===1&&bi[0].items.length===1&&bi[0].items[0].code==='A1'&&bi[0].count.short===1,bi);
+T('bom_items: unknown project → message',/ไม่พบ/.test(ctx.aiRunTool_('bom_items',{project:'PP9999Z'},'t').error));
+const ymNow=new Date(),ymS=n=>{const d=new Date(ymNow.getFullYear(),ymNow.getMonth()-n,1);return String(d.getFullYear())+String(d.getMonth()+1).padStart(2,'0')};
+ctx.statAgg_=()=>({desc:{'43401027':'RELAY'},list:[['43401027','CW',ymS(1),10,2,999,0],['43401027','PANEL',ymS(2),5,0,999,0],['43401027','CW',ymS(30),100,0,0,0],['99','CW',ymS(1),7,0,0,0]]});
+let cu=ctx.aiRunTool_('code_usage',{code:'43401027'},'t');
+T('code_usage: 24 months, returns subtracted, by dept, no money',cu.total24m===13&&cu.months.length===2&&cu.byDept.CW===8&&JSON.stringify(cu).indexOf('999')<0,cu);
+// knowledge
+ctx.__user=ADMIN;
+T('knowledge: key / password refused',/ห้ามใส่ API Key/.test(E(()=>ctx.aiSaveKb('t','ใช้ key AIzaSyABCDEFGHIJKLMNOPQRSTUVWX')))&&/ห้ามใส่/.test(E(()=>ctx.aiSaveKb('t','รหัสผ่าน: 1234'))));
+g=ctx.aiSaveKb('t','PP = เลขโปรเจกต์\nProcess: Assembly → Wiring → Test');
+T('knowledge saved in its sheet, returned to Admin',book.AiKnowledge&&g.kb.indexOf('Wiring')>=0&&g.kbMax===10000);
+props.AI_GEMINI_KEY=KEY;calls=[];replies=[txt('ok')];ctx.aiAsk('t','ask',{q:'x'});
+const sy=calls[0].body.systemInstruction.parts[0].text;
+T('knowledge + counting rule sent with every question',sy.indexOf('ความรู้ของบริษัท')>=0&&sy.indexOf('Assembly → Wiring')>=0&&sy.indexOf('summary_all_rows')>=0);
+calls=[];replies=[txt('พร้อมใช้งาน')];ctx.aiTest('t');T('connection test stays bare (no knowledge)',calls[0].body.systemInstruction.parts[0].text.indexOf('ความรู้ของบริษัท')<0);
+// feedback
+ctx.__user=USER;ME.m={ai:1};
+T('feedback: needs AI access (selected users on + menu)',ctx.aiFeedback('t',{kind:'ask',q:'อีก 7 วันผลิตอะไร',a:'PP1 Assembly',good:false,note:'ต้องรวม PP2 Test ด้วย'}).ok===true);
+ME.m={};T('feedback: refused without access',/ยังไม่ได้เปิด/.test(E(()=>ctx.aiFeedback('t',{q:'x',a:'y',good:true}))));
+ctx.__user=ADMIN;ctx.aiFeedback('t',{kind:'ask',q:'สรุป Stock',a:'คำตอบดี',good:true});ctx.aiFeedback('t',{kind:'ask',q:'ไม่มีแก้',a:'ผิด',good:false});
+g=ctx.aiGetCfg('t');
+T('Admin sees feedback newest first',g.fb.length===3&&g.fb[0].q==='ไม่มีแก้'&&g.fb[2].good===false&&g.fb[2].note.indexOf('PP2')>=0,g.fb);
+T('👎 without a correct answer cannot be an example',/ไม่มี "คำตอบที่ถูก"/.test(E(()=>ctx.aiFbUse('t',g.fb[0].row,true))));
+g=ctx.aiFbUse('t',g.fb[2].row,true);g=ctx.aiFbUse('t',g.fb[1].row,true);
+T('examples ticked',g.fb.filter(x=>x.use).length===2);
+calls=[];replies=[txt('ok')];ctx.aiAsk('t','ask',{q:'y'});
+const sy2=calls[0].body.systemInstruction.parts[0].text;
+T('examples sent: 👎 teaches its corrected answer, 👍 its answer',sy2.indexOf('ตัวอย่างคำตอบที่ทีมยืนยันแล้ว')>=0&&sy2.indexOf('ต้องรวม PP2 Test ด้วย')>=0&&sy2.indexOf('คำตอบดี')>=0&&sy2.indexOf('PP1 Assembly')<0,sy2.slice(-500));
+g=ctx.aiFbUse('t',g.fb.find(x=>x.use).row,false);T('untick',g.fb.filter(x=>x.use).length===1);
+T('every answer carries its question (for 👍/👎)',(()=>{replies=[txt('a')];return ctx.aiAsk('t','ask',{q:'คำถาม Q'}).q==='คำถาม Q'})());
+T('new functions listed in API_FNS',['aiFeedback','aiFbUse','aiSaveKb'].every(k=>ctx.API_FNS[k]));
 // ── settings + models + test ──
 g=ctx.aiSaveCfg('t',{model:'models/gemini-x-pro"; drop',limit:99999,maxOut:10});
 T('settings clamped and model name cleaned',g.cfg.model==='gemini-x-prodrop'&&g.cfg.limit===1000&&g.cfg.maxOut===512,g.cfg);

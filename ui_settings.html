@@ -522,7 +522,7 @@ zqAiAsk=()=>{const[m,setM]=zqKeep("ai.chat",[]),[q,setQ]=Q.useState(""),[busy,se
     m.map((x,i)=>zqE("div",{key:i,className:"space-y-2","data-ai-turn":i},
       zqE("div",{style:{display:"flex",justifyContent:"flex-end"}},zqE("div",{style:{background:"#141413",color:"#fff",borderRadius:"14px 14px 4px 14px",padding:".5rem .8rem",maxWidth:"85%",fontSize:14,whiteSpace:"pre-wrap"}},x.q)),
       zqE("div",{style:{background:"#faf9f5",border:"1px solid #e6dfd8",borderRadius:"14px 14px 14px 4px",padding:".7rem .9rem"}},zqE("div",{style:zqAiTxt,"data-ai-answer":"1"},x.a),
-        zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(x.r),zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(x.a,setMsg)},"📋 คัดลอก"))))),
+        zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(x.r),zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(x.a,setMsg)},"📋 คัดลอก")),zqE(zqAiFb,{kind:"ask",q:x.q,a:x.a})))),
     busy?zqE("p",{className:"zq-muted",role:"status"},"🤖 กำลังดูข้อมูลและเรียบเรียงคำตอบ... (อาจใช้ 10–40 วินาที)"):null,
     err?zqE("div",{className:"zq-em-msg err",role:"alert"},err):null,msg?zqE("small",{className:"zq-muted"},msg):null,zqE("div",{ref:end}),
     zqE("form",{onSubmit:e=>{e.preventDefault();go()},style:{display:"flex",gap:8,alignItems:"flex-end"}},
@@ -550,7 +550,7 @@ zqAiIssue=()=>{const[L,setL]=Q.useState(null),[id,setId]=zqKeep("ai.issue",""),[
         d.similar&&d.similar.length?box("เคสเก่าที่คล้ายกัน",zqE("ul",{style:{margin:0,paddingLeft:"1.2rem",fontSize:14,lineHeight:1.65}},d.similar.map(s=>zqE("li",{key:s.id},zqE("b",{},s.id)," — "+(s.why||""))))):null,
         d.reply?box("ร่างข้อความตอบผู้แจ้ง",zqE("div",{},zqE("div",{style:zqAiTxt,"data-ai-reply":"1"},d.reply),zqE("button",{type:"button",className:"zq-chip",style:{marginTop:6},onClick:()=>zqAiCopy(d.reply,setMsg)},"📋 คัดลอกข้อความตอบ"))):null)
         :box("คำตอบจาก AI",zqE("div",{style:zqAiTxt},r.text)),
-      zqAiMeta(r),msg?zqE("small",{className:"zq-muted"},msg):null):null)},
+      zqAiMeta(r),zqE(zqAiFb,{key:r.id+(r.ms||""),kind:"issue",q:r.q||r.id,a:d?JSON.stringify(d):r.text}),msg?zqE("small",{className:"zq-muted"},msg):null):null)},
 zqAiStock=()=>{const[r,setR]=Q.useState(null),[busy,setBusy]=Q.useState(!1),[err,setErr]=Q.useState(""),[msg,setMsg]=Q.useState("");
   const go=()=>{setBusy(!0);setErr("");wl("aiAsk",nl,"stock",{}).then(x=>{setR(x);setBusy(!1)}).catch(e=>{setErr(zqTh(e&&e.message||e));setBusy(!1)})};
   return zqE("div",{className:"space-y-3"},
@@ -558,7 +558,42 @@ zqAiStock=()=>{const[r,setR]=Q.useState(null),[busy,setBusy]=Q.useState(!1),[err
     zqE("button",{type:"button",className:"zq-em-save",disabled:busy,onClick:go},busy?"กำลังสรุป...":r?"🔄 สรุปใหม่":"🤖 สรุป Stock Alert"),
     err?zqE("div",{className:"zq-em-msg err",role:"alert"},err):null,
     r?zqE("div",{style:{background:"#faf9f5",border:"1px solid #e6dfd8",borderRadius:14,padding:".8rem 1rem"}},zqE("div",{style:zqAiTxt,"data-ai-stock":"1"},r.text),
-      zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(r),zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(r.text,setMsg)},"📋 คัดลอก")),msg?zqE("small",{className:"zq-muted"},msg):null):null)},
+      zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(r),zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(r.text,setMsg)},"📋 คัดลอก")),zqE(zqAiFb,{key:r.ms,kind:"stock",q:r.q||"สรุป Stock Alert",a:r.text}),msg?zqE("small",{className:"zq-muted"},msg):null):null)},
+/* 👍 / 👎 under an answer: 👎 asks what the right answer is — Admin can turn it into an example the AI follows */
+zqAiFb=({kind,q,a})=>{const[s,setS]=Q.useState(""),[note,setNote]=Q.useState(""),[err,setErr]=Q.useState("");
+  if(!q&&!a)return null;
+  const send=(good,n)=>{setS("busy");setErr("");wl("aiFeedback",nl,{kind,q,a:String(a||"").substring(0,3000),good,note:n||""}).then(()=>setS(good?"up":"down")).catch(e=>{setS(good?"":"ask");setErr(zqTh(e&&e.message||e))})};
+  if(s==="up"||s==="down")return zqE("small",{className:"zq-muted","data-ai-fb":s,style:{display:"block",marginTop:6}},s==="up"?"👍 ขอบคุณ — บันทึกแล้ว":"👎 ขอบคุณ — Admin จะใช้คำตอบที่ถูกสอน AI ต่อ");
+  return zqE("div",{style:{marginTop:6,display:"grid",gap:6}},
+    s!=="ask"?zqE("div",{style:{display:"flex",gap:6,alignItems:"center"}},zqE("small",{className:"zq-muted"},"คำตอบนี้ใช้ได้ไหม"),
+      zqE("button",{type:"button",className:"zq-chip","aria-label":"คำตอบดี",disabled:s==="busy",onClick:()=>send(!0)},"👍"),zqE("button",{type:"button",className:"zq-chip","aria-label":"คำตอบไม่ดี",disabled:s==="busy",onClick:()=>setS("ask")},"👎")):null,
+    s==="ask"||s==="busy"&&note?zqE("div",{style:{display:"grid",gap:6}},zqE("textarea",{className:"zq-em-in","aria-label":"คำตอบที่ถูก",rows:3,value:note,placeholder:"คำตอบที่ถูกควรเป็นอย่างไร / ผิดตรงไหน (ใช้สอน AI ครั้งต่อไป)",onChange:e=>setNote(e.target.value)}),
+      zqE("div",{style:{display:"flex",gap:6}},zqE("button",{type:"button",className:"zq-em-save",disabled:s==="busy",onClick:()=>send(!1,note)},s==="busy"?"กำลังส่ง...":"ส่ง 👎"),zqE("button",{type:"button",className:"zq-chip",onClick:()=>{setS("");setNote("")}},"ยกเลิก"))):null,
+    err?zqE("small",{className:"zq-em-msg err"},err):null)},
+/* Admin: 📚 what the company wants the AI to know */
+zqAiKbTpl="ศัพท์ / ตัวย่อ:\n• PP1234A = เลขโปรเจกต์ · CODE 16 หลักที่มี C = By Project\n• MF = ฝ่ายผลิต · DS13 = หน่วยงานเรา\n\nขั้นตอนผลิต (เรียงตามลำดับ):\n• Assembly → Wiring → Test → Ship\n\nกฎ / ข้อควรรู้:\n• ของด่วนที่หยุดสายการผลิต = ความสำคัญสูงสุด\n• \n\nใครดูแลอะไร:\n• ",
+zqAiKb=({d,onSaved})=>{const[t,setT]=Q.useState(d.kb||""),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null),dirty=t!==(d.kb||"");
+  return zqE("div",{"data-ai-kb":"1",style:{borderTop:"1px solid #f0ebe3",paddingTop:12,display:"grid",gap:8}},
+    zqE("div",{},zqE("b",{style:{fontSize:13}},"📚 ความรู้ของบริษัท"),zqE("small",{className:"zq-muted",style:{display:"block"}},"ศัพท์ ตัวย่อ ลำดับขั้นตอน กฎ และใครดูแลอะไร — AI ใช้เป็นข้อเท็จจริงทุกครั้งที่ตอบ · ข้อความนี้ถูกส่งไปที่ Google ทุกครั้งที่ถาม ห้ามใส่รหัสผ่าน / Key / ข้อมูลลับ")),
+    zqE("textarea",{className:"zq-em-in","aria-label":"ความรู้ของบริษัท",rows:10,style:{width:"100%",fontSize:13,lineHeight:1.6},value:t,maxLength:d.kbMax||1e4,placeholder:"เช่น\n• PP = เลขโปรเจกต์\n• Process: Assembly → Wiring → Test",onChange:e=>setT(e.target.value)}),
+    zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqE("small",{className:"zq-muted"},t.length.toLocaleString()+" / "+(d.kbMax||1e4).toLocaleString()+" ตัวอักษร"),
+      !t.trim()?zqE("button",{type:"button",className:"zq-chip",onClick:()=>setT(zqAiKbTpl)},"ใส่แบบฟอร์มตัวอย่าง"):null,zqE("span",{style:{flex:1}}),
+      dirty?zqE("button",{type:"button",className:"zq-chip",onClick:()=>setT(d.kb||"")},"ยกเลิก"):null,
+      zqE("button",{type:"button",className:"zq-em-save",disabled:!dirty||busy,onClick:()=>{setBusy(!0);setMsg(null);wl("aiSaveKb",nl,t).then(x=>{setBusy(!1);onSaved(x);setMsg({k:"ok",t:"✓ บันทึกแล้ว — มีผลกับคำถามถัดไป"})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})}},busy?"กำลังบันทึก...":"💾 บันทึกความรู้")),
+    msg?zqE("div",{className:"zq-em-msg "+msg.k},msg.t):null)},
+/* Admin: 👍/👎 people sent → tick the good ones (or 👎 with the right answer) as examples the AI follows */
+zqAiFbAdm=({d,onSaved})=>{const[f,setF]=Q.useState("all"),[busy,setBusy]=Q.useState(0),[err,setErr]=Q.useState(""),L=d.fb||[],nUse=L.filter(x=>x.use).length,V=L.filter(x=>f==="all"||f==="down"&&!x.good||f==="use"&&x.use).slice(0,40);
+  const use=(x,on)=>{setBusy(x.row);setErr("");wl("aiFbUse",nl,x.row,on).then(r=>{setBusy(0);onSaved(r)}).catch(e=>{setBusy(0);setErr(zqTh(e&&e.message||e))})};
+  return zqE("div",{"data-ai-fbadm":"1",style:{borderTop:"1px solid #f0ebe3",paddingTop:12,display:"grid",gap:8}},
+    zqE("div",{},zqE("b",{style:{fontSize:13}},"👍👎 คำติชมจากผู้ใช้ → ตัวอย่างสอน AI"),zqE("small",{className:"zq-muted",style:{display:"block"}},"ติ๊ก \"ใช้เป็นตัวอย่าง\" ให้คำตอบที่ดี หรือ 👎 ที่มีคำตอบที่ถูก — AI จะตอบคำถามแนวเดียวกันตามตัวอย่าง (สูงสุด "+(d.exMax||8)+" รายการ · ใช้อยู่ "+nUse+") · เก็บในชีต AiFeedback")),
+    L.length?zqE("div",{style:{display:"flex",gap:6}},[["all","ทั้งหมด "+L.length],["down","👎 "+L.filter(x=>!x.good).length],["use","ใช้เป็นตัวอย่าง "+nUse]].map(([k,l])=>zqE("button",{key:k,type:"button",className:"zq-chip","aria-pressed":f===k,style:f===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setF(k)},l))):zqE("small",{className:"zq-muted"},"ยังไม่มีคำติชม — ผู้ใช้กด 👍 / 👎 ใต้คำตอบของ AI"),
+    err?zqE("div",{className:"zq-em-msg err"},err):null,
+    V.map(x=>zqE("div",{key:x.row,style:{border:"1px solid "+(x.use?"#059669":"#e6dfd8"),borderRadius:12,padding:".5rem .7rem",fontSize:12,lineHeight:1.55,background:x.use?"#f7fdf9":"#fff"}},
+      zqE("div",{style:{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}},zqE("b",{},x.good?"👍":"👎"),zqE("span",{className:"zq-muted"},x.time+" · "+x.who+" · "+x.kind),zqE("span",{style:{flex:1}}),
+        zqE("label",{style:{display:"inline-flex",gap:4,alignItems:"center",fontWeight:600,cursor:"pointer"}},zqE("input",{type:"checkbox",checked:x.use,disabled:busy===x.row||!x.good&&!x.note,"aria-label":"ใช้เป็นตัวอย่าง "+x.row,onChange:e=>use(x,e.target.checked)}),"ใช้เป็นตัวอย่าง")),
+      zqE("div",{},zqE("b",{},"ถาม: "),x.q),
+      zqE("details",{},zqE("summary",{style:{cursor:"pointer"}},"คำตอบของ AI"),zqE("div",{style:{whiteSpace:"pre-wrap"}},x.a)),
+      x.note?zqE("div",{style:{color:x.good?"#3d3d3a":"#065f46"}},zqE("b",{},x.good?"หมายเหตุ: ":"คำตอบที่ถูก: "),x.note):!x.good?zqE("small",{className:"zq-muted"},"(ไม่มีคำตอบที่ถูก — ใช้เป็นตัวอย่างไม่ได้)"):null)))},
 /* AI in other pages: shown to Admin, or to a person whose account has the "ai" menu (the server checks again) */
 zqAiOk=()=>{if(window.__zqAdm)return!0;let u=null;try{u=window.zqAuth&&zqAuth.user()}catch(e){}return!!(u&&(u.role==="admin"||u.menus&&u.menus.ai===1))},
 zqAiBox={background:"#faf9f5",border:"1px solid #e6dfd8",borderRadius:14,padding:".75rem .9rem"},
@@ -567,13 +602,13 @@ zqAiLv={stop:["⛔","#9f1239","#ffe4e6"],warn:["⚠","#92400e","#fef3c7"],info:[
 zqAiView=({kind,r,onApply,setMsg})=>{const d=r&&r.data;
   if(kind==="order"&&d){const v=zqAiLv[d.verdict==="stop"?"stop":d.verdict==="warn"?"warn":"ok"];return zqE("div",{className:"space-y-2","data-ai-order":d.verdict||""},
     zqE("div",{style:{fontWeight:700,color:v[1],background:v[2],borderRadius:10,padding:".4rem .7rem",fontSize:14}},v[0]+" "+(d.summary||(d.verdict==="ok"?"ไม่พบข้อสังเกต":""))),
-    (d.items||[]).length?zqE("ul",{style:{margin:0,paddingLeft:0,listStyle:"none",display:"grid",gap:6}},d.items.map((x,i)=>{const L=zqAiLv[x.level]||zqAiLv.info;return zqE("li",{key:i,style:{fontSize:13,lineHeight:1.55,borderLeft:"3px solid "+L[1],paddingLeft:8}},zqE("b",{},L[0]+" "+(x.code||"")),"  "+(x.msg||""))})):null,zqAiMeta(r))}
+    (d.items||[]).length?zqE("ul",{style:{margin:0,paddingLeft:0,listStyle:"none",display:"grid",gap:6}},d.items.map((x,i)=>{const L=zqAiLv[x.level]||zqAiLv.info;return zqE("li",{key:i,style:{fontSize:13,lineHeight:1.55,borderLeft:"3px solid "+L[1],paddingLeft:8}},zqE("b",{},L[0]+" "+(x.code||"")),"  "+(x.msg||""))})):null,zqAiMeta(r),zqE(zqAiFb,{kind,q:r.q,a:JSON.stringify(d)}))}
   if(kind==="triage"&&d)return zqE("div",{className:"space-y-2","data-ai-triage":"1"},
     zqE("div",{style:{fontSize:14}},"หมวด: ",zqE("b",{},d.category||"-")," · ความสำคัญ: ",zqE("b",{},d.priority||"-")),
     d.why?zqE("div",{style:{fontSize:13,color:"#3d3d3a"}},d.why):null,
     d.missing&&d.missing.length?zqE("div",{style:{fontSize:13}},zqE("b",{},"ควรเพิ่มข้อมูล: "),d.missing.join(" · ")):null,
-    onApply&&(d.category||d.priority)?zqE("button",{type:"button",className:"zq-chip",style:{background:"#141413",color:"#fff",borderColor:"#141413"},onClick:()=>{onApply(d);setMsg&&setMsg("✓ ใช้คำแนะนำแล้ว — ตรวจ/แก้ได้ตามจริง")}},"✓ ใช้หมวดและความสำคัญนี้"):null);
-  return zqE("div",{},zqE("div",{style:zqAiTxt,"data-ai-text":kind},r?r.text:""),zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(r),r&&r.text?zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(r.text,m=>setMsg&&setMsg(m))},"📋 คัดลอก"):null))},
+    onApply&&(d.category||d.priority)?zqE("button",{type:"button",className:"zq-chip",style:{background:"#141413",color:"#fff",borderColor:"#141413"},onClick:()=>{onApply(d);setMsg&&setMsg("✓ ใช้คำแนะนำแล้ว — ตรวจ/แก้ได้ตามจริง")}},"✓ ใช้หมวดและความสำคัญนี้"):null,zqE(zqAiFb,{kind,q:r.q,a:JSON.stringify(d)}));
+  return zqE("div",{},zqE("div",{style:zqAiTxt,"data-ai-text":kind},r?r.text:""),zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqAiMeta(r),r&&r.text?zqE("button",{type:"button",className:"zq-chip",style:{marginLeft:"auto",marginTop:6},onClick:()=>zqAiCopy(r.text,m=>setMsg&&setMsg(m))},"📋 คัดลอก"):null),r?zqE(zqAiFb,{kind,q:r.q,a:r.text}):null)},
 /* a button + answer panel for one job, dropped into any page. opts: object or ()=>object (read when pressed) */
 zqAiInline=({kind,opts,label,hint,onApply,auto})=>{const[r,setR]=Q.useState(null),[busy,setBusy]=Q.useState(!1),[err,setErr]=Q.useState(""),[msg,setMsg]=Q.useState(""),[open,setOpen]=Q.useState(!1);
   if(!zqAiOk())return null;
@@ -636,7 +671,7 @@ zqAiCfg=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[msg,set
         zqE("button",{type:"button",className:"zq-em-save",disabled:!!busy,onClick:()=>run("save",wl("aiSaveCfg",nl,{model:c.model,limit:Number(c.limit),maxOut:Number(c.maxOut),users:!!c.users}),x=>{load(x);setMsg({k:"ok",t:"✓ บันทึกการตั้งค่าแล้ว"})})},busy==="save"?"กำลังบันทึก...":"💾 บันทึกการตั้งค่า"),
         zqE("button",{type:"button",className:"zq-chip",disabled:!d.hasKey||!!busy,onClick:()=>run("test",wl("aiTest",nl),x=>setMsg({k:"ok",t:"✓ เชื่อมต่อได้ · "+x.model+" ตอบ \""+String(x.text||"").substring(0,40)+"\" ใน "+(x.ms/1000).toFixed(1)+" วินาที"}))},busy==="test"?"กำลังทดสอบ...":"🔌 ทดสอบการเชื่อมต่อ")),
       zqE("div",{style:{fontSize:12,color:"#3d3d3a",borderTop:"1px solid #f0ebe3",paddingTop:10}},zqE("b",{},"การใช้งาน: "),"วันนี้ "+(u.today||0)+" ครั้ง · เดือนนี้ "+(u.month||0)+" ครั้ง ("+((u.tin||0)+(u.tout||0)).toLocaleString()+" tokens"+(u.err?" · ผิดพลาด "+u.err:"")+") · บันทึกละเอียดในชีต AiLog"),
-      u.recent&&u.recent.length?zqE("details",{},zqE("summary",{style:{fontSize:12,cursor:"pointer"}},"ล่าสุด "+u.recent.length+" รายการ"),zqE("ul",{style:{fontSize:12,margin:".4rem 0 0",paddingLeft:"1.1rem",lineHeight:1.6}},u.recent.map((x,i)=>zqE("li",{key:i},x.time+" · "+x.who+" · "+x.kind+" · "+String(x.input||"").substring(0,60)+(x.ok?"":" · ❌ "+x.msg))))):null):null)},
+      u.recent&&u.recent.length?zqE("details",{},zqE("summary",{style:{fontSize:12,cursor:"pointer"}},"ล่าสุด "+u.recent.length+" รายการ"),zqE("ul",{style:{fontSize:12,margin:".4rem 0 0",paddingLeft:"1.1rem",lineHeight:1.6}},u.recent.map((x,i)=>zqE("li",{key:i},x.time+" · "+x.who+" · "+x.kind+" · "+String(x.input||"").substring(0,60)+(x.ok?"":" · ❌ "+x.msg))))):null,zqE(zqAiKb,{key:"kb",d,onSaved:load}),zqE(zqAiFbAdm,{d,onSaved:load})):null)},
 /* search words / filters / tab of a page, kept for this browser tab (sessionStorage) so leaving a page and coming back does not reset them.
    ov(): a value handed over by another page (e.g. a badge click) wins over the kept one */
 zqKeep=(k,v0,ov)=>{const K="zqK:"+k,[v,setV]=Q.useState(()=>{let o=null;try{o=ov&&ov()}catch(e){}if(o!=null&&o!==""){try{sessionStorage.setItem(K,JSON.stringify(o))}catch(e){}return o}try{const x=sessionStorage.getItem(K);if(x!=null)return JSON.parse(x)}catch(e){}return v0});

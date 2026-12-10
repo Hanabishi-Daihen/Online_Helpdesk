@@ -11,7 +11,8 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:8871/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__ai = [];
-    let cfg = { hasKey: false, keyTail: '', cfg: { model: 'gemini-2.5-flash', limit: 50, users: false, maxOut: 4096 }, usage: { today: 0, month: 0, tin: 0, tout: 0, err: 0, recent: [] } };
+    let cfg = { hasKey: false, keyTail: '', cfg: { model: 'gemini-2.5-flash', limit: 50, users: false, maxOut: 4096 }, usage: { today: 0, month: 0, tin: 0, tout: 0, err: 0, recent: [] }, kb: '', kbMax: 10000, exMax: 8,
+      fb: [{ row: 3, time: '09/12/2026 10:00', who: 'S.Somchai', kind: 'ask', q: 'PP1048B ส่งเมื่อไร', a: 'ไม่ทราบ', good: false, note: 'ส่ง 20/12 ตามแผน', use: false }, { row: 2, time: '08/12/2026 10:00', who: 'A.Admin', kind: 'ask', q: 'ของหมดกี่รายการ', a: 'หมด 4 รายการ', good: true, note: '', use: false }, { row: 4, time: '08/12/2026 11:00', who: 'S.Somchai', kind: 'stock', q: 'สรุป', a: 'x', good: false, note: '', use: false }] };
     const ISS = [['ISS-7', 'PP1048B', 'เครื่องพิมพ์ไม่ออก', 'S.Somchai', 'PROD', 'Printer', '', '01/12/2026', 'New', '[]', 'High', '', '', '', '', '', ''], ['ISS-3', 'PP2000', 'ขอสิทธิ์', 'S.Somchai', 'PROD', 'Access', '', '01/11/2026', 'Closed', '[]', 'Low', '', '', '', '', '', '']];
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {}, bad = () => {};
@@ -33,6 +34,9 @@ const { chromium } = require('playwright');
           if (fn === 'aiGetCfg') return later(ok, cfg);
           if (fn === 'aiSetKey') { cfg = { ...cfg, hasKey: !!a[0], keyTail: a[0] ? a[0].slice(-4) : '' }; return later(ok, cfg); }
           if (fn === 'aiSaveCfg') { cfg = { ...cfg, cfg: { ...cfg.cfg, ...a[0] } }; return later(ok, cfg); }
+          if (fn === 'aiFeedback') return later(ok, { ok: true });
+          if (fn === 'aiSaveKb') { cfg = { ...cfg, kb: a[0] }; return later(ok, cfg); }
+          if (fn === 'aiFbUse') { cfg = { ...cfg, fb: cfg.fb.map(x => x.row === a[0] ? { ...x, use: a[1] } : x) }; return later(ok, cfg); }
           if (fn === 'aiModels') return later(ok, { models: [{ id: 'gemini-2.5-pro', name: 'Gemini 2.5 Pro' }, { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash' }] });
           if (fn === 'aiTest') return later(ok, { ok: true, text: 'พร้อมใช้งาน', model: cfg.cfg.model, ms: 700 });
           return inner.api(t, fn, a0);
@@ -55,6 +59,13 @@ const { chromium } = require('playwright');
   await ta.fill('แล้ว PP1048B ล่ะ'); await ta.press('Enter'); await p.waitForTimeout(500);
   const ans = await p.locator('[data-ai-answer]').allInnerTexts();
   check('chat: two answers, the follow-up carries the history', ans.length === 2 && /ประวัติ 0/.test(ans[0]) && /แล้ว PP1048B ล่ะ \(ประวัติ 1\)/.test(ans[1]), ans);
+  await p.locator('[aria-label="คำตอบดี"]').first().click(); await p.waitForTimeout(300);
+  const fu = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiFeedback').pop());
+  check('chat: 👍 sends the question + answer', fu && fu[1][0].good === true && fu[1][0].kind === 'ask' && /ประวัติ 0/.test(fu[1][0].a) && fu[1][0].q.length > 0 && await p.locator('[data-ai-fb=up]').count() === 1, fu);
+  await p.locator('[aria-label="คำตอบไม่ดี"]').first().click(); await p.locator('textarea[aria-label="คำตอบที่ถูก"]').fill('ต้องดูแผนผลิตก่อน');
+  await p.locator('button', { hasText: 'ส่ง 👎' }).click(); await p.waitForTimeout(300);
+  const fd = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiFeedback').pop());
+  check('chat: 👎 sends the correct answer', fd[1][0].good === false && fd[1][0].note === 'ต้องดูแผนผลิตก่อน' && /แล้ว PP1048B/.test(fd[1][0].q) && await p.locator('[data-ai-fb=down]').count() === 1, fd);
   check('chat: model + tools used shown', /ดูข้อมูล: stock_alert/.test(await p.locator('main').innerText()));
   await ta.fill('ระบบพัง'); await p.locator('button[type=submit]', { hasText: 'ส่ง' }).click(); await p.waitForTimeout(400);
   check('chat: an error shows and the question stays in the box', /Gemini ตอบผิดพลาด/.test(await p.locator('[role=alert]').innerText()) && await ta.inputValue() === 'ระบบพัง');
@@ -69,6 +80,7 @@ const { chromium } = require('playwright');
   await p.locator('[role=tab]', { hasText: 'สรุป Stock Alert' }).click(); await p.waitForTimeout(300);
   await p.locator('button', { hasText: 'สรุป Stock Alert' }).last().click(); await p.waitForTimeout(500);
   check('stock: summary text shown', /A1 หมด/.test(await p.locator('[data-ai-stock]').innerText()));
+  check('stock: 👍/👎 under the result', await p.locator('[aria-label="คำตอบดี"]').count() === 1);
   // plan
   await p.locator('[role=tab]', { hasText: 'แผนผลิต' }).click(); await p.waitForTimeout(300);
   await p.locator('button', { hasText: '30 วัน' }).click(); await p.locator('button', { hasText: 'สรุปแผนผลิต 30 วัน' }).click(); await p.waitForTimeout(500);
@@ -125,6 +137,22 @@ const { chromium } = require('playwright');
   check('settings: model + selected users saved', sv && sv[1][0].model === 'gemini-2.5-pro' && sv[1][0].users === true && sv[1][0].limit === 50, sv);
   await card.locator('button', { hasText: 'ทดสอบการเชื่อมต่อ' }).click(); await p.waitForTimeout(300);
   check('settings: test connection result', /เชื่อมต่อได้ · gemini-2.5-pro/.test(await card.innerText()));
+  // 📚 knowledge
+  const kb = card.locator('[data-ai-kb]');
+  check('knowledge: box + warning', await kb.count() === 1 && /ห้ามใส่รหัสผ่าน/.test(await kb.innerText()));
+  await kb.locator('button', { hasText: 'ใส่แบบฟอร์มตัวอย่าง' }).click();
+  const kbt = kb.locator('textarea[aria-label="ความรู้ของบริษัท"]');
+  check('knowledge: template filled', /ขั้นตอนผลิต/.test(await kbt.inputValue()));
+  await kbt.fill('MF = ฝ่ายผลิต'); await kb.locator('button', { hasText: 'บันทึกความรู้' }).click(); await p.waitForTimeout(400);
+  const ks = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiSaveKb').pop());
+  check('knowledge: saved', ks && ks[1][0] === 'MF = ฝ่ายผลิต' && /บันทึกแล้ว/.test(await card.locator('[data-ai-kb]').innerText()) && await card.locator('textarea[aria-label="ความรู้ของบริษัท"]').inputValue() === 'MF = ฝ่ายผลิต', ks);
+  // 👍👎 → examples
+  const fa = card.locator('[data-ai-fbadm]');
+  check('feedback: list with counts', /ทั้งหมด 3/.test(await fa.innerText()) && /ส่ง 20\/12 ตามแผน/.test(await fa.innerText()));
+  check('feedback: 👎 without a correct answer cannot be an example', await fa.locator('input[aria-label="ใช้เป็นตัวอย่าง 4"]').isDisabled());
+  await fa.locator('input[aria-label="ใช้เป็นตัวอย่าง 3"]').click(); await p.waitForTimeout(300);
+  const fx = await p.evaluate(() => window.__ai.filter(x => x[0] === 'aiFbUse').pop());
+  check('feedback: tick → aiFbUse(row, true), counter updates', fx && fx[1][0] === 3 && fx[1][1] === true && /ใช้อยู่ 1/.test(await card.locator('[data-ai-fbadm]').innerText()), fx);
   await card.locator('button', { hasText: 'ลบ Key' }).click(); await p.waitForTimeout(300);
   check('settings: remove key', await card.locator('[data-ai-key=none]').count() === 1);
   check('no page errors', errs.length === 0, errs);

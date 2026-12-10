@@ -82,6 +82,8 @@ var AI_TOOLS = [
   { name: 'project_owner', description: 'ผู้ดูแลโปรเจกต์: ใครดูแลโปรเจกต์ไหน หรือคนนี้ดูแลโปรเจกต์อะไรบ้าง', parameters: { type: 'OBJECT', properties: { project: { type: 'STRING' }, owner: { type: 'STRING' } } } },
   { name: 'find_docs', description: 'ค้นหาเอกสาร Spec / Drawing / ใบสั่ง ในคลังเอกสาร ด้วยคำค้น เลขโปรเจกต์ CODE เลข PO หรือ RQN · คืนชื่อไฟล์ โปรเจกต์ Rev ชนิดไฟล์ (ผู้ใช้เปิดไฟล์ได้ที่เมนู ค้นหาเอกสาร)', parameters: { type: 'OBJECT', properties: { query: { type: 'STRING' } }, required: ['query'] } },
   { name: 'stats_summary', description: 'สถิติและต้นทุน: การเบิกใช้รายเดือน, BOM เทียบของจริง, สุขภาพสต็อก (ค้างนาน หมุนเวียน), การจัดซื้อ (ค้าง เลยกำหนด Lead time) และค่าใช้จ่ายถ้ามีสิทธิ์', parameters: { type: 'OBJECT', properties: {} } },
+  { name: 'bom_items', description: 'รายการ CODE ใน BOM ของโปรเจกต์ (Booking BOM) พร้อมสถานะ ok / incoming (PO ทัน) / late (ของมาช้ากว่าวันใช้) / short (ขาด) จำนวนที่ขาด วันของเข้า และผู้สั่ง', parameters: { type: 'OBJECT', properties: { project: { type: 'STRING' }, status: { type: 'STRING', description: 'short / late / incoming / ok หรือเว้นว่าง = ทั้งหมด' } }, required: ['project'] } },
+  { name: 'code_usage', description: 'ประวัติการเบิกใช้ของ CODE รายเดือน (24 เดือนล่าสุด) แยกแผนก จาก Shipment · ใช้ตอบ "เบิกเดือนละเท่าไร" "ใช้มากขึ้นไหม"', parameters: { type: 'OBJECT', properties: { code: { type: 'STRING' } }, required: ['code'] } },
   { name: 'check_codes', description: 'ตรวจ CODE หลายตัว: คงเหลือ PR/PO ที่ค้าง ใบสั่งซ้ำที่เปิดอยู่ และสถานะ CODE เลิกใช้ / ใช้แทน', parameters: { type: 'OBJECT', properties: { codes: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['codes'] } }
 ];
 // shrink a page answer so the request stays small: long lists cut, long text cut, private / money-only keys dropped
@@ -93,7 +95,28 @@ function aiSlim_(v, d, n) {
   if (Array.isArray(v)) { var a = v.slice(0, n).map(function (x) { return aiSlim_(x, d + 1, n); }); if (v.length > n) a.push('… อีก ' + (v.length - n) + ' รายการ'); return a; }
   var o = {}; Object.keys(v).forEach(function (k) { if (/^_|email|token|^admin$/i.test(k)) return; o[k] = aiSlim_(v[k], d + 1, n); }); return o;
 }
-function aiJson_(v) { var s = JSON.stringify(aiSlim_(v)); if (s.length > 14000) s = JSON.stringify(aiSlim_(v, 0, 8)); return s.length > 14000 ? s.substring(0, 14000) + '…' : s; }
+// counts the AI can trust: for every list (top level or one level down) its full length, and for short text fields
+// (status, level, process, owner…) how many rows have each value — computed BEFORE lists are cut for size
+function aiCount_by_(L) {
+  var by = {}, seen = {};
+  L.slice(0, 5000).forEach(function (x) {
+    if (!x || typeof x !== 'object' || Array.isArray(x)) return;
+    Object.keys(x).forEach(function (k) { var v = x[k]; if (/^_|email|token|desc|name|text|note|remark|material|spec/i.test(k) || v == null || v === '' || typeof v === 'object' || String(v).length > 40) return; (by[k] = by[k] || {})[v] = (by[k][v] || 0) + 1; });
+  });
+  Object.keys(by).forEach(function (k) { var n = Object.keys(by[k]).length; if (n < 2 || n > 15) delete by[k]; });
+  return by;
+}
+function aiSummary_(v) {
+  var out = {}, add = function (k, L) { if (!Array.isArray(L) || !L.length) return; var o = { total: L.length }, b = aiCount_by_(L); if (Object.keys(b).length) o.count_by = b; out[k] = o; };
+  if (Array.isArray(v)) add('list', v);
+  else if (v && typeof v === 'object') Object.keys(v).forEach(function (k) { if (/^_/.test(k)) return; if (Array.isArray(v[k])) add(k, v[k]); else if (v[k] && typeof v[k] === 'object') Object.keys(v[k]).forEach(function (k2) { if (Array.isArray(v[k][k2])) add(k + '.' + k2, v[k][k2]); }); });
+  return out;
+}
+function aiJson_(v) {
+  var sm = aiSummary_(v), pre = Object.keys(sm).length ? '{"summary_all_rows":' + JSON.stringify(sm) + ',"data":' : '', post = pre ? '}' : '';
+  var s = JSON.stringify(aiSlim_(v, 0, 40)); if (s.length > 16000) s = JSON.stringify(aiSlim_(v, 0, 12)); if (s.length > 16000) s = s.substring(0, 16000) + '…';
+  return pre + s + post;
+}
 function aiIssueObj_(r) { return { id: r[0], project: r[1], desc: String(r[2] || '').substring(0, 400), reporter: r[3], section: r[4], category: r[5], date: r[7], status: r[8], priority: r[10], assignee: r[14], closed: r[15] }; }
 function aiRunTool_(name, a, token) {
   a = a || {};
@@ -103,14 +126,16 @@ function aiRunTool_(name, a, token) {
       case 'item_info': return getItem360(token, String(a.code || ''));
       case 'stock_alert': {
         var d = saData_(false), it = (d.items || []).filter(function (x) { return a.only_urgent ? (x.level === 'high' || x.isOut) : (x.level === 'high' || x.level === 'mid' || x.level === 'low'); });
-        return { time: d.time, count: d.count, items: it.slice(0, 40).map(function (x) { return { code: x.code, desc: x.desc, qty: x.qty, unit: x.unit, min: x.min, level: x.level, isOut: x.isOut, lt: x.lt, incoming: x.incoming, booked: x.booked }; }) };
+        var lv = {}; it.forEach(function (x) { var k = x.isOut ? 'หมด' : x.level; lv[k] = (lv[k] || 0) + 1; });
+        return { time: d.time, count: d.count, total: it.length, byLevel: lv, items: it.slice(0, 60).map(function (x) { return { code: x.code, desc: x.desc, qty: x.qty, unit: x.unit, min: x.min, level: x.level, isOut: x.isOut, lt: x.lt, incoming: x.incoming, booked: x.booked }; }) };
       }
       case 'order_track': return getOrderTrack(token);
       case 'project_info': return getProject360(token, String(a.project || ''));
       case 'find_issues': {
         var q = String(a.query || '').toLowerCase().split(/\s+/).filter(Boolean), st = String(a.status || '').toLowerCase();
         var rows = (getIssues(token) || []).filter(function (r) { var t = r.slice(0, 9).join(' ').toLowerCase(); return (!st || String(r[8]).toLowerCase() === st) && q.every(function (w) { return t.indexOf(w) >= 0; }); });
-        return { total: rows.length, cases: rows.slice(-20).reverse().map(aiIssueObj_) };
+        var bs = {}, bc = {}; rows.forEach(function (r) { bs[r[8] || '-'] = (bs[r[8] || '-'] || 0) + 1; bc[r[5] || '-'] = (bc[r[5] || '-'] || 0) + 1; });
+        return { total: rows.length, byStatus: bs, byCategory: bc, cases: rows.slice(-40).reverse().map(aiIssueObj_) };
       }
       case 'forecast': return getForecast(token);
       case 'production_plan': return aiPlan_(a, token);
@@ -118,6 +143,8 @@ function aiRunTool_(name, a, token) {
       case 'find_docs': return aiDocs_(a.query);
       case 'stats_summary': return getStatSummary(token);
       case 'check_codes': return aiCodes_(a.codes);
+      case 'bom_items': return aiBomItems_(a);
+      case 'code_usage': return aiUsage_(a.code);
     }
     return { error: 'ไม่มีเครื่องมือนี้' };
   } catch (e) { return { error: String(e && e.message || e).substring(0, 200) }; }
@@ -153,8 +180,9 @@ function aiPlan_(a, token) {
     out.push(x);
   });
   out.sort(function (x, y) { return (aiDate_(x.start) || 0) - (aiDate_(y.start) || 0); });
-  var pj = {}; out.forEach(function (x) { pj[x.project] = 1; });
-  return { today: Utilities.formatDate(new Date(t0), 'Asia/Bangkok', 'dd/MM/yyyy'), from: hasWin ? Utilities.formatDate(new Date(from), 'Asia/Bangkok', 'dd/MM/yyyy') : '', to: hasWin ? Utilities.formatDate(new Date(to), 'Asia/Bangkok', 'dd/MM/yyyy') : '',
+  var pj = {}, bp = {}, bo = {}, bw = {};
+  out.forEach(function (x) { pj[x.project] = 1; bp[x.process || '-'] = (bp[x.process || '-'] || 0) + 1; bo[x.owner] = (bo[x.owner] || 0) + 1; var w = x.startsInDays == null ? '-' : x.startsInDays < 0 ? 'เริ่มไปแล้ว' : 'สัปดาห์ที่ ' + (Math.floor(x.startsInDays / 7) + 1); bw[w] = (bw[w] || 0) + 1; });
+  return { byProcess: bp, byOwner: bo, byWeekFromToday: bw, today: Utilities.formatDate(new Date(t0), 'Asia/Bangkok', 'dd/MM/yyyy'), from: hasWin ? Utilities.formatDate(new Date(from), 'Asia/Bangkok', 'dd/MM/yyyy') : '', to: hasWin ? Utilities.formatDate(new Date(to), 'Asia/Bangkok', 'dd/MM/yyyy') : '',
     rows: out.length, projects: Object.keys(pj).length, plan: out.slice(0, 80) };
 }
 function aiOwners_(a) {
@@ -173,6 +201,24 @@ function aiDocs_(q) {
   } catch (e) { out.error = 'คลังเอกสารยังไม่ได้ซิงค์'; }
   try { var L = docLookup(q); if (L && (L.r.length || L.d.length)) out.purchases = L; } catch (e) {}
   return out;
+}
+function aiBomItems_(a) {
+  var P = String(a.project || '').toUpperCase().replace(/\s+/g, ''), st = String(a.status || '').toLowerCase(), S = bomSnapGet_() || {};
+  var L = (S.projects || []).filter(function (p) { return P && String(p.project).toUpperCase().indexOf(P) === 0; });
+  if (!L.length) return { error: 'ไม่พบโปรเจกต์ ' + P + ' ใน Booking BOM' };
+  return L.slice(0, 3).map(function (p) {
+    var it = (p.items || []).filter(function (x) { return !st || x.st === st; });
+    return { project: p.project, title: p.title, status: p.status, needDate: p.needDate, daysLeft: p.daysLeft, count: p.count, total: p.total,
+      items: it.slice(0, 80).map(function (x) { return { code: x.code, material: x.material, qty: x.qty, unit: x.unit, st: x.st, short: x.short, late: x.late, eta: x.eta, fromStock: x.fromStock, onTime: x.onTime, by: x.by }; }) };
+  });
+}
+function aiUsage_(code) {
+  var k = ordCodeKey_(code), A = null; if (!k) return { error: 'ใส่ CODE' };
+  try { A = statAgg_(); } catch (e) {} if (!A) return { error: 'ยังไม่มีข้อมูลการเบิก (ซิงค์ Shipment ก่อน)' };
+  var cut = Utilities.formatDate(new Date(Date.now() - 730 * 864e5), 'Asia/Bangkok', 'yyyyMM'), m = {}, dep = {}, tot = 0;
+  A.list.forEach(function (r) { if (ordCodeKey_(r[0]) !== k || String(r[2]) < cut) return; var q = (+r[3] || 0) - (+r[4] || 0); m[r[2]] = (m[r[2]] || 0) + q; dep[r[1]] = (dep[r[1]] || 0) + q; tot += q; });   // quantities only, no money
+  var months = Object.keys(m).sort().map(function (x) { return [x.substring(0, 4) + '-' + x.substring(4), Math.round(m[x] * 100) / 100]; });
+  return { code: k, desc: (A.desc || {})[k] || '', months: months, byDept: dep, total24m: Math.round(tot * 100) / 100, avgPerMonth: Math.round(tot / 24 * 100) / 100 };
 }
 function aiCodes_(codes) {
   var C = (Array.isArray(codes) ? codes : String(codes || '').split(/[\s,;]+/)).map(function (c) { return String(c || '').trim(); }).filter(Boolean).slice(0, 30), only = {}, out = { codes: C };
@@ -193,7 +239,7 @@ function aiRun_(token, sys, contents, opt) {
   opt = opt || {};
   var cfg = aiCfg_(), model = aiModel_(cfg.model) || AI_DEF.model, t0 = Date.now(), use = { in: 0, out: 0 }, used = [];
   for (var round = 0; round < 6; round++) {
-    var body = { systemInstruction: { parts: [{ text: sys }] }, contents: contents,
+    var body = { systemInstruction: { parts: [{ text: opt.bare ? sys : aiSysPlus_(sys) }] }, contents: contents,
       generationConfig: { temperature: opt.temp == null ? 0.3 : opt.temp, maxOutputTokens: Math.min(Math.max(Number(cfg.maxOut) || 4096, 512), 16384) } };
     if (opt.json) body.generationConfig.responseMimeType = 'application/json';
     if (opt.tools && round < 5) body.tools = [{ functionDeclarations: opt.only ? AI_TOOLS.filter(function (t) { return opt.only.indexOf(t.name) >= 0; }) : AI_TOOLS }];
@@ -245,7 +291,7 @@ function aiAsk(token, kind, o) { apiOnly_();
   aiCount_(who, true);
   aiLog_([nowStr_(), who, kind, input.substring(0, 300), res ? res.model : aiModel_(cfg.model), res ? res.usage.in : 0, res ? res.usage.out : 0, Date.now() - t0, err ? 'ERR ' + err.substring(0, 200) : 'OK']);
   if (err) throw new Error(err);
-  res.left = admin ? null : Math.max(0, (Number(cfg.limit) || AI_DEF.limit) - aiCount_(who));
+  res.q = input; res.left = admin ? null : Math.max(0, (Number(cfg.limit) || AI_DEF.limit) - aiCount_(who));
   return res;
 }
 // a case's chat (ChatLog JSON: {sender, message, type}) → the last n lines "sender: message"; people's messages only, no file data
@@ -336,6 +382,66 @@ function aiStock_(token) {
   return aiRun_(token, AI_SYS, [{ role: 'user', parts: [{ text: prompt }] }], { temp: 0.3 });
 }
 
+
+// ── 📚 company knowledge (Admin writes it; sent with every question) + 👍/👎 feedback → examples ──
+var AI_KB_SHEET = 'AiKnowledge', AI_FB = 'AiFeedback', AI_FB_HEAD = ['TIME', 'WHO', 'KIND', 'QUESTION', 'ANSWER', 'RATING', 'CORRECT ANSWER / NOTE', 'USE AS EXAMPLE'], AI_KB_MAX = 10000, AI_EX_MAX = 8;
+function aiKb_() {
+  var C = CacheService.getScriptCache(), h = C.get('ai_kb'); if (h != null) return h;
+  var t = ''; try { var sh = ss_().getSheetByName(AI_KB_SHEET); if (sh) t = String(sh.getRange(1, 1).getValue() || ''); } catch (e) {}
+  try { C.put('ai_kb', t, 3600); } catch (e) {} return t;
+}
+function aiFbSheet_(make) {
+  var ss = ss_(), sh = ss.getSheetByName(AI_FB);
+  if (!sh && make) { sh = ss.insertSheet(AI_FB); sh.getRange(1, 1, 1, AI_FB_HEAD.length).setValues([AI_FB_HEAD]).setFontWeight('bold'); sh.setFrozenRows(1); }
+  return sh;
+}
+// rows Admin ticked "use as example" → [{q, a}] (a 👎 row teaches its corrected answer)
+function aiExamples_() {
+  var C = CacheService.getScriptCache(), h = C.get('ai_ex'); if (h) { try { return JSON.parse(h); } catch (e) {} }
+  var L = []; try { var sh = aiFbSheet_(false), n = sh ? sh.getLastRow() - 1 : 0;
+    if (n > 0) sh.getRange(2, 1, n, AI_FB_HEAD.length).getDisplayValues().forEach(function (r) { if (String(r[7]) !== '1') return; var a = r[5] === '👎' ? r[6] : (r[6] ? r[4] + '\n(หมายเหตุ: ' + r[6] + ')' : r[4]); if (r[3] && a) L.push({ kind: r[2], q: r[3].substring(0, 400), a: a.substring(0, 900) }); });
+  } catch (e) {}
+  L = L.slice(-AI_EX_MAX); try { C.put('ai_ex', JSON.stringify(L), 3600); } catch (e) {} return L;
+}
+function aiSysPlus_(sys) {
+  var kb = aiKb_(), ex = aiExamples_(), t = sys;
+  if (kb) t += '\n\n=== ความรู้ของบริษัท (Admin เขียน ใช้เป็นข้อเท็จจริงและกฎในการตอบ) ===\n' + kb.substring(0, AI_KB_MAX);
+  if (ex.length) t += '\n\n=== ตัวอย่างคำตอบที่ทีมยืนยันแล้ว (ตอบในแนวเดียวกัน แต่ใช้ข้อมูลล่าสุดจากเครื่องมือเสมอ ห้ามลอกตัวเลขจากตัวอย่าง) ===\n' + ex.map(function (x) { return 'ถาม: ' + x.q + '\nตอบ: ' + x.a; }).join('\n---\n');
+  return t + '\n\nถ้าผลจากเครื่องมือมี summary_all_rows / total / by… ให้ใช้ตัวเลขนั้นเมื่อนับหรือสรุป เพราะรายการใน data อาจถูกตัดให้สั้น ห้ามนับเองจากรายการที่ถูกตัด';
+}
+// anyone who may use the AI: 👍 / 👎 (+ the right answer) on one answer
+function aiFeedback(token, f) { apiOnly_();
+  aiRequire_(token); f = f || {};
+  var good = f.good === true || f.good === 1 || f.good === '1', q = String(f.q || '').trim().substring(0, 500), a = String(f.a || '').substring(0, 3000), note = String(f.note || '').trim().substring(0, 2000);
+  if (!q && !a) throw new Error('ไม่มีคำตอบให้ประเมิน');
+  var sh = aiFbSheet_(true), at = sh.getLastRow() + 1; ensureRows_(sh, at);
+  var rg = sh.getRange(at, 1, 1, AI_FB_HEAD.length); rg.setNumberFormat('@'); rg.setValues([[nowStr_(), aiWho_(), String(f.kind || 'ask').substring(0, 20), q, a, good ? '👍' : '👎', note, '']]);
+  return { ok: true };
+}
+function aiFbList_() {
+  var sh = aiFbSheet_(false), n = sh ? sh.getLastRow() - 1 : 0, L = [];
+  if (n > 0) { var st = Math.max(2, n - 98); sh.getRange(st, 1, sh.getLastRow() - st + 1, AI_FB_HEAD.length).getDisplayValues().forEach(function (r, i) { L.push({ row: st + i, time: r[0], who: r[1], kind: r[2], q: r[3].substring(0, 300), a: r[4].substring(0, 600), good: r[5] === '👍', note: r[6].substring(0, 600), use: String(r[7]) === '1' }); }); }
+  return L.reverse();
+}
+// Admin: tick / untick one feedback row as an example (at most AI_EX_MAX in use)
+function aiFbUse(token, row, use) { apiOnly_();
+  requireAdmin_(token); row = Math.round(Number(row));
+  var sh = aiFbSheet_(false); if (!sh || row < 2 || row > sh.getLastRow()) throw new Error('ไม่พบรายการ');
+  if (use) { var n = sh.getRange(2, 8, sh.getLastRow() - 1, 1).getDisplayValues().filter(function (r) { return String(r[0]) === '1'; }).length; if (n >= AI_EX_MAX && String(sh.getRange(row, 8).getDisplayValue()) !== '1') throw new Error('ใช้เป็นตัวอย่างได้สูงสุด ' + AI_EX_MAX + ' รายการ — เอาอันเก่าออกก่อน'); }
+  var r = sh.getRange(row, 8); r.setNumberFormat('@'); r.setValue(use ? '1' : '');
+  if (use) { var v = sh.getRange(row, 1, 1, AI_FB_HEAD.length).getDisplayValues()[0]; if (v[5] === '👎' && !String(v[6]).trim()) { r.setValue(''); throw new Error('👎 ที่ไม่มี "คำตอบที่ถูก" ใช้เป็นตัวอย่างไม่ได้'); } }
+  CacheService.getScriptCache().remove('ai_ex');
+  return aiGetCfg(token);
+}
+function aiSaveKb(token, text) { apiOnly_();
+  requireAdmin_(token); text = String(text || '').replace(/\r/g, '').substring(0, AI_KB_MAX);
+  if (/AIza[0-9A-Za-z_\-]{20,}|AQ\.[0-9A-Za-z_\-]{20,}|password\s*[:=]|รหัสผ่าน\s*[:=]/i.test(text)) throw new Error('ห้ามใส่ API Key หรือรหัสผ่านในความรู้ของบริษัท (ข้อความนี้ถูกส่งไปที่ Google ทุกครั้งที่ถาม)');
+  var ss = ss_(), sh = ss.getSheetByName(AI_KB_SHEET) || ss.insertSheet(AI_KB_SHEET); var c = sh.getRange(1, 1); c.setNumberFormat('@'); c.setValue(text); c.setWrap(true);
+  CacheService.getScriptCache().remove('ai_kb');
+  audit_([['Admin', 'แก้ความรู้ของบริษัท (ผู้ช่วย AI)', '', text.length + ' ตัวอักษร']]);
+  return aiGetCfg(token);
+}
+
 // ── Admin: settings ──
 function aiGetCfg(token) { apiOnly_();
   requireAdmin_(token);
@@ -350,7 +456,8 @@ function aiGetCfg(token) { apiOnly_();
     });
     u.recent = u.recent.slice(-15).reverse();
   } catch (e) { errLog_(e, 'aiGetCfg'); }
-  return { hasKey: !!k, keyTail: k ? k.slice(-4) : '', cfg: cfg, def: AI_DEF, usage: u };
+  var fb = []; try { fb = aiFbList_(); } catch (e) {}
+  return { hasKey: !!k, keyTail: k ? k.slice(-4) : '', cfg: cfg, def: AI_DEF, usage: u, kb: aiKb_(), kbMax: AI_KB_MAX, fb: fb, exMax: AI_EX_MAX };
 }
 function aiSaveCfg(token, c) { apiOnly_();
   requireAdmin_(token); c = c || {};
@@ -383,7 +490,7 @@ function aiModels(token) { apiOnly_();
 }
 function aiTest(token) { apiOnly_();
   requireAdmin_(token);
-  var t0 = Date.now(), r = aiRun_(token, 'ตอบสั้นที่สุด', [{ role: 'user', parts: [{ text: 'ตอบคำว่า "พร้อมใช้งาน" เท่านั้น' }] }], { temp: 0 });
+  var t0 = Date.now(), r = aiRun_(token, 'ตอบสั้นที่สุด', [{ role: 'user', parts: [{ text: 'ตอบคำว่า "พร้อมใช้งาน" เท่านั้น' }] }], { temp: 0, bare: true });
   aiLog_([nowStr_(), aiWho_(), 'test', 'ทดสอบการเชื่อมต่อ', r.model, r.usage.in, r.usage.out, Date.now() - t0, 'OK']);
   return { ok: true, text: r.text, model: r.model, ms: r.ms };
 }

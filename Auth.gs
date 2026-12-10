@@ -39,7 +39,7 @@ var API_FNS = (function () {
   'sendStockAlertEmail sendTestEmail sendTestEmails setDocOneDrive setDocSource setFeedbackStatus setPendingSource ' +
   'setRtSource setScheduleSource setStockAlertConfig setStockCostCode setStockSource submitFeedback submitOrderApproval ' +
   'syncDocsNow syncPendingNow syncRtNow syncSchedulesNow syncStockNow trackFillRef trackScanNow undoStockAlertBulk ' +
-  'uploadOrderTemplate upsertIssues verifyStockCostCode aiAsk aiGetCfg aiModels aiSaveCfg aiSetKey aiTest ' +
+  'uploadOrderTemplate upsertIssues verifyStockCostCode aiAsk aiFbUse aiFeedback aiGetCfg aiModels aiSaveCfg aiSaveKb aiSetKey aiTest ' +
   '').split(' ').forEach(function (k) { if (k) o[k] = 1; });
   return o;
 })();
