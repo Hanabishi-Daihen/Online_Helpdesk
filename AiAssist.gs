@@ -38,9 +38,13 @@ function aiFetch_(path, body) {
   if (body) { opt.contentType = 'application/json'; opt.payload = JSON.stringify(body); }
   var res = UrlFetchApp.fetch(AI_HOST + path, opt), code = res.getResponseCode(), txt = res.getContentText(), j = null;
   try { j = JSON.parse(txt); } catch (e) {}
+  if ((code === 400 || code === 401) && !/[?&]key=/.test(path) && /API key not valid|API_KEY_INVALID|UNAUTHENTICATED/i.test(txt)) {   // some key types are only accepted as ?key=
+    res = UrlFetchApp.fetch(AI_HOST + path + (path.indexOf('?') >= 0 ? '&' : '?') + 'key=' + encodeURIComponent(key), opt); code = res.getResponseCode(); txt = res.getContentText(); j = null;
+    try { j = JSON.parse(txt); } catch (e) {}
+  }
   if (code === 200 && j) return j;
   var m = j && j.error && j.error.message || String(txt || '').substring(0, 200);
-  if (/API key not valid|API_KEY_INVALID/i.test(m)) throw new Error('API Key ไม่ถูกต้อง — ตรวจ Key ที่ ตั้งค่าระบบ → 🤖 ผู้ช่วย AI');
+  if (/API key not valid|API_KEY_INVALID|UNAUTHENTICATED/i.test(m) || code === 401) throw new Error('API Key ไม่ถูกต้อง — ตรวจ Key ที่ ตั้งค่าระบบ → 🤖 ผู้ช่วย AI');
   if (code === 403) throw new Error('Key นี้ใช้ Gemini API ไม่ได้ (403) — เปิด Generative Language API ในโปรเจกต์ของ Key: ' + m);
   if (code === 404) throw new Error('ไม่พบรุ่น AI ที่เลือก (404) — กด "โหลดรายชื่อรุ่น" แล้วเลือกใหม่: ' + m);
   if (code === 429) throw new Error('ใช้ Gemini เกินโควตา (429) — รอสักครู่ หรือเพิ่มโควตาใน Google AI Studio');
@@ -238,7 +242,7 @@ function aiSetKey(token, key) { apiOnly_();
   requireAdmin_(token);
   key = String(key || '').trim(); var P = PropertiesService.getScriptProperties();
   if (!key) { P.deleteProperty(AI_KEY_PROP); audit_([['Admin', 'ลบ API Key ของผู้ช่วย AI', '', '']]); return aiGetCfg(token); }
-  if (!/^[A-Za-z0-9_\-]{20,120}$/.test(key)) throw new Error('รูปแบบ Key ไม่ถูกต้อง (Key ของ Gemini มักขึ้นต้นด้วย AIza…)');
+  if (!/^[A-Za-z0-9._\-]{20,300}$/.test(key)) throw new Error('รูปแบบ Key ไม่ถูกต้อง — วางเฉพาะตัว Key (ขึ้นต้นด้วย AIza… หรือ AQ.…) ไม่มีช่องว่างหรือเครื่องหมายคำพูด');   // AI Studio keys: AIza… (classic) or AQ.… (newer)
   P.setProperty(AI_KEY_PROP, key);
   audit_([['Admin', 'ตั้ง API Key ของผู้ช่วย AI', '', '…' + key.slice(-4)]]);
   return aiGetCfg(token);

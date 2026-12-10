@@ -62,7 +62,7 @@ const log=book.AiLog.rows;
 T('AiLog row: who, kind, tokens, OK',log[0][0]==='TIME'&&log[log.length-1][1]==='Admin A.Admin'&&log[log.length-1][2]==='ask'&&log[log.length-1][8]==='OK');
 T('AiLog never holds the key',JSON.stringify(log).indexOf(KEY)<0);
 // ── errors ──
-replies=[res(400,{error:{code:400,message:'API key not valid. Please pass a valid API key.'}})];
+replies=[res(400,{error:{code:400,message:'API key not valid. Please pass a valid API key.'}}),res(400,{error:{code:400,message:'API key not valid. Please pass a valid API key.'}})];
 T('400 bad key → Thai message',/API Key ไม่ถูกต้อง/.test(E(()=>ctx.aiAsk('t','ask',{q:'x'}))));
 T('error logged as ERR',/^ERR/.test(book.AiLog.rows[book.AiLog.rows.length-1][8]));
 replies=[res(429,{error:{message:'quota'}})];T('429 → quota message',/โควตา/.test(E(()=>ctx.aiAsk('t','ask',{q:'x'}))));
@@ -97,6 +97,9 @@ replies=[res(200,{models:[{name:'models/gemini-2.5-flash',displayName:'Gemini 2.
 const ml=ctx.aiModels('t').models;
 T('models: text models only',ml.length===1&&ml[0].id==='gemini-2.5-flash',ml);
 replies=[txt('พร้อมใช้งาน')];T('test connection',ctx.aiTest('t').text==='พร้อมใช้งาน');
+T('newer AQ.… key format accepted',ctx.aiSetKey('t','AQ.Ab8_TESTONLY-abcdefghijklmnopqrstuvwxyz0123').hasKey===true);
+calls=[];replies=[res(400,{error:{message:'API key not valid.'}}),txt('ok-q')];
+T('key refused in the header → retried once as ?key=, then works',ctx.aiTest('t').text==='ok-q'&&calls.length===2&&/[?&]key=AQ\.Ab8_TESTONLY/.test(calls[1].url)&&calls[1].o.headers['x-goog-api-key']);
 g=ctx.aiSetKey('t','');T('remove key',!props.AI_GEMINI_KEY&&g.hasKey===false);
 T('functions are in API_FNS',['aiAsk','aiGetCfg','aiModels','aiSaveCfg','aiSetKey','aiTest'].every(k=>ctx.API_FNS[k]));
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

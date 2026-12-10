@@ -577,7 +577,7 @@ zqAiCfg=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[msg,set
     d&&c?zqE(Q.Fragment,{},
       zqE("div",{className:"zq-row",style:{alignItems:"center",gap:8,flexWrap:"wrap"}},
         zqE("b",{style:{fontSize:13}},"API Key:"),zqE("span",{"data-ai-key":d.hasKey?"set":"none",style:{fontSize:12,fontWeight:700,borderRadius:999,padding:".1rem .6rem",background:d.hasKey?"#dcfce7":"#fef3c7",color:d.hasKey?"#065f46":"#92400e"}},d.hasKey?"ตั้งแล้ว ••••"+d.keyTail:"ยังไม่ได้ตั้ง"),
-        zqE("input",{className:"zq-em-in",type:"password",autoComplete:"off","aria-label":"Gemini API Key",style:{flex:"1 1 220px"},value:key,placeholder:d.hasKey?"วาง Key ใหม่เพื่อเปลี่ยน":"วาง API Key (AIza...)",onChange:e=>setKey(e.target.value)}),
+        zqE("input",{className:"zq-em-in",type:"password",autoComplete:"off","aria-label":"Gemini API Key",style:{flex:"1 1 220px"},value:key,placeholder:d.hasKey?"วาง Key ใหม่เพื่อเปลี่ยน":"วาง API Key (AIza... หรือ AQ....)",onChange:e=>setKey(e.target.value)}),
         zqE("button",{type:"button",className:"zq-em-save",disabled:!key.trim()||!!busy,onClick:()=>run("key",wl("aiSetKey",nl,key.trim()),x=>{setKey("");load(x);setMsg({k:"ok",t:"✓ บันทึก Key แล้ว — กด 🔌 ทดสอบ"})})},busy==="key"?"กำลังบันทึก...":"💾 บันทึก Key"),
         d.hasKey?zqE("button",{type:"button",className:"zq-chip",disabled:!!busy,onClick:()=>{window.confirm("ลบ API Key? ผู้ช่วย AI จะใช้ไม่ได้จนกว่าจะใส่ Key ใหม่")&&run("del",wl("aiSetKey",nl,""),x=>{load(x);setMsg({k:"ok",t:"✓ ลบ Key แล้ว"})})}},"ลบ Key"):null),
       zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:12}},
