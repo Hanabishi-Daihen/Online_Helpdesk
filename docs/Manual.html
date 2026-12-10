@@ -110,6 +110,7 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
   <a href="#bomexport"><span>14</span>Export ใบเบิก BOM</a>
   <a href="#estcost"><span>14.1</span>Estimate Cost</a>
   <a href="#stats"><span>14.2</span>สถิติและต้นทุน</a>
+  <a href="#ai"><span>14.3</span>ผู้ช่วย AI</a>
   <b>ดูแลระบบ (Admin)</b>
   <a href="#settings"><span>15</span>ตั้งค่าระบบและการซิงค์</a>
   <a href="#templates"><span>16</span>แม่แบบ และสุขภาพระบบ</a>
@@ -705,6 +706,24 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
     <li>บรรทัดที่ปิดแล้วหายจากไฟล์ Pending Order แต่ยังอยู่ในบันทึก PO ยอดย้อนหลังจึงครบขึ้นเรื่อย ๆ · ผู้ใช้ทั่วไปไม่เห็นแท็บนี้และไม่ได้รับตัวเลขเลย</li>
   </ul>
   <div class="note"><b>หมายเหตุ</b>ไฟล์ Pending Order ไม่มีชื่อผู้ขาย จึงยังสรุปตามผู้ขายไม่ได้ · ยอดเบิกรายเดือนเริ่มเก็บตั้งแต่การซิงค์ Shipment ครั้งแรกหลัง Deploy · Admin กด <span class="ui">↻ คำนวณใหม่</span> ได้ทุกเมื่อ</div>
+</section>
+<section id="ai">
+  <h2><span class="no">14.3</span>ผู้ช่วย AI <span class="role r-a">ADMIN</span></h2>
+  <p class="lead">เมนู <span class="ui">ผู้ช่วย AI</span> (ใต้ งานของฉัน) ใช้ <b>Google Gemini API</b> · ตอนนี้ใช้ได้เฉพาะ Admin · ภายหลังเปิดให้ผู้ใช้ที่เลือกได้ · ข้อมูลที่ใช้ตอบถูกส่งไปประมวลผลที่ Google และ <b>คำตอบจาก AI อาจผิดได้ ตรวจตัวเลขก่อนใช้ทุกครั้ง</b></p>
+  <ol class="steps">
+    <li><div><b>💬 ถามข้อมูล</b>: พิมพ์คำถามภาษาธรรมดา เช่น "CODE ไหนใกล้หมดที่ต้องใช้กับ PP1048B" หรือ "สรุปสถานะใบสั่งที่ค้างเกิน 30 วัน" · AI ดึงข้อมูลจริงจาก Item stock, Item 360, Stock Alert, ติดตามใบสั่ง, Project 360, เคสแจ้งปัญหา และพยากรณ์ของขาด (ใต้คำตอบบอกว่าดูข้อมูลส่วนไหน) · ถามต่อเนื่องได้ (จำ 6 คำถามล่าสุด) · Enter = ส่ง, Shift+Enter = ขึ้นบรรทัดใหม่</div></li>
+    <li><div><b>🎫 ช่วยตอบเคส</b>: เลือกเคส → <span class="ui">🤖 วิเคราะห์เคส</span> ได้สรุปปัญหา สาเหตุที่น่าจะเป็น ขั้นตอนที่แนะนำ เคสเก่าที่แก้แล้วและคล้ายกัน และร่างข้อความตอบผู้แจ้ง (กดคัดลอกไปวางในแชทของเคส · ตรวจก่อนส่ง) · อีเมลผู้แจ้งไม่ถูกส่งให้ AI</div></li>
+    <li><div><b>📦 สรุป Stock Alert</b>: สรุปเป็นข้อความสั้นสำหรับส่งหัวหน้า — ภาพรวม รายการที่ต้องสั่งก่อนพร้อมเหตุผล (คงเหลือเทียบ Min, Lead time, ของที่กำลังเข้า) และข้อแนะนำ</div></li>
+  </ol>
+  <h3>🔑 ตั้งค่า (Admin): ตั้งค่าระบบ → ⚙ อื่น ๆ → 🤖 ผู้ช่วย AI (Gemini API)</h3>
+  <ul>
+    <li>สร้าง API Key ที่ Google AI Studio (aistudio.google.com → Get API key) แล้ววางในช่อง <span class="ui">API Key</span> → <span class="ui">💾 บันทึก Key</span> → <span class="ui">🔌 ทดสอบการเชื่อมต่อ</span></li>
+    <li><b>Key เก็บใน Script Properties ฝั่งเซิร์ฟเวอร์เท่านั้น</b> ไม่อยู่ในชีต โค้ด หรือ GitHub หน้าเว็บเห็นแค่ 4 ตัวท้าย · <b>ห้ามวาง Key ในแชท อีเมล หรือไฟล์</b> · ถ้า Key หลุด ให้ลบ Key ใน AI Studio แล้วสร้างใหม่</li>
+    <li><span class="ui">โหลดรายชื่อรุ่น</span> แสดงรุ่นที่ Key นี้ใช้ได้ (ค่าเริ่มต้น gemini-2.5-flash: เร็วและถูก · รุ่น Pro ตอบละเอียดกว่าแต่ช้าและแพงกว่า)</li>
+    <li><b>จำกัดต่อคนต่อวัน</b> (ไม่นับ Admin) และ <b>ความยาวคำตอบสูงสุด</b> · การใช้งานวันนี้ / เดือนนี้ / tokens แสดงใต้การ์ด · บันทึกละเอียดในชีต <code>AiLog</code></li>
+    <li><b>เปิดให้ผู้ใช้ที่เลือก</b>: ติ๊ก <span class="ui">ให้ผู้ใช้ที่เลือกใช้ได้ด้วย</span> แล้วไปที่ ☰ เมนู → 👥 เมนูรายผู้ใช้ → เปิดเมนู "ผู้ช่วย AI" ให้คนนั้น · AI เห็นเฉพาะข้อมูลที่คนนั้นมีสิทธิ์ (ราคาตามสิทธิ์ดูราคา)</li>
+  </ul>
+  <div class="note"><b>หมายเหตุ</b>"Gemini Live" คือการคุยด้วยเสียง/วิดีโอแบบเรียลไทม์ผ่าน WebSocket ซึ่ง Apps Script รองรับไม่ได้ ระบบจึงใช้ Gemini API แบบข้อความ (Key เดียวกันจาก AI Studio) · ค่าใช้จ่ายคิดตาม tokens ที่ Google (มีโควตาฟรีจำกัด) · ถ้าขึ้น 429 = เกินโควตา รอสักครู่หรือเพิ่มโควตาใน AI Studio</div>
 </section>
 <section id="settings">
   <h2><span class="no">15</span>ตั้งค่าระบบและการซิงค์ <span class="role r-a">ADMIN</span></h2>
