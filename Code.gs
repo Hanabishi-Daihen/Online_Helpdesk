@@ -931,7 +931,7 @@ function syncMutex_(lastKey, why, fn) {
 // ── sync failure alert: the same source failing twice in a row → one e-mail to Admin, and one more when it works again ──
 // SYNC_FAIL = { KEY: { n, first, msg, mailed } } · SYNC_ALERT_TO = recipients (blank = Settings → อีเมล Admin, '-' = off)
 var SYNC_ALERT_NAMES = { STOCK_SYNC_LAST: 'Item stock', PO_SYNC_LAST: 'Pending Order', SCHED_SYNC_LAST: 'ตารางงานผลิต', RT_SYNC_LAST: 'Readtime',
-  DOC_SYNC_LAST: 'เอกสาร (Doc)', SHIP_SYNC_LAST: 'Shipment (Estimate Cost)' }, SYNC_ALERT_N = 2;
+  DOC_SYNC_LAST: 'เอกสาร (Doc)', SHIP_SYNC_LAST: 'Shipment (Estimate Cost)', LODDWG_SYNC_LAST: 'ฐานข้อมูลแบบ (Dwg)' }, SYNC_ALERT_N = 2;
 function syncFailAll_() { try { return JSON.parse(schedProp_('SYNC_FAIL') || '{}') || {}; } catch (e) { return {}; } }
 function syncAlertTo_() { var v = String(schedProp_('SYNC_ALERT_TO') || '').trim(); if (v === '-') return []; var L = emailList_(v); return L.length ? L : emails_('adminEmails'); }
 function syncAlert_(key, info) {

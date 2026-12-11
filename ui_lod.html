@@ -8,7 +8,7 @@ zqLodNext=r=>{r=String(r||"").trim();return!r||r==="-"?"A":/^[A-Y]$/i.test(r)?St
 zqLodDays=s=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(s||""));if(!m)return null;const n=new Date();return Math.round((new Date(+m[3],m[2]-1,+m[1])-new Date(n.getFullYear(),n.getMonth(),n.getDate()))/864e5)},
 zqLodB64=buf=>{const u=new Uint8Array(buf);let s="";for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)},
 zqLodUnB64=b=>{const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u.buffer},
-zqLodRows=(cfg,base,hasWir,old)=>{const dn=cfg.dist.map(x=>x.n).join(),mk=k=>{const o=old&&old.find(x=>x.k===k);return o?{...o,dist:cfg.dist.map((d,j)=>o.dist&&o.dist[j]!=null&&o.dn===dn?o.dist[j]:k==="sch"?d.s:d.o),dn}:{k,title:cfg[k].title,dwg:base?"CD-"+base+(cfg[k].suf?"-"+cfg[k].suf:""):"",rev:"-",dist:cfg.dist.map(d=>k==="sch"?d.s:d.o),dn}};return hasWir?[mk("sch"),mk("wir")]:[mk("sch")]},
+zqLodRows=(cfg,base,F,old)=>{const dn=cfg.dist.map(x=>x.n).join();return cfg.parts.filter(p=>(F[p.id]||[]).length).map(p=>{const o=old&&old.find(x=>x.k===p.id);return o?{...o,dist:cfg.dist.map((d,j)=>o.dn===dn&&o.dist&&o.dist[j]!=null?o.dist[j]:p.q[j]),dn}:{k:p.id,title:p.title,dwg:base?"CD-"+base+(p.suf?"-"+p.suf:""):"",rev:"-",dist:p.q.slice(),dn}})},
 /* drawing surfaces: the same page code draws into the PDF (pdf-lib) and onto canvases (preview — a blob: PDF in an iframe is blocked inside Apps Script) */
 zqLodPdfS=async(L,doc)=>{const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold),C=c=>L.rgb(c[0],c[1],c[2]);
   return{page(){const p=doc.addPage([zqLodW,zqLodH]);return{tw:(s,z,b)=>(b?B:F).widthOfTextAtSize(s,z),text:(s,x,y,z,b,c)=>p.drawText(s,{x,y,size:z,font:b?B:F,color:C(c)}),
@@ -66,118 +66,177 @@ zqLodFile=async f=>{if(!/\.pdf$/i.test(f.name)&&f.type!=="application/pdf")throw
 zqLodIn=(lbl,val,set,o)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64",...(o&&o.st||{})}},lbl,zqE("input",{className:"zq-em-in",value:val||"","aria-label":lbl,style:{fontSize:13,borderColor:zqLodOk(val)?void 0:"#e11d48"},onChange:e=>set(e.target.value),...(o&&o.p||{})})),
 zqLodCfg=({d,onSaved})=>{const[c,setC]=Q.useState(()=>JSON.parse(JSON.stringify(d.cfg))),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null);
   const up=f=>setC(x=>{const y=JSON.parse(JSON.stringify(x));f(y);return y});
+  const th=(h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"4px 6px",color:"#6c6a64",fontWeight:500,whiteSpace:"nowrap"}},h),td=(k,...x)=>zqE("td",{key:k,style:{padding:"3px 6px",verticalAlign:"top"}},...x);
+  const inp=(lbl,val,set,w,o)=>zqE("input",{className:"zq-em-in","aria-label":lbl,value:val==null?"":val,style:{width:w,fontSize:13,borderColor:o&&o.en&&!zqLodOk(val)?"#e11d48":void 0},onChange:e=>set(e.target.value),...(o&&o.p||{})});
   const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":"ค่าเริ่มต้น "+l,value:c.sign[k]||"",onChange:e=>up(y=>{y.sign[k]=e.target.value})},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
+  const mvP=(i,dl)=>up(y=>{const j=i+dl;if(j<0||j>=y.parts.length)return;[y.parts[i],y.parts[j]]=[y.parts[j],y.parts[i]]});
+  const box=(t,sub,...k)=>zqE("div",{style:{border:"1px solid #f0ebe3",borderRadius:12,padding:".6rem .8rem",minWidth:0}},zqE("b",{style:{fontSize:13}},t),sub?zqE("small",{className:"zq-muted",style:{display:"block"}},sub):null,...k);
+  const save=()=>{setBusy(!0);setMsg(null);wl("lodSaveCfg",nl,{dist:c.dist.map(x=>({n:x.n})),parts:c.parts.map(p=>({...p,q:p.q.map(Number)})),sign:c.sign,groups:c.groups,main:c.main}).then(r=>{setBusy(!1);onSaved(r);setMsg({k:"ok",t:"✓ บันทึกแล้ว"+(r.regroup?" — เปลี่ยนกลุ่มแบบแล้ว กด ⟳ ซิงค์ฐานข้อมูลแบบ เพื่อโหลดกลุ่มใหม่":"")})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
   return zqE("details",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-cfg":"1"},zqE("summary",{style:{cursor:"pointer",fontWeight:600}},"⚙ ตั้งค่า List of Drawing (ค่าเริ่มต้น)"),
-    zqE("div",{style:{display:"grid",gap:14,marginTop:12}},
-      zqE("div",{},zqE("b",{style:{fontSize:13}},"หน่วยงานที่รับเอกสาร (Distribution) — จำนวนชุด"),
-        zqE("table",{style:{fontSize:13,marginTop:6,borderCollapse:"collapse"}},zqE("thead",{},zqE("tr",{},["หน่วยงาน","Schematic","แบบอื่น (Wiring)",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"4px 8px",color:"#6c6a64",fontWeight:500}},h)))),
-          zqE("tbody",{},c.dist.map((x,i)=>zqE("tr",{key:i},zqE("td",{style:{padding:"3px 8px"}},zqE("input",{className:"zq-em-in","aria-label":"ชื่อหน่วยงาน "+(i+1),style:{width:100},value:x.n,maxLength:12,onChange:e=>up(y=>{y.dist[i].n=e.target.value})})),
-            ["s","o"].map(k=>zqE("td",{key:k,style:{padding:"3px 8px"}},zqE("input",{className:"zq-em-in",type:"number",min:0,max:20,"aria-label":(k==="s"?"Schematic ":"แบบอื่น ")+x.n,style:{width:70},value:x[k],onChange:e=>up(y=>{y.dist[i][k]=e.target.value})}))),
-            zqE("td",{},c.dist.length>1?zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+x.n,onClick:()=>up(y=>{y.dist.splice(i,1)})},"✕"):null))))),
-        c.dist.length<8?zqE("button",{type:"button",className:"zq-chip",style:{marginTop:6},onClick:()=>up(y=>{y.dist.push({n:"",s:0,o:0})})},"＋ เพิ่มหน่วยงาน"):null),
-      zqE("div",{},zqE("b",{style:{fontSize:13}},"ผู้ลงนาม (ใส่ชื่อให้อัตโนมัติ)"),zqE("small",{className:"zq-muted",style:{display:"block"}},"เลือกจากชื่อแสดงของบัญชี Admin · เว้นว่าง = เซ็นมือ"),
+    zqE("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:14,marginTop:12}},
+      box("หน่วยงานที่รับเอกสาร (Distribution)","สูงสุด 8 หน่วยงาน · จำนวนชุดของแต่ละส่วนตั้งในตารางถัดไป",
+        zqE("div",{style:{display:"flex",gap:6,flexWrap:"wrap",marginTop:6}},c.dist.map((x,i)=>zqE("span",{key:i,style:{display:"inline-flex",gap:3,alignItems:"center"}},inp("ชื่อหน่วยงาน "+(i+1),x.n,t=>up(y=>{y.dist[i].n=t}),90,{en:1,p:{maxLength:12}}),
+          c.dist.length>1?zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบหน่วยงาน "+x.n,onClick:()=>up(y=>{y.dist.splice(i,1);y.parts.forEach(p=>p.q.splice(i,1))})},"✕"):null)),
+          c.dist.length<8?zqE("button",{type:"button",className:"zq-chip",onClick:()=>up(y=>{y.dist.push({n:""});y.parts.forEach(p=>p.q.push(0))})},"＋ เพิ่มหน่วยงาน"):null)),
+      box("ส่วนของแบบที่แนบ (ส่วนละ 1 แถวใน Contents / List of Drawing)","เพิ่ม / ลด / เรียงลำดับ / แก้ชื่อได้ (สูงสุด 8 ส่วน) · ชื่อที่แสดงบนเว็บพิมพ์ไทยได้ · Title และตัวท้ายเลขแบบลงใน PDF ต้องเป็นภาษาอังกฤษ · \"หลายไฟล์\" = แนบกี่ไฟล์ก็ได้ รวมเป็นแถวเดียว · \"ต้องแนบ\" = ขาดไม่ได้",
+        zqE("div",{style:{overflowX:"auto"}},zqE("table",{"data-lod-parts":"1",style:{fontSize:13,marginTop:6,borderCollapse:"collapse"}},zqE("thead",{},zqE("tr",{},["#","ชื่อที่แสดงบนเว็บ","Title (ใน PDF)","ตัวท้าย","หลายไฟล์","ต้องแนบ"].concat(c.dist.map(x=>x.n||"?"),[""]).map(th))),
+          zqE("tbody",{},c.parts.map((p,i)=>zqE("tr",{key:p.id||i},td(0,String(i+1)),td(1,inp("ชื่อส่วนที่ "+(i+1),p.label,t=>up(y=>{y.parts[i].label=t}),200)),td(2,inp("Title ส่วนที่ "+(i+1),p.title,t=>up(y=>{y.parts[i].title=t}),190,{en:1})),
+            td(3,inp("ตัวท้ายเลขแบบ ส่วนที่ "+(i+1),p.suf,t=>up(y=>{y.parts[i].suf=t}),56,{en:1})),
+            td(4,zqE("input",{type:"checkbox","aria-label":"หลายไฟล์ ส่วนที่ "+(i+1),checked:!!p.multi,onChange:e=>up(y=>{y.parts[i].multi=e.target.checked})})),
+            td(5,zqE("input",{type:"checkbox","aria-label":"ต้องแนบ ส่วนที่ "+(i+1),checked:!!p.req,onChange:e=>up(y=>{y.parts[i].req=e.target.checked})})),
+            ...p.q.map((q,j)=>td("q"+j,zqE("input",{className:"zq-em-in",type:"number",min:0,max:20,"aria-label":(c.dist[j].n||"หน่วยงาน "+(j+1))+" ส่วนที่ "+(i+1),style:{width:56},value:q,onChange:e=>up(y=>{y.parts[i].q[j]=e.target.value})}))),
+            td("x",zqE("span",{style:{display:"inline-flex",gap:3}},zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนขึ้น ส่วนที่ "+(i+1),disabled:i===0,onClick:()=>mvP(i,-1)},"↑"),zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนลง ส่วนที่ "+(i+1),disabled:i===c.parts.length-1,onClick:()=>mvP(i,1)},"↓"),
+              c.parts.length>1?zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบส่วนที่ "+(i+1),onClick:()=>up(y=>{y.parts.splice(i,1)})},"✕"):null))))))),
+        c.parts.length<8?zqE("button",{type:"button",className:"zq-chip",style:{marginTop:6},onClick:()=>up(y=>{y.parts.push({id:"p"+Date.now().toString(36).slice(-5),label:"",title:"",suf:"",multi:!0,req:!1,q:y.dist.map(()=>0)})})},"＋ เพิ่มส่วน"):null,
+        zqE("small",{className:"zq-muted",style:{display:"block",marginTop:4}},"ส่วนแรก = หัวเรื่องและ Ref. No. ของหน้า Cover · ประวัติที่บันทึกไว้แล้วยังดึงกลับมาได้ (ไฟล์ของส่วนที่ถูกลบจะไปอยู่ในส่วนสุดท้าย)")),
+      box("ผู้ลงนาม (ใส่ชื่อให้อัตโนมัติ)","เลือกจากชื่อแสดงของบัญชี Admin · เว้นว่าง = เซ็นมือ",
         zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:6}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))),
-      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10}},
-        zqLodIn("ชื่อแถว Schematic",c.sch.title,t=>up(y=>{y.sch.title=t})),zqLodIn("ตัวท้ายเลขแบบ Schematic",c.sch.suf,t=>up(y=>{y.sch.suf=t})),
-        zqLodIn("ชื่อแถว Wiring",c.wir.title,t=>up(y=>{y.wir.title=t})),zqLodIn("ตัวท้ายเลขแบบ Wiring",c.wir.suf,t=>up(y=>{y.wir.suf=t}))),
-      zqE("div",{style:{display:"flex",gap:8,alignItems:"center"}},zqE("button",{type:"button",className:"zq-em-save",disabled:busy,onClick:()=>{setBusy(!0);setMsg(null);wl("lodSaveCfg",nl,{...c,dist:c.dist.map(x=>({n:x.n,s:Number(x.s),o:Number(x.o)}))}).then(r=>{setBusy(!1);setC(JSON.parse(JSON.stringify(r)));onSaved(r);setMsg({k:"ok",t:"✓ บันทึกแล้ว"})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})}},busy?"กำลังบันทึก...":"💾 บันทึกค่าเริ่มต้น"),
+      box("กลุ่มแบบในฐานข้อมูล (Dwg)","Category ที่ขึ้นต้นด้วยรหัสกลุ่ม = โปรเจกต์นั้นมี List of Drawing ของกลุ่มนั้นแล้ว · ติ๊ก \"เก็บ\" = ซิงค์เก็บไว้ดู · กลุ่มหลัก = ใช้นับว่าทำแล้ว / ยังไม่ทำ ในภาพรวม · เปลี่ยนกลุ่มแล้วต้องซิงค์ใหม่",
+        zqE("table",{"data-lod-groups":"1",style:{fontSize:13,marginTop:6,borderCollapse:"collapse"}},zqE("thead",{},zqE("tr",{},["เก็บ","กลุ่มหลัก","รหัส","ชื่อ",""].map(th))),
+          zqE("tbody",{},c.groups.map((g,i)=>zqE("tr",{key:i},td(0,zqE("input",{type:"checkbox","aria-label":"เก็บกลุ่ม "+g.id,checked:!!g.on||c.main===g.id,disabled:c.main===g.id,onChange:e=>up(y=>{y.groups[i].on=e.target.checked})})),
+            td(1,zqE("input",{type:"radio",name:"zq-lod-main","aria-label":"กลุ่มหลัก "+g.id,checked:c.main===g.id,onChange:()=>up(y=>{y.main=g.id;y.groups[i].on=!0})})),
+            td(2,inp("รหัสกลุ่ม "+(i+1),g.id,t=>up(y=>{const o=y.groups[i].id;y.groups[i].id=t.toUpperCase();if(y.main===o)y.main=t.toUpperCase()}),64,{p:{maxLength:6}})),td(3,inp("ชื่อกลุ่ม "+(i+1),g.name,t=>up(y=>{y.groups[i].name=t}),170)),
+            td(4,c.groups.length>1&&c.main!==g.id?zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบกลุ่ม "+g.id,onClick:()=>up(y=>{y.groups.splice(i,1)})},"✕"):null))))),
+        c.groups.length<12?zqE("button",{type:"button",className:"zq-chip",style:{marginTop:6},onClick:()=>up(y=>{y.groups.push({id:"",name:"",on:!0})})},"＋ เพิ่มกลุ่ม"):null),
+      zqE("div",{style:{display:"flex",gap:8,alignItems:"center"}},zqE("button",{type:"button",className:"zq-em-save",disabled:busy,onClick:save},busy?"กำลังบันทึก...":"💾 บันทึกค่าเริ่มต้น"),
         msg?zqE("span",{className:"zq-em-msg "+msg.k},msg.t):null)))},
-/* 📋 every project of the Production Schedule: delivery + whether / when its List of Drawing was issued */
-zqLodOver=({d,onOpen})=>{const[f,setF]=zqKeep("lod.f","all"),[q,setQ]=Q.useState(""),[past,setPast]=zqKeep("lod.past",!1),done=d.done||{};
-  const L=d.projects.map(p=>({...p,days:zqLodDays(p.delivery),lod:done[p.base]||null})).filter(p=>(f==="all"||f==="todo"&&!p.lod||f==="done"&&p.lod)&&(past||p.days==null||p.days>=0)&&(!q||(p.base+" "+p.serial+" "+p.customer+" "+p.purchaser).toUpperCase().indexOf(q.toUpperCase())>=0))
+/* ── ตั้งค่า: ซิงค์ฐานข้อมูลแบบ (Dwg) จาก OneDrive — also in ตั้งค่าระบบ → ☁ แหล่งข้อมูล OneDrive ── */
+zqLodDwgSync=({onDone:done})=>{const[cfg,setCfg]=Q.useState(null),[url,setUrl]=Q.useState(""),[hrs,setHrs]=Q.useState(0),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[open,setOpen]=Q.useState(!1);
+  Q.useEffect(()=>{wl("getLodDwgSource",nl).then(r=>{setCfg(r);setUrl(r.url||"");setHrs(r.hours||0);r.url||setOpen(!0)}).catch(e=>setMsg({k:"err",t:zqTh(e&&e.message||e)}))},[]);
+  const save=()=>{setBusy("save");wl("setLodDwgSource",nl,url.trim(),Number(hrs)).then(r=>{setCfg(r);setBusy("");setMsg({k:"ok",t:"บันทึกการตั้งค่าแล้ว"})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const sync=()=>{setBusy("sync");setMsg({k:"info",t:"กำลังดาวน์โหลดและอ่านไฟล์ Dwg (ไฟล์ใหญ่อาจใช้ 1–2 นาที)..."});wl("syncLodDwgNow",nl).then(r=>{setBusy("");setCfg(c0=>({...(c0||{}),last:r}));setMsg({k:r.ok?"ok":"err",t:(r.ok?"✓ ":"✗ ")+r.msg});r.ok&&done&&done()}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const L=cfg&&cfg.last,dirty=cfg&&(url.trim()!==(cfg.url||"")||Number(hrs)!==(cfg.hours||0));
+  return zqE("section",{className:"zq-ss","data-lod-dwgsync":"1"},zqE("div",{className:"zq-ss-h"},zqE("button",{type:"button",className:"zq-ss-t",onClick:()=>setOpen(!open),"aria-expanded":open},zqE("b",{},"☁ ซิงค์ฐานข้อมูลแบบ (Dwg · List of Drawing) จาก OneDrive"),zqE("small",{className:L?L.ok?"ok":"bad":""},!cfg?"กำลังโหลด...":!cfg.url?"ยังไม่ได้ตั้งค่าลิงก์":L?(L.ok?"✓ ":"✗ ")+"ล่าสุด "+L.time+" · "+L.msg:"ยังไม่เคยซิงค์"),zqE("span",{className:"zq-muted"},open?"▲":"▼")),
+    zqE("button",{type:"button",className:"zq-em-save",disabled:!!busy||!cfg||!cfg.url,onClick:sync},busy==="sync"?"กำลังซิงค์...":"⟳ ซิงค์ตอนนี้")),
+    open?zqE("div",{className:"zq-ss-b"},zqE("div",{className:"zq-em-f"},zqE("label",{},"ลิงก์แชร์ไฟล์ Dwg (.csv) ใน OneDrive (\"Anyone with the link\")"),zqE("input",{className:"zq-em-in","aria-label":"ลิงก์ไฟล์ Dwg",value:url,placeholder:"https://daihenelectric-my.sharepoint.com/:x:/g/personal/...",onChange:e=>setUrl(e.target.value)})),
+      zqE("div",{className:"zq-row",style:{alignItems:"flex-end"}},zqE("div",{className:"zq-em-f"},zqE("label",{},"ซิงค์อัตโนมัติ"),zqE("select",{className:"zq-em-in","aria-label":"ซิงค์ Dwg อัตโนมัติ",style:{width:200},value:hrs,onChange:e=>setHrs(Number(e.target.value))},zqSyncOpts(hrs).map(([v,l])=>zqE("option",{key:v,value:v},l)))),zqE("button",{type:"button",className:"zq-chip",disabled:!!busy||!dirty,onClick:save},busy==="save"?"กำลังบันทึก...":"บันทึกการตั้งค่า")),
+      zqE("p",{className:"zq-muted"},"ไฟล์ .csv ของตาราง Dwg — หัวคอลัมน์: ID, Project, Category, DwgNo, Revision, Title, Date, Show · เก็บเฉพาะกลุ่มที่เลือกใน List of Drawing → ⚙ ตั้งค่า (ตอนนี้: "+(cfg&&cfg.groups?cfg.groups.join(", "):"E04")+") · แถวที่ Show = False ไม่นับ · ถ้าไฟล์ไม่เปลี่ยน รอบอัตโนมัติจะข้าม · ใช้ได้เฉพาะ Admin")):null,
+    msg?zqE("div",{className:"zq-em-msg "+msg.k,style:{padding:".2rem .1rem"}},msg.t):null)},
+/* 📋 every project of the Production Schedule: delivery + the official Dwg database (main group, e.g. E04) + what was issued here */
+zqLodDb=(d,base)=>{const S=d.dwg&&d.dwg.sum&&d.dwg.sum[base],m=d.cfg.main;return S&&S.g&&S.g[m]?{n:S.g[m][0],date:S.g[m][1],s:S.s,g:S.g}:S?{n:0,g:S.g||{}}:null},
+zqLodOver=({d,onOpen,onSynced})=>{const[f,setF]=zqKeep("lod.f","all"),[q,setQ]=Q.useState(""),[past,setPast]=zqKeep("lod.past",!1),done=d.done||{},m=d.cfg.main,on=d.cfg.groups.filter(g=>g.on&&g.id!==m).map(g=>g.id),hasDb=!!(d.dwg&&(d.dwg.has||d.dwg.last));
+  const A=d.projects.map(p=>{const db=zqLodDb(d,p.base),lod=done[p.base]||null;return{...p,days:zqLodDays(p.delivery),lod,db,ok:!!(db&&db.n)||!!lod}});
+  const L=A.filter(p=>(f==="all"||f==="todo"&&!p.ok||f==="done"&&p.ok)&&(past||p.days==null||p.days>=0)&&(!q||(p.base+" "+p.serial+" "+p.customer+" "+p.purchaser).toUpperCase().indexOf(q.toUpperCase())>=0))
     .sort((a,b)=>(a.days==null?1e9:a.days)-(b.days==null?1e9:b.days)||a.base.localeCompare(b.base));
-  const nT=d.projects.filter(p=>!done[p.base]).length,nD=d.projects.length-nT;
-  return zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-over":"1"},
-    zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}},[["all","ทั้งหมด "+d.projects.length],["todo","ยังไม่ทำ "+nT],["done","ทำแล้ว "+nD]].map(([k,l])=>zqE("button",{key:k,type:"button",className:"zq-chip","aria-pressed":f===k,style:f===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setF(k)},l)),
+  const nT=A.filter(p=>!p.ok).length,nD=A.length-nT,gn=id=>(d.cfg.groups.find(g=>g.id===id)||{}).name||"";
+  const cell={padding:"6px 8px",verticalAlign:"top"};
+  return zqE("div",{className:"space-y-4"},
+    !hasDb?zqE("div",{className:"zq-em-msg info"},"ยังไม่ได้เชื่อมฐานข้อมูลแบบ (Dwg) — วางลิงก์ไฟล์ .csv ด้านล่างแล้วกด ⟳ ซิงค์ เพื่อให้ภาพรวมรู้ว่าโปรเจกต์ไหนมี List of Drawing กลุ่ม "+m+" แล้ว"):null,
+    zqE(zqLodDwgSync,{onDone:onSynced}),
+    zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-over":"1"},
+    zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}},[["all","ทั้งหมด "+A.length],["todo","ยังไม่ทำ "+nT],["done","ทำแล้ว "+nD]].map(([k,l])=>zqE("button",{key:k,type:"button",className:"zq-chip","aria-pressed":f===k,style:f===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setF(k)},l)),
       zqE("input",{className:"zq-em-in","aria-label":"ค้นหาโปรเจกต์",placeholder:"ค้นหา เลขโปรเจกต์ / ลูกค้า",value:q,style:{width:220},onChange:e=>setQ(e.target.value)}),
       zqE("label",{style:{fontSize:12,display:"inline-flex",gap:4,alignItems:"center"}},zqE("input",{type:"checkbox",checked:past,onChange:e=>setPast(e.target.checked)}),"แสดงที่ส่งมอบแล้ว")),
-    zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:640}},
-      zqE("thead",{},zqE("tr",{},["โปรเจกต์","ลูกค้า","ส่งมอบ (ตารางการผลิต)","List of Drawing",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
-      zqE("tbody",{},L.slice(0,300).map(p=>zqE("tr",{key:p.base,"data-lod-proj":p.base,style:{borderBottom:"1px solid #f0ebe3"}},
-        zqE("td",{style:{padding:"6px 8px"}},zqE("b",{},p.base),zqE("div",{className:"zq-muted",style:{fontSize:11}},p.serial+(p.rating?" · "+p.rating:""))),
-        zqE("td",{style:{padding:"6px 8px"}},p.customer||p.purchaser||"-"),
-        zqE("td",{style:{padding:"6px 8px",whiteSpace:"nowrap"}},p.delivery||"-",p.days!=null?zqE("div",{style:{fontSize:11,color:p.days<0?"#6c6a64":p.days<=30&&!p.lod?"#b91c1c":"#6c6a64"}},p.days<0?"ส่งแล้ว "+-p.days+" วัน":"อีก "+p.days+" วัน"):null),
-        zqE("td",{style:{padding:"6px 8px"}},p.lod?zqE("span",{},zqE("b",{style:{color:"#065f46"}},"✓ Rev "+(p.lod.rev||"-")),zqE("div",{className:"zq-muted",style:{fontSize:11}},p.lod.time+" · "+p.lod.who+(p.lod.n>1?" · ออก "+p.lod.n+" ครั้ง":""))):zqE("span",{style:{color:p.days!=null&&p.days>=0&&p.days<=30?"#b91c1c":"#6c6a64"}},"ยังไม่ทำ")),
-        zqE("td",{style:{padding:"6px 8px",textAlign:"right"}},zqE("button",{type:"button",className:p.lod?"zq-chip":"zq-em-save","aria-label":(p.lod?"Rev ใหม่ ":"ทำ ")+p.base,onClick:()=>onOpen(p.base,!!p.lod)},p.lod?"↻ Rev ใหม่":"ทำ")))))),
-      !L.length?zqE("p",{className:"zq-muted"},"ไม่มีโปรเจกต์ตามตัวกรอง"):null))},
-zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("lod.tab","make"),[pj,setPj]=Q.useState(""),[v,setV]=Q.useState(null),[sch,setSch]=Q.useState(null),[wir,setWir]=Q.useState([]),[rows,setRows]=Q.useState([]),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[hist,setHist]=Q.useState(null),[from,setFrom]=Q.useState(null);
-  Q.useEffect(()=>{wl("lodInit",nl).then(setD).catch(e=>setErr(zqTh(e&&e.message||e)))},[]);
-  const cfg=d&&d.cfg,base=(/^PP\d{4}[A-Z]/i.exec(pj.trim())||[""])[0].toUpperCase();
-  Q.useEffect(()=>{if(cfg)setRows(o=>zqLodRows(cfg,base,wir.length>0,o))},[cfg,wir.length>0]);
-  const fresh=(b,P)=>({ref:"CD-"+b+(cfg.sch.suf?"-"+cfg.sch.suf:""),rev:"-",serial:P.serial,date:zqLodToday(),title:cfg.sch.title,purchaser:P.purchaser,rating:P.rating,product:cfg.product,customer:P.customer,project:P.serial,issue:zqLodToday(),lref:"",sign:{...cfg.sign}});
-  /* rec → page state; files come back from Drive. next = true: a new Rev (cover Rev + 1, today's dates) */
+    zqE("small",{className:"zq-muted",style:{display:"block",marginBottom:6}},"ทำแล้ว = มีแบบกลุ่ม "+m+(gn(m)?" "+gn(m):"")+" ในฐานข้อมูล Dwg หรือออกจากหน้านี้แล้ว · ตัวแดง = ส่งมอบภายใน 30 วันแต่ยังไม่ทำ"),
+    zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:720}},
+      zqE("thead",{},zqE("tr",{},["โปรเจกต์","ลูกค้า","ส่งมอบ (ตารางการผลิต)","ฐานข้อมูลแบบ ("+m+")","ออกจากหน้านี้",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
+      zqE("tbody",{},L.slice(0,300).map(p=>{const hot=p.days!=null&&p.days>=0&&p.days<=30&&!p.ok;return zqE("tr",{key:p.base,"data-lod-proj":p.base,style:{borderBottom:"1px solid #f0ebe3"}},
+        zqE("td",{style:cell},zqE("b",{},p.base),zqE("div",{className:"zq-muted",style:{fontSize:11}},p.serial+(p.rating?" · "+p.rating:""))),
+        zqE("td",{style:cell},p.customer||p.purchaser||"-"),
+        zqE("td",{style:{...cell,whiteSpace:"nowrap"}},p.delivery||"-",p.days!=null?zqE("div",{style:{fontSize:11,color:hot?"#b91c1c":"#6c6a64"}},p.days<0?"ส่งแล้ว "+-p.days+" วัน":"อีก "+p.days+" วัน"):null),
+        zqE("td",{style:cell,"data-lod-db":"1"},p.db&&p.db.n?zqE("span",{},zqE("b",{style:{color:"#065f46",whiteSpace:"nowrap"}},"✓ "+p.db.n+" แบบ"+(p.db.s?" · "+p.db.s[0].replace(/^.*-/,"")+" Rev "+(p.db.s[1]||"-"):"")),p.db.date?zqE("div",{className:"zq-muted",style:{fontSize:11}},"ล่าสุด "+p.db.date):null):zqE("span",{style:{color:hot?"#b91c1c":"#6c6a64"}},hasDb?"ยังไม่มี":"—"),
+          on.length&&p.db?zqE("div",{style:{display:"flex",gap:4,flexWrap:"wrap",marginTop:2}},on.filter(g=>p.db.g[g]).map(g=>zqE("small",{key:g,title:gn(g),style:{fontSize:10,padding:"0 5px",borderRadius:6,background:"#f0ebe3"}},g+" ✓"+p.db.g[g][0]))):null),
+        zqE("td",{style:cell},p.lod?zqE("span",{},zqE("b",{},"Rev "+(p.lod.rev||"-")),zqE("div",{className:"zq-muted",style:{fontSize:11}},p.lod.time+" · "+p.lod.who+(p.lod.n>1?" · ออก "+p.lod.n+" ครั้ง":""))):zqE("span",{className:"zq-muted"},"—")),
+        zqE("td",{style:{...cell,textAlign:"right"}},zqE("button",{type:"button",className:p.ok?"zq-chip":"zq-em-save","aria-label":(p.lod?"Rev ใหม่ ":"ทำ ")+p.base,onClick:()=>onOpen(p.base,!!p.lod)},p.lod?"↻ Rev ใหม่":"ทำ")))}))),
+      !L.length?zqE("p",{className:"zq-muted"},"ไม่มีโปรเจกต์ตามตัวกรอง"):L.length>300?zqE("p",{className:"zq-muted"},"แสดง 300 จาก "+L.length+" โปรเจกต์ — ค้นหาเพื่อดูโปรเจกต์อื่น"):null)))},
+/* 📚 the drawings of one project in the official Dwg database (kept groups) */
+zqLodDbList=({d,rows})=>{const[g,setG]=Q.useState(d.cfg.main),G=[...new Set(rows.map(r=>r.grp))].sort(),R=rows.filter(r=>!g||r.grp===g);
+  return zqE("details",{"data-lod-dblist":"1",style:{marginTop:12,border:"1px solid #f0ebe3",borderRadius:12,padding:".5rem .75rem"}},zqE("summary",{style:{cursor:"pointer",fontSize:13,fontWeight:600}},"📚 แบบในฐานข้อมูล Dwg · "+rows.filter(r=>r.grp===d.cfg.main).length+" แบบ ("+d.cfg.main+")"+(G.length>1?" · ทุกกลุ่มที่เก็บ "+rows.length:"")),
+    G.length>1?zqE("div",{style:{display:"flex",gap:4,flexWrap:"wrap",margin:"6px 0"}},G.concat([""]).map(x=>zqE("button",{key:x||"all",type:"button",className:"zq-chip","aria-pressed":g===x,style:g===x?{background:"#141413",color:"#fff"}:null,onClick:()=>setG(x)},x||"ทุกกลุ่ม"))):null,
+    zqE("div",{style:{overflowX:"auto",maxHeight:320,overflowY:"auto"}},zqE("table",{style:{fontSize:12,borderCollapse:"collapse",width:"100%"}},zqE("thead",{},zqE("tr",{},["Category","DWG No.","Rev","Title","Date"].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"3px 6px",color:"#6c6a64",fontWeight:500,position:"sticky",top:0,background:"#fff"}},h)))),
+      zqE("tbody",{},R.map((r,i)=>zqE("tr",{key:i,style:{borderTop:"1px solid #f5f0e8"}},zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.cat),zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.dwg),zqE("td",{style:{padding:"3px 6px"}},r.rev||"-"),zqE("td",{style:{padding:"3px 6px"}},r.title),zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.date)))))),
+    !R.length?zqE("small",{className:"zq-muted"},"ไม่มีแบบในกลุ่มนี้"):null)},
+zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("lod.tab","make"),[pj,setPj]=Q.useState(""),[v,setV]=Q.useState(null),[fl,setFl]=Q.useState({}),[rows,setRows]=Q.useState([]),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[hist,setHist]=Q.useState(null),[from,setFrom]=Q.useState(null),[db,setDb]=Q.useState(null);
+  const load=()=>wl("lodInit",nl).then(setD).catch(e=>setErr(zqTh(e&&e.message||e)));
+  Q.useEffect(()=>{load()},[]);
+  const cfg=d&&d.cfg,base=(/^PP\d{4}[A-Z]/i.exec(pj.trim())||[""])[0].toUpperCase(),P0=cfg?cfg.parts[0]:null;
+  const has=cfg?cfg.parts.map(p=>(fl[p.id]||[]).length?1:0).join():"";
+  Q.useEffect(()=>{if(cfg)setRows(o=>zqLodRows(cfg,base,fl,o))},[cfg,has]);
+  const all=()=>cfg.parts.reduce((a,p)=>a.concat(fl[p.id]||[]),[]);
+  const fresh=(b,P)=>({ref:"CD-"+b+(P0.suf?"-"+P0.suf:""),rev:"-",serial:P.serial,date:zqLodToday(),title:P0.title,purchaser:P.purchaser,rating:P.rating,product:cfg.product,customer:P.customer,project:P.serial,issue:zqLodToday(),lref:"",sign:{...cfg.sign}});
+  /* rec → page state; files come back from Drive (a part removed in ⚙ since → its files go to the last part). next = true: a new Rev */
   const loadRec=async(rec,next)=>{setBusy("load");setMsg({k:"ok",t:"กำลังดึงไฟล์จาก Drive..."});setPv(null);
-    try{const F=[];for(const f of rec.files||[]){const r=await wl("lodFile",nl,f.id),x=await zqLodLoad(r.name||f.name,zqLodUnB64(r.b64),f.id);x.part=f.part;F.push(x)}
+    try{const F={},ids=cfg.parts.map(p=>p.id),last=ids[ids.length-1];let moved=0;
+      for(const f of rec.files||[]){const r=await wl("lodFile",nl,f.id),x=await zqLodLoad(r.name||f.name,zqLodUnB64(r.b64),f.id),k=ids.indexOf(f.part)>=0?f.part:(moved++,last);x.part=k;(F[k]=F[k]||[]).push(x)}
       const V={...fresh(rec.project,{serial:rec.serial}),...(rec.data.v||{})};V.sign={...cfg.sign,...((rec.data.v||{}).sign||{})};
       if(next){V.rev=zqLodNext(V.rev);V.date=zqLodToday();V.issue=zqLodToday()}
-      const W=F.filter(x=>x.part==="wir");setPj(rec.project);setV(V);setSch(F.find(x=>x.part==="sch")||null);setWir(W);setRows(zqLodRows(cfg,rec.project,W.length>0,rec.data.rows||[]));setFrom({rev:rec.rev,time:rec.time});
-      setMsg({k:"ok",t:next?"✓ ดึง Rev "+(rec.rev||"-")+" แล้ว — แทนที่ไฟล์ที่มี Rev ใหม่ แก้ Rev ของแถวนั้น แล้วกดบันทึก":"✓ ดึงข้อมูลแล้ว"})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
+      setPj(rec.project);setV(V);setFl(F);setRows(zqLodRows(cfg,rec.project,F,rec.data.rows||[]));setFrom({rev:rec.rev,time:rec.time});
+      setMsg({k:"ok",t:(next?"✓ ดึง Rev "+(rec.rev||"-")+" แล้ว — แทนที่ไฟล์ที่มี Rev ใหม่ แก้ Rev ของแถวนั้น แล้วกดบันทึก":"✓ ดึงข้อมูลแล้ว")+(moved?" · "+moved+" ไฟล์มาจากส่วนที่ถูกลบในตั้งค่า (ย้ายไปส่วนสุดท้าย)":"")})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const pick=(b,latest)=>{b=b||base;if(!d||!b)return;const P=d.projects.find(x=>x.base===b)||{base:b,serial:b,purchaser:"",customer:"",rating:""};
-    setPj(b);setV(fresh(b,P));setSch(null);setWir([]);setRows(zqLodRows(cfg,b,!1,null));setFrom(null);setPv(null);setMsg(null);setHist(null);
-    wl("lodHist",nl,b).then(h=>{setHist(h);if(latest&&h.length)loadRec(h[0],!0)}).catch(e=>setMsg({k:"err",t:zqTh(e&&e.message||e)}))};
-  const sv=k=>t=>setV(x=>({...x,[k]:t})),add=async(fs,one,at)=>{setMsg(null);setBusy("file");try{const L=[];for(const f of Array.from(fs||[]))L.push(await zqLodFile(f));
-      if(one)setSch(L[0]?{...L[0],part:"sch"}:null);else if(at!=null)setWir(w=>w.map((x,i)=>i===at&&L[0]?{...L[0],part:"wir"}:x));else setWir(w=>w.concat(L.map(x=>({...x,part:"wir"}))))}catch(e){setMsg({k:"err",t:String(e&&e.message||e)})}setBusy("")};
-  const mv=(i,dl)=>setWir(w=>{const y=w.slice(),j=i+dl;if(j<0||j>=y.length)return w;[y[i],y[j]]=[y[j],y[i]];return y}),
+    setPj(b);setV(fresh(b,P));setFl({});setRows([]);setFrom(null);setPv(null);setMsg(null);setHist(null);setDb(null);
+    wl("lodHist",nl,b).then(h=>{setHist(h);if(latest&&h.length)loadRec(h[0],!0)}).catch(e=>setMsg({k:"err",t:zqTh(e&&e.message||e)}));
+    d.dwg&&d.dwg.n&&wl("lodDwg",nl,b).then(r=>setDb(r.rows)).catch(()=>setDb([]))};
+  const sv=k=>t=>setV(x=>({...x,[k]:t}));
+  /* add files to a part (one-file part: replaces) · at = replace that file */
+  const add=async(fs,p,at)=>{setMsg(null);setBusy("file");try{const L=[];for(const f of Array.from(fs||[]))L.push({...(await zqLodFile(f)),part:p.id});
+      if(L.length)setFl(F=>{const cur=F[p.id]||[];return{...F,[p.id]:at!=null?cur.map((x,i)=>i===at?L[0]:x):p.multi?cur.concat(L):[L[0]]}})}catch(e){setMsg({k:"err",t:String(e&&e.message||e)})}setBusy("")};
+  const mv=(pid,i,dl)=>setFl(F=>{const y=(F[pid]||[]).slice(),j=i+dl;if(j<0||j>=y.length)return F;[y[i],y[j]]=[y[j],y[i]];return{...F,[pid]:y}}),
+    rm=(pid,id)=>setFl(F=>({...F,[pid]:(F[pid]||[]).filter(x=>x.id!==id)})),
     setRow=(i,k,val)=>setRows(R=>R.map((r,j)=>j===i?{...r,[k]:val}:r)),setQ=(i,j,val)=>setRows(R=>R.map((r,x)=>x===i?{...r,dist:r.dist.map((q,y)=>y===j?val:q)}:r));
+  const dbRev=dwg=>{if(!db)return null;const k=String(dwg||"").trim().toUpperCase(),h=db.filter(r=>r.dwg.trim().toUpperCase()===k).sort((a,b)=>b.id-a.id)[0];return h?h.rev||"-":null};
   const bad=v?[["Ref. No.",v.ref],["Rev. No.",v.rev],["Serial No.",v.serial],["Date",v.date],["หัวเรื่อง",v.title],["ผู้ซื้อ",v.purchaser],["Rating",v.rating],["ผลิตภัณฑ์",v.product],["ลูกค้า",v.customer],["Project",v.project],["Date of issue",v.issue],["Ref. No (List)",v.lref]].concat(rows.map((r,i)=>["แถว "+(i+1),r.title+r.dwg+r.rev])).filter(x=>!zqLodOk(x[1])).map(x=>x[0]):[];
-  const nPages=3+(sch?sch.pages:0)+wir.reduce((a,x)=>a+x.pages,0);
+  const nPages=cfg?3+all().reduce((a,x)=>a+x.pages,0):0;
   const build=async(V,R,files)=>{const L=await zqKitPdfLib(),doc=await L.PDFDocument.create(),T=[];
     zqLodDraw(await zqLodPdfS(L,doc),{...V,rows:R},cfg,T);
     for(const f of files){const s=await L.PDFDocument.load(f.bytes),P=await doc.copyPages(s,s.getPageIndices());P.forEach(x=>doc.addPage(x))}
     doc.setTitle("List of Drawing "+V.serial+" Rev "+(V.rev||"-"));doc.setProducer("DAIHEN Online Helpdesk");window.__zqLodTxt=T;return{bytes:await doc.save(),pages:doc.getPageCount()}};
   const fname=V=>"ListOfDrawing_"+(V.serial||base).replace(/[^A-Za-z0-9-]/g,"")+"_Rev"+String(V.rev||"-").replace(/[^A-Za-z0-9]/g,"")+"_"+String(V.date||"").split("/").reverse().join("")+".pdf";
-  const check=()=>{if(bad.length){setMsg({k:"err",t:"ใช้ได้เฉพาะภาษาอังกฤษ / ตัวเลข (ฟอนต์ใน PDF ไม่มีภาษาไทย): "+bad.join(", ")});return!1}if(!sch){setMsg({k:"err",t:"แนบแบบ Schematic diagram ก่อน (ส่วนที่ 1)"});return!1}return!0};
-  const preview=()=>{if(bad.length){setMsg({k:"err",t:"ใช้ได้เฉพาะภาษาอังกฤษ / ตัวเลข (ฟอนต์ใน PDF ไม่มีภาษาไทย): "+bad.join(", ")});return}
+  const badMsg=()=>"ใช้ได้เฉพาะภาษาอังกฤษ / ตัวเลข (ฟอนต์ใน PDF ไม่มีภาษาไทย): "+bad.join(", ");
+  const check=()=>{if(bad.length){setMsg({k:"err",t:badMsg()});return!1}const miss=cfg.parts.filter(p=>p.req&&!(fl[p.id]||[]).length);if(miss.length){setMsg({k:"err",t:"ยังไม่ได้แนบ: "+miss.map(p=>p.label||p.title).join(", ")});return!1}if(!all().length){setMsg({k:"err",t:"ยังไม่ได้แนบแบบ"});return!1}return!0};
+  const preview=()=>{if(bad.length){setMsg({k:"err",t:badMsg()});return}
     try{const S=zqLodCanS(1.6),T=[];zqLodDraw(S,{...v,rows},cfg,T);window.__zqLodTxt=T;setPv(S.out.map(c=>c.toDataURL("image/png")));setMsg(null)}catch(e){setMsg({k:"err",t:"ดูตัวอย่างไม่ได้: "+(e&&e.message||e)})}};
   /* save = keep new files in Drive → one history row → build + download */
   const save=async keep=>{if(!check())return;setBusy(keep?"save":"pdf");setMsg(null);
-    try{const files=[sch].concat(wir);
+    try{const files=all();
       if(keep){const todo=files.filter(f=>!f.drive);for(let i=0;i<todo.length;i++){const f=todo[i];setMsg({k:"ok",t:"เก็บไฟล์ใน Drive "+(i+1)+"/"+todo.length+": "+f.name});const r=await wl("lodUpload",nl,{base,name:f.name,b64:zqLodB64(f.bytes)});f.drive=r.id}}
       const r=await build(v,rows,files);
       if(keep){const res=await wl("lodSave",nl,{base,v,rows,files:files.map(f=>({id:f.drive,name:f.name,pages:f.pages,part:f.part})),pages:r.pages});setHist(res.hist);setD(x=>({...x,done:res.done}));
-        setSch(s=>s&&{...s,drive:files[0].drive,old:!0});setWir(w=>w.map(x=>{const y=files.find(f=>f.id===x.id);return y?{...x,drive:y.drive,old:!0}:x}));setFrom({rev:v.rev,time:"เพิ่งบันทึก"})}
+        setFl(F=>{const o={};Object.keys(F).forEach(k=>{o[k]=F[k].map(x=>{const y=files.find(f=>f.id===x.id);return y?{...x,drive:y.drive,old:!0}:x})});return o});setFrom({rev:v.rev,time:"เพิ่งบันทึก"})}
       zqLodDl(r.bytes,fname(v));setMsg({k:"ok",t:"✓ สร้าง PDF แล้ว "+r.pages+" หน้า"+(keep?" · บันทึกประวัติ Rev "+(v.rev||"-")+" แล้ว":" (ไม่ได้บันทึกประวัติ)")})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const redl=async rec=>{setBusy("load");setMsg({k:"ok",t:"กำลังดึงไฟล์จาก Drive..."});try{const F=[];for(const f of rec.files||[]){const x=await wl("lodFile",nl,f.id);F.push({bytes:zqLodUnB64(x.b64)})}
     const V={...rec.data.v,rows:void 0},r=await build(V,rec.data.rows||[],F);zqLodDl(r.bytes,fname(V));setMsg({k:"ok",t:"✓ ดาวน์โหลด Rev "+(rec.rev||"-")+" อีกครั้ง ("+r.pages+" หน้า)"})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const card=(n,t,...k)=>zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-step":n},zqE("h3",{className:"font-semibold text-base text-[#141413]",style:{marginBottom:10}},n+". "+t),...k);
   const tag=f=>zqE("small",{style:{fontSize:11,padding:"1px 6px",borderRadius:8,background:f.old?"#f0ebe3":"#ecfdf5",color:f.old?"#6c6a64":"#065f46"}},f.old?"จาก Rev ก่อน":"ใหม่");
   const repl=(lbl,on)=>zqE("label",{className:"zq-chip",style:{cursor:"pointer"}},"แทนที่",zqE("input",{type:"file",accept:"application/pdf,.pdf","aria-label":lbl,style:{display:"none"},onChange:e=>{on(e.target.files);e.target.value=""}}));
-  const fileRow=(f,i,last)=>zqE("li",{key:f.id,style:{display:"flex",gap:6,alignItems:"center",fontSize:13,padding:"4px 0",borderBottom:"1px solid #f0ebe3"}},zqE("span",{style:{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},"📄 "+f.name),tag(f),zqE("small",{className:"zq-muted"},f.pages+" หน้า"),
-    repl("แทนที่ "+f.name,fs=>add(fs,!1,i)),zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนขึ้น "+f.name,disabled:i===0,onClick:()=>mv(i,-1)},"↑"),zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนลง "+f.name,disabled:last,onClick:()=>mv(i,1)},"↓"),zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+f.name,onClick:()=>setWir(w=>w.filter(x=>x.id!==f.id))},"✕"));
+  const fileRow=(p,f,i,n)=>zqE("li",{key:f.id,style:{display:"flex",gap:6,alignItems:"center",fontSize:13,padding:"4px 0",borderBottom:"1px solid #f0ebe3"}},zqE("span",{style:{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},"📄 "+f.name),tag(f),zqE("small",{className:"zq-muted"},f.pages+" หน้า"),
+    repl("แทนที่ "+f.name,fs=>add(fs,p,i)),p.multi?zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนขึ้น "+f.name,disabled:i===0,onClick:()=>mv(p.id,i,-1)},"↑"):null,p.multi?zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนลง "+f.name,disabled:i===n-1,onClick:()=>mv(p.id,i,1)},"↓"):null,
+    zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+f.name,onClick:()=>rm(p.id,f.id)},"✕"));
+  const partBox=(p,i)=>{const F=fl[p.id]||[];return zqE("div",{key:p.id,"data-lod-part":p.id,style:{display:"grid",gap:6,paddingTop:i?12:0,marginTop:i?12:0,borderTop:i?"1px dashed #e6dfd8":0}},
+    zqE("b",{style:{fontSize:13}},"ส่วนที่ "+(i+1)+" · "+(p.label||p.title)+" — "+(p.multi?"กี่ไฟล์ก็ได้ · รวมเป็นแถวเดียว \""+p.title+"\"":"1 ไฟล์ · แถว \""+p.title+"\"")+(p.req?" · ต้องแนบ":"")),
+    F.length?zqE("ul",{style:{margin:0,padding:0,listStyle:"none"}},F.map((f,j)=>fileRow(p,f,j,F.length))):zqE("small",{className:"zq-muted"},p.req?"ยังไม่มีไฟล์ (ต้องแนบ)":"ยังไม่มีไฟล์ (ไม่แนบก็ได้)"),
+    p.multi||!F.length?zqE("label",{className:"zq-chip",style:{cursor:"pointer",justifySelf:"start",opacity:busy==="file"?.5:1}},F.length?"＋ เพิ่มไฟล์ PDF":p.multi?"📎 เลือกไฟล์ PDF (เลือกได้หลายไฟล์)":"📎 เลือกไฟล์ PDF",
+      zqE("input",{type:"file",multiple:!!p.multi,accept:"application/pdf,.pdf","aria-label":"แนบ ส่วนที่ "+(i+1),disabled:busy==="file",style:{display:"none"},onChange:e=>{add(e.target.files,p);e.target.value=""}})):null)};
   const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":l,value:v.sign[k]||"",onChange:e=>setV(x=>({...x,sign:{...x.sign,[k]:e.target.value}}))},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
-  const T=[["make","📝 ทำเอกสาร"],["over","📋 ภาพรวมโปรเจกต์ (ตารางการผลิต)"]],dis=!!busy;
+  const T=[["make","📝 ทำเอกสาร"],["over","📋 ภาพรวมโปรเจกต์ (ตารางการผลิต)"]],dis=!!busy,order=cfg?cfg.parts.filter(p=>(fl[p.id]||[]).length).map(p=>p.title+((fl[p.id]||[]).length>1?" ("+fl[p.id].length+" ไฟล์)":"")):[];
   return zqE("div",{className:"space-y-4 max-w-4xl","data-lod":"1"},
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📑 List of Drawing"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"ทำหน้า Cover · Contents · List of Drawing แล้วรวมกับแบบที่แนบเป็น PDF ไฟล์เดียว (A4 แนวตั้ง · แบบที่แนบคงขนาดเดิม) · บันทึกประวัติแต่ละ Rev และเก็บไฟล์แบบไว้ใน Drive (โฟลเดอร์ ListOfDrawing) เพื่อทำ Rev ถัดไป · Admin เท่านั้น")),
     err?zqE("div",{className:"zq-em-msg err"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
     zqE("div",{role:"tablist",style:{display:"flex",gap:6,flexWrap:"wrap"}},T.map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
-    tab==="over"?zqE(zqLodOver,{d,onOpen:(b,latest)=>{setTab("make");pick(b,latest)}}):zqE(Q.Fragment,{},
+    tab==="over"?zqE(zqLodOver,{d,onOpen:(b,latest)=>{setTab("make");pick(b,latest)},onSynced:load}):zqE(Q.Fragment,{},
     card(1,"เลือกโปรเจกต์ → หน้า Cover",zqE("div",{style:{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}},zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"เลขโปรเจกต์",zqE("input",{className:"zq-em-in","aria-label":"เลขโปรเจกต์ List of Drawing",list:"zq-lod-pj",value:pj,placeholder:"PP1006D",style:{width:200},onChange:e=>setPj(e.target.value),onKeyDown:e=>{e.key==="Enter"&&pick()}}),zqE("datalist",{id:"zq-lod-pj"},d.projects.map(x=>zqE("option",{key:x.base,value:x.base},x.serial+" · "+(x.customer||x.purchaser))))),
         zqE("button",{type:"button",className:"zq-em-save",disabled:!base||dis,onClick:()=>pick()},v?"↻ เริ่มใหม่":"ใช้โปรเจกต์นี้"),from?zqE("small",{className:"zq-muted"},"แก้จาก Rev "+(from.rev||"-")+" ("+from.time+")"):null),
       hist&&hist.length?zqE("div",{"data-lod-hist":"1",style:{marginTop:12,border:"1px solid #f0ebe3",borderRadius:12,padding:".5rem .75rem"}},zqE("b",{style:{fontSize:13}},"🕘 ประวัติ List of Drawing ของ "+base),
         hist.map(h=>zqE("div",{key:h.row,style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:13,padding:"5px 0",borderTop:"1px solid #f5f0e8"}},zqE("b",{},"Rev "+(h.rev||"-")),zqE("span",{className:"zq-muted",style:{flex:1}},h.time+" · "+h.who+" · "+(h.files||[]).length+" ไฟล์ · "+h.pages+" หน้า"),
-          zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"Rev ใหม่จาก Rev "+(h.rev||"-")+" "+h.row,onClick:()=>loadRec(h,!0)},"↻ ทำ Rev ใหม่จากฉบับนี้"),zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"ดาวน์โหลด Rev "+(h.rev||"-")+" "+h.row,onClick:()=>redl(h)},"📄 ดาวน์โหลดอีกครั้ง")))):hist?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:8}},"ยังไม่เคยออก List of Drawing ของโปรเจกต์นี้"):null,
+          zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"Rev ใหม่จาก Rev "+(h.rev||"-")+" "+h.row,onClick:()=>loadRec(h,!0)},"↻ ทำ Rev ใหม่จากฉบับนี้"),zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"ดาวน์โหลด Rev "+(h.rev||"-")+" "+h.row,onClick:()=>redl(h)},"📄 ดาวน์โหลดอีกครั้ง")))):hist?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:8}},"ยังไม่เคยออก List of Drawing ของโปรเจกต์นี้จากหน้านี้"):null,
+      db&&db.length?zqE(zqLodDbList,{d,rows:db}):db?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:6}},"ไม่พบโปรเจกต์นี้ในฐานข้อมูล Dwg (กลุ่มที่เก็บ)"):null,
       v?zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10,marginTop:12}},zqLodIn("Ref. No.",v.ref,sv("ref")),zqLodIn("Rev. No.",v.rev,sv("rev")),zqLodIn("Serial No.",v.serial,sv("serial")),zqLodIn("Date",v.date,sv("date")),
         zqLodIn("หัวเรื่อง",v.title,sv("title")),zqLodIn("ผู้ซื้อ (Purchaser)",v.purchaser,sv("purchaser")),zqLodIn("Rating",v.rating,sv("rating")),zqLodIn("ผลิตภัณฑ์",v.product,sv("product")),zqLodIn("ลูกค้า (Customer)",v.customer,sv("customer"))):zqE("p",{className:"zq-muted",style:{marginTop:8}},"ข้อมูลผู้ซื้อ ลูกค้า และ Rating ดึงจากตารางงานการผลิต · แก้ไขได้ทุกช่อง · ดูโปรเจกต์ที่ยังไม่ทำได้ที่แท็บ ภาพรวมโปรเจกต์")),
-    v?card(2,"แนบแบบ (PDF)",
-      zqE("div",{style:{display:"grid",gap:6}},zqE("b",{style:{fontSize:13}},"ส่วนที่ 1 · Schematic diagram / Control drawing (1 ไฟล์ · อยู่ลำดับแรกเสมอ)"),
-        sch?zqE("ul",{style:{margin:0,padding:0,listStyle:"none"}},zqE("li",{style:{display:"flex",gap:6,alignItems:"center",fontSize:13}},zqE("span",{style:{flex:1}},"📄 "+sch.name),tag(sch),zqE("small",{className:"zq-muted"},sch.pages+" หน้า"),zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+sch.name,onClick:()=>setSch(null)},"✕"))):null,
-        zqE("input",{type:"file",accept:"application/pdf,.pdf","aria-label":"แนบ Schematic",disabled:busy==="file",onChange:e=>{add(e.target.files,!0);e.target.value=""}}),sch&&sch.old?zqE("small",{className:"zq-muted"},"Schematic มี Rev ใหม่ → เลือกไฟล์ใหม่ด้านบนเพื่อแทนที่"):null),
-      zqE("div",{style:{display:"grid",gap:6,marginTop:14}},zqE("b",{style:{fontSize:13}},"ส่วนที่ 2 · Wiring diagram (Internal wiring LCC / RCC, External wiring) — กี่ไฟล์ก็ได้ · รวมเป็นแถวเดียว \""+cfg.wir.title+"\""),
-        wir.length?zqE("ul",{style:{margin:0,padding:0,listStyle:"none"}},wir.map((f,i)=>fileRow(f,i,i===wir.length-1))):zqE("small",{className:"zq-muted"},"ยังไม่มีไฟล์ (ไม่แนบก็ได้)"),
-        zqE("input",{type:"file",multiple:!0,accept:"application/pdf,.pdf","aria-label":"แนบ Wiring",disabled:busy==="file",onChange:e=>{add(e.target.files,!1);e.target.value=""}}))):null,
+    v?card(2,"แนบแบบ (PDF)",...cfg.parts.map(partBox),zqE("small",{className:"zq-muted",style:{display:"block",marginTop:12}},"เพิ่ม / ลด / เรียงลำดับ / แก้ชื่อส่วน ได้ที่ ⚙ ตั้งค่า List of Drawing ด้านล่าง")):null,
     v?card(3,"Contents และ List of Drawing",
       zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{fontSize:13,borderCollapse:"collapse",minWidth:560},"data-lod-rows":"1"},zqE("thead",{},zqE("tr",{},["No.","Title","DWG No.","Rev"].concat(cfg.dist.map(x=>x.n),["Total"]).map((h,i)=>zqE("th",{key:i,style:{padding:"4px 6px",textAlign:"left",color:"#6c6a64",fontWeight:500}},h)))),
-        zqE("tbody",{},rows.map((r,i)=>zqE("tr",{key:r.k},zqE("td",{style:{padding:"3px 6px"}},i+1),
+        zqE("tbody",{},rows.map((r,i)=>{const dr=dbRev(r.dwg);return zqE("tr",{key:r.k},zqE("td",{style:{padding:"3px 6px"}},i+1),
           zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"Title แถว "+(i+1),value:r.title,style:{width:210},onChange:e=>setRow(i,"title",e.target.value)})),
           zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"DWG No. แถว "+(i+1),value:r.dwg,style:{width:150},onChange:e=>setRow(i,"dwg",e.target.value)})),
-          zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"Rev แถว "+(i+1),value:r.rev,style:{width:46},onChange:e=>setRow(i,"rev",e.target.value)})),
+          zqE("td",{style:{padding:"3px 6px",verticalAlign:"top"}},zqE("input",{className:"zq-em-in","aria-label":"Rev แถว "+(i+1),value:r.rev,style:{width:46},onChange:e=>setRow(i,"rev",e.target.value)}),
+            dr!=null&&dr!==(r.rev||"-")?zqE("button",{type:"button",className:"zq-chip","aria-label":"ใช้ Rev จากฐานข้อมูล แถว "+(i+1),title:"Rev ในฐานข้อมูล Dwg",style:{display:"block",fontSize:10,padding:"0 5px",marginTop:2},onClick:()=>setRow(i,"rev",dr)},"DB: "+dr):null),
           r.dist.map((q,j)=>zqE("td",{key:j,style:{padding:"3px 4px"}},zqE("input",{className:"zq-em-in",type:"number",min:0,max:20,"aria-label":cfg.dist[j].n+" แถว "+(i+1),value:q,style:{width:52},onChange:e=>setQ(i,j,e.target.value)}))),
-          zqE("td",{style:{padding:"3px 6px",fontWeight:600}},r.dist.reduce((a,q)=>a+(Number(q)||0),0))))))),
+          zqE("td",{style:{padding:"3px 6px",fontWeight:600}},r.dist.reduce((a,q)=>a+(Number(q)||0),0)))})))),
+      !rows.length?zqE("small",{className:"zq-muted"},"แถวจะขึ้นเมื่อแนบแบบในข้อ 2"):null,
       from?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:6}},"แบบไหนมี Rev ใหม่ → แก้ช่อง Rev ของแถวนั้น (Rev. No. ที่หน้า Cover ขึ้นให้แล้ว)"):null,
       zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:12}},zqLodIn("Project",v.project,sv("project")),zqLodIn("Date of issue",v.issue,sv("issue")),zqLodIn("Ref. No (List of Drawing)",v.lref,sv("lref")),
         zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"Drawing of",zqE("input",{className:"zq-em-in",value:cfg.drawingOf,readOnly:!0,style:{fontSize:13,background:"#f5f0e8"}}))),
       zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:10}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))):null,
-    v?card(4,"สร้าง PDF",zqE("p",{className:"zq-muted",style:{marginTop:0}},"ลำดับ: Cover → Contents → List of Drawing → Schematic → Wiring ("+wir.length+" ไฟล์) · รวม "+nPages+" หน้า · Rev "+(v.rev||"-")),
+    v?card(4,"สร้าง PDF",zqE("p",{className:"zq-muted",style:{marginTop:0}},"ลำดับ: Cover → Contents → List of Drawing"+(order.length?" → "+order.join(" → "):"")+" · รวม "+nPages+" หน้า · Rev "+(v.rev||"-")),
       zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},zqE("button",{type:"button",className:"zq-chip",disabled:dis,onClick:preview},"👁 ดูตัวอย่าง 3 หน้าแรก"),
         zqE("button",{type:"button",className:"zq-em-save",disabled:dis,onClick:()=>save(!0)},busy==="save"?"กำลังบันทึก...":"💾 บันทึก Rev "+(v.rev||"-")+" + สร้าง PDF รวม"),
         zqE("button",{type:"button",className:"zq-chip",disabled:dis,onClick:()=>save(!1)},busy==="pdf"?"กำลังรวม PDF...":"📄 สร้าง PDF อย่างเดียว (ไม่บันทึก)")),

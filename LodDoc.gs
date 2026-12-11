@@ -3,9 +3,10 @@
  *  LIST OF DRAWING (Admin only) — Cover + Contents + List of Drawing + the drawings → one PDF
  *  • lodInit(token)      projects from the Production Schedule (purchaser, customer, rating, units),
  *                        the names of active Admin accounts (for the signature boxes) and the settings
- *  • lodSaveCfg(token,c) distribution columns (cDS2, cMF, cMF25, cMF253, cQC: copies for the schematic
- *                        and for the other drawings), default signers (Admin names or blank = sign by hand),
- *                        row titles and drawing-number suffixes
+ *  • lodSaveCfg(token,c) distribution departments (cDS2, cMF, cMF25, cMF253, cQC), the parts of attached drawings
+ *                        (each part = one row: title, drawing-number suffix, one or many files, required, copies
+ *                        per department — add / remove / reorder freely), default signers (Admin names or blank),
+ *                        the drawing groups of the official Dwg database (E01…E04, M01) and the main one (E04)
  *  • lodUpload(token,o)  keeps an attached PDF in Drive (folder ListOfDrawing/PP1006D) so a later Rev can reuse it
  *  • lodSave(token,rec)  one row per issued List of Drawing (sheet ListOfDrawing: project, Rev, cover / rows, file ids)
  *  • lodHist(token,base) the issued ones of a project, newest first · lodFile(token,id) one kept PDF back to the browser
@@ -13,20 +14,34 @@
  * ═════════════════════════════════════════════════════════════════════
  */
 var LOD_DEF = {
-  dist: [{ n: 'cDS2', s: 1, o: 0 }, { n: 'cMF', s: 1, o: 1 }, { n: 'cMF25', s: 0, o: 1 }, { n: 'cMF253', s: 1, o: 1 }, { n: 'cQC', s: 2, o: 2 }],
+  dist: [{ n: 'cDS2' }, { n: 'cMF' }, { n: 'cMF25' }, { n: 'cMF253' }, { n: 'cQC' }],
+  parts: [
+    { id: 'sch', label: 'Schematic diagram / Control drawing', title: 'CONTROL SCHEMATIC DIAGRAM', suf: '4S', multi: false, req: true, q: [1, 1, 0, 1, 2] },
+    { id: 'wir', label: 'Wiring diagram (Internal wiring LCC / RCC, External wiring)', title: 'WIRING DIAGRAM', suf: '4M', multi: true, req: false, q: [0, 1, 1, 1, 2] }
+  ],
   sign: { approved: '', checked: '', designed: '' },
-  sch: { title: 'CONTROL SCHEMATIC DIAGRAM', suf: '4S' },
-  wir: { title: 'WIRING DIAGRAM', suf: '4M' },
+  groups: [{ id: 'E01', name: 'Fundamental (F)', on: false }, { id: 'E02', name: 'Insulation (I)', on: false }, { id: 'E03', name: 'Wiring (W)', on: false },
+    { id: 'E04', name: 'Control (C)', on: true }, { id: 'M01', name: 'Core-Clamper', on: false }],
+  main: 'E04',
   drawingOf: 'CONTROL (C)', form: 'DSd002-004-2-1/2', product: 'POWER TRANSFORMER'
 };
 var LOD_TXT = /^[\x20-\x7E]*$/;   // the PDF uses the standard Helvetica font: English letters, digits and symbols only
+var LOD_PID = /^[a-z][a-z0-9]{0,11}$/, LOD_GID = /^[A-Z]{1,3}\d{1,3}$/;
 
 function lodCfg_() {
   var c = {}; try { c = JSON.parse(schedProp_('LOD_CFG') || '{}') || {}; } catch (e) {}
   var o = JSON.parse(JSON.stringify(LOD_DEF));
-  if (Array.isArray(c.dist) && c.dist.length) o.dist = c.dist;
+  if (Array.isArray(c.dist) && c.dist.length) o.dist = c.dist.map(function (x) { return { n: String(x.n || '') }; });
+  if (Array.isArray(c.parts) && c.parts.length) o.parts = c.parts;
+  else if (Array.isArray(c.dist) && c.dist.length) {      // settings saved before parts existed: schematic copies (s) + other copies (o)
+    o.parts[0].q = c.dist.map(function (x) { return Number(x.s) || 0; }); o.parts[1].q = c.dist.map(function (x) { return Number(x.o) || 0; });
+    ['sch', 'wir'].forEach(function (k, i) { if (c[k]) { if (c[k].title) o.parts[i].title = c[k].title; if (c[k].suf != null) o.parts[i].suf = c[k].suf; } });
+  }
+  o.parts.forEach(function (p) { p.q = o.dist.map(function (d, j) { return Number((p.q || [])[j]) || 0; }); });
   if (c.sign) ['approved', 'checked', 'designed'].forEach(function (k) { o.sign[k] = String(c.sign[k] || ''); });
-  ['sch', 'wir'].forEach(function (k) { if (c[k]) { if (c[k].title) o[k].title = c[k].title; if (c[k].suf != null) o[k].suf = c[k].suf; } });
+  if (Array.isArray(c.groups) && c.groups.length) o.groups = c.groups;
+  if (c.main) o.main = c.main;
+  if (!o.groups.some(function (g) { return g.id === o.main; })) o.main = o.groups[0].id;
   return o;
 }
 function lodAdmins_() {
@@ -65,7 +80,8 @@ function lodProjects_() {
 function lodInit(token) { apiOnly_();
   requireAdmin_(token);
   var pj = []; try { pj = lodProjects_(); } catch (e) { errLog_(e, 'lodProjects_'); }
-  return { cfg: lodCfg_(), admins: lodAdmins_(), projects: pj, done: lodDone_() };
+  var dwg = null; try { dwg = lodDwgInit_(pj); } catch (e) { errLog_(e, 'lodDwgInit_'); }
+  return { cfg: lodCfg_(), admins: lodAdmins_(), projects: pj, done: lodDone_(), dwg: dwg };
 }
 function lodSaveCfg(token, c) { apiOnly_();
   requireAdmin_(token);
@@ -84,7 +100,18 @@ function lodSaveCfg(token, c) { apiOnly_();
     if (!n) throw new Error('ชื่อหน่วยงานว่างอยู่');
     if (seen[n.toUpperCase()]) throw new Error('ชื่อหน่วยงานซ้ำ: ' + n);
     seen[n.toUpperCase()] = 1;
-    return { n: n, s: qty(x.s, n), o: qty(x.o, n) };
+    return { n: n };
+  });
+  var P = Array.isArray(c.parts) ? c.parts : [];
+  if (!P.length || P.length > 8) throw new Error('ส่วนของแบบต้องมี 1–8 ส่วน');
+  var ids = {}, parts = P.map(function (x, i) {
+    x = x || {};
+    var id = String(x.id || ''); if (!LOD_PID.test(id) || ids[id]) id = 'p' + (i + 1) + Math.random().toString(36).slice(2, 6);
+    ids[id] = 1;
+    var label = String(x.label == null ? '' : x.label).replace(/[\r\n\t]+/g, ' ').trim().substring(0, 80), title = txt(x.title, 60, 'ชื่อแถวของส่วนที่ ' + (i + 1));
+    if (!title) throw new Error('ส่วนที่ ' + (i + 1) + ': ใส่ชื่อแถว (Title) ที่ลงใน List of Drawing');
+    return { id: id, label: label || title, title: title, suf: txt(x.suf, 10, 'ตัวท้ายเลขแบบของส่วนที่ ' + (i + 1)), multi: !!x.multi, req: !!x.req,
+      q: dist.map(function (d, j) { return qty((x.q || [])[j], d.n + ' (ส่วนที่ ' + (i + 1) + ')'); }) };
   });
   var adm = lodAdmins_(), sign = {};
   ['approved', 'checked', 'designed'].forEach(function (k) {
@@ -93,14 +120,25 @@ function lodSaveCfg(token, c) { apiOnly_();
     if (v && !LOD_TXT.test(v)) throw new Error('ชื่อผู้ลงนาม "' + v + '" มีภาษาไทย — เปลี่ยนชื่อแสดงของบัญชีเป็นภาษาอังกฤษก่อน');
     sign[k] = v;
   });
-  var row = function (k, what) {
-    var x = c[k] || {}, t = txt(x.title, 60, 'ชื่อ' + what);
-    return { title: t || LOD_DEF[k].title, suf: txt(x.suf, 10, 'ตัวท้ายเลขแบบ' + what) };
-  };
-  var o = { dist: dist, sign: sign, sch: row('sch', ' Schematic'), wir: row('wir', ' Wiring') };
+  var G = Array.isArray(c.groups) && c.groups.length ? c.groups : LOD_DEF.groups, gs = {};
+  if (G.length > 12) throw new Error('กลุ่มแบบมีได้ไม่เกิน 12 กลุ่ม');
+  var groups = G.map(function (g) {
+    var id = String(g && g.id || '').trim().toUpperCase();
+    if (!LOD_GID.test(id)) throw new Error('รหัสกลุ่มไม่ถูกต้อง: "' + id + '" (เช่น E04, M01)');
+    if (gs[id]) throw new Error('รหัสกลุ่มซ้ำ: ' + id);
+    gs[id] = 1;
+    return { id: id, name: String(g.name || '').replace(/[\r\n\t]+/g, ' ').trim().substring(0, 40), on: !!g.on };
+  });
+  var main = String(c.main || '').toUpperCase(); if (!gs[main]) main = (groups.filter(function (g) { return g.on; })[0] || groups[0]).id;
+  groups.forEach(function (g) { if (g.id === main) g.on = true; });
+  var o = { dist: dist, parts: parts, sign: sign, groups: groups, main: main };
+  if (JSON.stringify(o).length > 8500) throw new Error('การตั้งค่ายาวเกินไป');
+  var before = lodCfg_().groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }).join();
   schedProp_('LOD_CFG', JSON.stringify(o));
-  audit_([['Admin', 'ตั้งค่า List of Drawing', '', dist.map(function (x) { return x.n + ' ' + x.s + '/' + x.o; }).join(' · ')]]);
-  return lodCfg_();
+  audit_([['Admin', 'ตั้งค่า List of Drawing', '', parts.map(function (p) { return p.title + ' ' + p.q.join('/'); }).join(' · ') + ' · กลุ่ม ' + main]]);
+  var out = lodCfg_();
+  out.regroup = before !== groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }).join();   // a sync is needed to load the other groups
+  return out;
 }
 
 // ── history + kept files ────────────────────────────────────────────
@@ -163,14 +201,15 @@ function lodSave(token, rec) { apiOnly_();
   var V = {}; ['ref', 'rev', 'serial', 'date', 'title', 'purchaser', 'rating', 'product', 'customer', 'project', 'issue', 'lref'].forEach(function (k) { V[k] = str(v[k], 120); });
   V.sign = {}; ['approved', 'checked', 'designed'].forEach(function (k) { V.sign[k] = str((v.sign || {})[k], 60); });
   var rows = (Array.isArray(rec.rows) ? rec.rows : []).slice(0, 12).map(function (r) {
-    return { k: r.k === 'wir' ? 'wir' : 'sch', title: str(r.title, 80), dwg: str(r.dwg, 40), rev: str(r.rev, 12), dist: (r.dist || []).slice(0, 8).map(function (q) { q = Number(q); return q >= 0 && q <= 99 ? Math.round(q) : 0; }), dn: str(r.dn, 120) };
+    return { k: LOD_PID.test(String(r.k || '')) ? String(r.k) : 'sch', title: str(r.title, 80), dwg: str(r.dwg, 40), rev: str(r.rev, 12), dist: (r.dist || []).slice(0, 8).map(function (q) { q = Number(q); return q >= 0 && q <= 99 ? Math.round(q) : 0; }), dn: str(r.dn, 120) };
   });
   if (!rows.length) throw new Error('ไม่มีรายการเอกสาร');
   var files = (Array.isArray(rec.files) ? rec.files : []).slice(0, 40).map(function (f) {
     var id = String(f.id || ''); if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) throw new Error('ไฟล์ ' + (f.name || '') + ' ยังไม่ได้เก็บใน Drive');
-    return { id: id, name: String(f.name || '').substring(0, 120), pages: Math.max(0, Math.round(Number(f.pages) || 0)), part: f.part === 'wir' ? 'wir' : 'sch' };
+    return { id: id, name: String(f.name || '').substring(0, 120), pages: Math.max(0, Math.round(Number(f.pages) || 0)), part: LOD_PID.test(String(f.part || '')) ? String(f.part) : 'sch' };
   });
-  if (!files.some(function (f) { return f.part === 'sch'; })) throw new Error('ต้องมีแบบ Schematic');
+  if (!files.length) throw new Error('ยังไม่ได้แนบแบบ');
+  lodCfg_().parts.forEach(function (p) { if (p.req && !files.some(function (f) { return f.part === p.id; })) throw new Error('ต้องแนบ ' + (p.label || p.title)); });
   var data = JSON.stringify({ v: V, rows: rows }), fj = JSON.stringify(files);
   if (data.length > 45000 || fj.length > 45000) throw new Error('ข้อมูลยาวเกินไป');
   var s = lodSheet_(), row = s.getLastRow() + 1, rg = s.getRange(row, 1, 1, LOD_HEAD.length), who = lodWho_();
