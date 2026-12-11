@@ -87,5 +87,5 @@ T('unit: users read, only Admin saves',!!u3.getUnitCfg('').cfg&&/Admin only/.tes
  T('page: the parts join into the whole page, nothing left to include',pg===want&&!/<!--@include/.test(pg)&&pg.length>1e6&&/zqStatPage=/.test(pg)&&/zq-auth:start/.test(pg),[pg.length,want.length]);
  const parts=fs.readFileSync(path.join(ROOT,'index.html'),'utf8').match(/<!--@include ([\w-]+)-->/g).map(m=>m.slice(13,-3));
  T('page: no part holds "<?" (a template reader would take it for a scriptlet)',parts.every(n=>!fs.readFileSync(path.join(ROOT,n+'.html'),'utf8').includes('<?')),parts);
- T('page: every part is pushed by clasp (.claspignore lets ui_*.html through)',parts.length===9&&parts.every(n=>/^ui_/.test(n))&&/!ui_\*\.html/.test(fs.readFileSync(path.join(ROOT,'.claspignore'),'utf8')),parts);}
+ T('page: every part is pushed by clasp (.claspignore lets ui_*.html through)',parts.length===10&&parts.every(n=>/^ui_/.test(n))&&/!ui_\*\.html/.test(fs.readFileSync(path.join(ROOT,'.claspignore'),'utf8')),parts);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);
