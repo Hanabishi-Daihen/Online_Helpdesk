@@ -38,7 +38,7 @@ zqLodDraw=async(L,doc,v,cfg,T)=>{const{StandardFonts:SF,rgb}=L,F=await doc.embed
   cx.slice(1,-1).forEach((x,i)=>{const sub=i+1>4&&i+1<4+nd;ln(p,x,sub?t0-h1:t0,x,tb,i===3||i===3+nd?1.2:.6)});
   for(let i=1;i<nr;i++)ln(p,40,t0-h1-h2-i*dr,555,t0-h1-h2-i*dr,.5);
   const sum=D.map(()=>0);let all=0;
-  R.forEach((r,i)=>{const y=t0-h1-h2-i*dr-13;tx(p,r.title,cx[1]+4,y,{z:8,w:cw[1]-8});tx(p,r.dwg,(cx[2]+cx[3])/2,y,{z:8,a:"c",w:cw[2]-6});tx(p,r.rev||"-",(cx[3]+cx[4])/2,y,{z:8,a:"c",w:cw[3]-4});
+  R.forEach((r,i)=>{const y=t0-h1-h2-i*dr-13;tx(p,String(i+1),(cx[0]+cx[1])/2,y,{z:8,a:"c"});tx(p,r.title,cx[1]+4,y,{z:8,w:cw[1]-8});tx(p,r.dwg,(cx[2]+cx[3])/2,y,{z:8,a:"c",w:cw[2]-6});tx(p,r.rev||"-",(cx[3]+cx[4])/2,y,{z:8,a:"c",w:cw[3]-4});
     let t=0;D.forEach((d,j)=>{const q=Number(r.dist[j])||0;t+=q;sum[j]+=q;tx(p,String(q),(cx[4+j]+cx[5+j])/2,y,{z:8,a:"c"})});all+=t;tx(p,String(t),(cx[4+nd]+cx[5+nd])/2,y,{z:8,a:"c"})});
   ln(p,40,tb-3,555,tb-3,1.4);
   tx(p,"Summary:",dx0-6,tb-18,{b:1,z:7,a:"r"});sum.forEach((q,j)=>tx(p,String(q),(cx[4+j]+cx[5+j])/2,tb-18,{b:1,z:7.5,a:"c"}));tx(p,String(all),(cx[4+nd]+cx[5+nd])/2,tb-18,{b:1,z:7.5,a:"c"});

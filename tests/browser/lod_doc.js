@@ -67,6 +67,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const T = await p.evaluate(() => window.__zqLodTxt || []);
   check('preview shown', await p.locator('iframe[data-lod-preview]').count() === 1);
   check('front pages carry cover / contents / list text', ['CONTROL SCHEMATIC DIAGRAM', 'VISAYAN ELECTRIC CO.,INC.', '50/66MVA 67/23kV', 'POWER TRANSFORMER', 'CONTENTS', 'CD-PP1006D-4S', 'CD-PP1006D-4M', 'LIST OF DRAWING', 'CONTROL (C)', 'A.Admin', 'cMF253', 'Summary:', 'DSd002-004-2-1/2'].every(s => T.indexOf(s) >= 0), T);
+  const iL = T.indexOf('LIST OF DRAWING'), L3 = T.slice(iL);
+  check('list of drawing: rows numbered 1, 2 before their titles', L3[L3.indexOf('CONTROL SCHEMATIC DIAGRAM') - 1] === '1' && L3[L3.indexOf('WIRING DIAGRAM') - 1] === '2', L3);
   check('summary total 10 copies', T.indexOf('10') >= 0, T);
   check('blank signers stay blank (sign by hand)', T.indexOf('C.Admin') < 0);
   const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('button', { hasText: '📄 สร้าง PDF รวม' }).click()]);
