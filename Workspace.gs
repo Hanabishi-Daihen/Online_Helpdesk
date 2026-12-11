@@ -385,6 +385,7 @@ function getProject360(token, base) { apiOnly_();
   if (!B) throw new Error('ไม่ระบุโปรเจกต์');
   var out = wsCached_('p360', ['bom', 'sched', 'ord', 'iss', 'po'], B + '|' + (schedProp_('P360_CFG') || ''), function () { return wsProject360_(B); });
   out.admin = isAdmin_(token);
+  if (out.admin) { try { lodP360_(out, B); } catch (e) { errLog_(e, 'lodP360_'); } }   // List of Drawing issues (Admin)
   perf_('getProject360', t0);
   return out;
 }

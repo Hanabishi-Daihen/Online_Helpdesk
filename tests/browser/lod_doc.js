@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..')] }));
 (async () => {
   const mkPdf = async (n, size) => { const d = await PL.PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage(size); return Buffer.from(await d.save()); };
-  const SCH = await mkPdf(1, [841.89, 595.28]), W1 = await mkPdf(2, [1190.55, 841.89]), W2 = await mkPdf(1, [595.28, 841.89]);
+  const SCH = await mkPdf(1, [841.89, 595.28]), W1 = await mkPdf(2, [1190.55, 841.89]), W2 = await mkPdf(1, [595.28, 841.89]), W3 = await mkPdf(3, [841.89, 595.28]);
   const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
   const ctx = await b.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true });
   await ctx.route('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/**', r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js', { paths: [path.join(__dirname, '..')] }), 'utf8') }));
@@ -18,7 +18,10 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__lod = [];
     let cfg = { dist: [{ n: 'cDS2', s: 1, o: 0 }, { n: 'cMF', s: 1, o: 1 }, { n: 'cMF25', s: 0, o: 1 }, { n: 'cMF253', s: 1, o: 1 }, { n: 'cQC', s: 2, o: 2 }], sign: { approved: '', checked: '', designed: '' },
       sch: { title: 'CONTROL SCHEMATIC DIAGRAM', suf: '4S' }, wir: { title: 'WIRING DIAGRAM', suf: '4M' }, drawingOf: 'CONTROL (C)', form: 'DSd002-004-2-1/2', product: 'POWER TRANSFORMER' };
-    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], projects: [{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV' }] });
+    const H = [], FS = {}; let nid = 0;
+    const done = () => { const m = {}; H.forEach(x => { const d = m[x.project]; if (!d) m[x.project] = { n: 1, rev: x.rev, time: x.time, who: x.who }; else d.n++; }); return m; };
+    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], done: done(), projects: [{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV', delivery: '20/01/2099' },
+      { base: 'PP2000A', serial: 'PP2000A01', units: 1, purchaser: 'Example Co.', customer: 'Example Grid', rating: '30MVA 115/22kV', delivery: '05/01/2099' }] });
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {}, bad = () => {};
       const later = (f, v) => setTimeout(() => f(v), 40);
@@ -28,7 +31,10 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (/^lod/.test(fn)) window.__lod.push([fn, a]);
           if (fn === 'lodInit') return later(ok, init());
           if (fn === 'lodSaveCfg') { cfg = { ...cfg, ...a[0] }; return later(ok, cfg); }
-          if (fn === 'lodLog') return later(ok, true);
+          if (fn === 'lodHist') return later(ok, H.filter(x => x.project === a[0]));
+          if (fn === 'lodUpload') { const id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; return later(ok, { id, name: a[0].name }); }
+          if (fn === 'lodFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์ใน Drive'));
+          if (fn === 'lodSave') { const r = a[0]; H.unshift({ row: H.length + 2, time: '11/12/2026 1' + H.length + ':00:00', who: 'A.Admin', project: r.base, serial: r.v.serial, rev: r.v.rev, files: r.files, pages: r.pages, data: { v: r.v, rows: r.rows } }); return later(ok, { hist: H.filter(x => x.project === r.base), done: done() }); }
           return inner.api(t, fn, a0);
         } };
       return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
@@ -60,30 +66,67 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('wiring files can be reordered', /RCC\.pdf[\s\S]*LCC\.pdf/.test(await p.locator('[data-lod-step="2"]').innerText()));
   await p.locator('select[aria-label="Approved by"]').selectOption('A.Admin');
   await p.locator('[data-lod-step="1"] input[aria-label="ลูกค้า (Customer)"]').fill('การไฟฟ้า');
-  await p.locator('button', { hasText: '📄 สร้าง PDF รวม' }).click(); await p.waitForTimeout(300);
+  await p.locator('button', { hasText: /บันทึก Rev/ }).click(); await p.waitForTimeout(300);
   check('Thai text → clear error, no PDF', /ภาษาอังกฤษ[\s\S]*ลูกค้า/.test(await p.locator('[data-lod-step="4"] [role=alert]').innerText()));
   await p.locator('[data-lod-step="1"] input[aria-label="ลูกค้า (Customer)"]').fill('VISAYAN ELECTRIC(VECO)');
   await p.locator('button', { hasText: 'ดูตัวอย่าง 3 หน้าแรก' }).click(); await p.waitForTimeout(1200);
   const T = await p.evaluate(() => window.__zqLodTxt || []);
-  check('preview shown', await p.locator('iframe[data-lod-preview]').count() === 1);
+  const imgs = await p.locator('[data-lod-preview] img').evaluateAll(L => L.map(i => i.complete && i.naturalWidth));
+  const srcs = await p.locator('[data-lod-preview] img').evaluateAll(L => L.map(i => i.src));
+  srcs.forEach((u, i) => /^data:image\/png;base64,/.test(u) && fs.writeFileSync(OUT + 'lod_prev' + (i + 1) + '.png', Buffer.from(u.split(',')[1], 'base64')));
+  check('preview: 3 page images drawn in the page (no blocked PDF frame)', imgs.length === 3 && imgs.every(w => w > 900) && await p.locator('iframe').count() === 0, imgs);
   check('front pages carry cover / contents / list text', ['CONTROL SCHEMATIC DIAGRAM', 'VISAYAN ELECTRIC CO.,INC.', '50/66MVA 67/23kV', 'POWER TRANSFORMER', 'CONTENTS', 'CD-PP1006D-4S', 'CD-PP1006D-4M', 'LIST OF DRAWING', 'CONTROL (C)', 'A.Admin', 'cMF253', 'Summary:', 'DSd002-004-2-1/2'].every(s => T.indexOf(s) >= 0), T);
   const iL = T.indexOf('LIST OF DRAWING'), L3 = T.slice(iL);
   check('list of drawing: rows numbered 1, 2 before their titles', L3[L3.indexOf('CONTROL SCHEMATIC DIAGRAM') - 1] === '1' && L3[L3.indexOf('WIRING DIAGRAM') - 1] === '2', L3);
   check('summary total 10 copies', T.indexOf('10') >= 0, T);
   check('blank signers stay blank (sign by hand)', T.indexOf('C.Admin') < 0);
-  const [dl] = await Promise.all([p.waitForEvent('download'), p.locator('button', { hasText: '📄 สร้าง PDF รวม' }).click()]);
+  check('no history yet', /ยังไม่เคยออก/.test(await p.locator('[data-lod-step="1"]').innerText()));
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'บันทึก Rev - + สร้าง PDF รวม' }).click()]);
   fs.copyFileSync(await dl.path(), OUT + 'lod_doc.pdf'); const out = await PL.PDFDocument.load(fs.readFileSync(await dl.path())), sz = out.getPages().map(x => x.getSize()).map(s => Math.round(s.width) + 'x' + Math.round(s.height));
   check('one PDF: 3 front pages + schematic + RCC + LCC (2) = 7 pages', out.getPageCount() === 7, out.getPageCount());
   check('front pages A4 portrait, drawings keep their size and order', sz.join() === '595x842,595x842,595x842,842x595,595x842,1191x842,1191x842', sz);
-  check('file name', /^ListOfDrawing_PP1006D01-04_\d{8}\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
-  await p.waitForTimeout(200);
-  const lg = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodLog').pop());
-  check('export logged (project, files, pages)', lg && lg[1][0].project === 'PP1006D01-04' && lg[1][0].files === 3 && lg[1][0].pages === 7, lg);
+  check('file name carries the Rev', /^ListOfDrawing_PP1006D01-04_Rev_\d{8}\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  await p.waitForTimeout(300);
+  const calls = await p.evaluate(() => window.__lod.map(x => x[0]));
+  const sv1 = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').pop());
+  check('save: 3 files kept in Drive, then one history row (Rev -, file ids, 7 pages)', calls.filter(x => x === 'lodUpload').length === 3 && sv1 && sv1[1][0].v.rev === '-' && sv1[1][0].files.length === 3 && sv1[1][0].files.every(f => /^DRIVEFILE/.test(f.id)) && sv1[1][0].files[0].part === 'sch' && sv1[1][0].pages === 7, sv1 && sv1[1][0].files);
+  check('history shows Rev -, files marked as kept', /Rev -/.test(await p.locator('[data-lod-hist]').innerText()) && await p.locator('[data-lod-step="2"]', { hasText: 'จาก Rev ก่อน' }).count() === 1);
+  // new Rev from the saved one: files come back from Drive, replace one, save again
+  await p.locator('button', { hasText: 'ทำ Rev ใหม่จากฉบับนี้' }).click(); await p.waitForTimeout(1500);
+  check('new Rev: cover Rev - → A, 3 files back from Drive', await val('Rev. No.') === 'A' && (await p.locator('[data-lod-step="2"] li').count()) === 3 && /แก้จาก Rev -/.test(await p.locator('[data-lod-step="1"]').innerText()));
+  await p.locator('input[aria-label="แทนที่ LCC.pdf"]').setInputFiles({ name: 'LCC_revA.pdf', mimeType: 'application/pdf', buffer: W3 }); await p.waitForTimeout(500);
+  const st3 = await p.locator('[data-lod-step="2"]').innerText();
+  check('replace: LCC → LCC_revA (new), others still from the last Rev', /LCC_revA\.pdf[\s\S]*ใหม่/.test(st3) && !/📄 LCC\.pdf/.test(st3) && /RCC\.pdf/.test(st3), st3);
+  await p.locator('input[aria-label="Rev แถว 2"]').fill('A');
+  const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'บันทึก Rev A + สร้าง PDF รวม' }).click()]);
+  const out2 = await PL.PDFDocument.load(fs.readFileSync(await dl2.path()));
+  await p.waitForTimeout(300);
+  const sv2 = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').pop()), up2 = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodUpload').length);
+  check('Rev A: only the replaced file uploaded, unchanged files reuse their Drive copy', up2 === 4 && sv2[1][0].v.rev === 'A' && sv2[1][0].files[0].id === sv1[1][0].files[0].id && sv2[1][0].files[1].id === sv1[1][0].files[1].id && sv2[1][0].files[2].id !== sv1[1][0].files[2].id && sv2[1][0].rows[1].rev === 'A', [up2, sv2[1][0].files]);
+  check('Rev A PDF: 3 + 1 + 1 + 3 = 8 pages', out2.getPageCount() === 8 && /_RevA_/.test(dl2.suggestedFilename()), [out2.getPageCount(), dl2.suggestedFilename()]);
+  check('history: Rev A on top of Rev -', /Rev A[\s\S]*Rev -/.test(await p.locator('[data-lod-hist]').innerText()));
+  const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('[data-lod-hist] button', { hasText: 'ดาวน์โหลดอีกครั้ง' }).last().click()]);
+  const out3 = await PL.PDFDocument.load(fs.readFileSync(await dl3.path()));
+  check('download an older Rev again (Rev -: 7 pages, files from Drive)', out3.getPageCount() === 7 && /_Rev_/.test(dl3.suggestedFilename()), [out3.getPageCount(), dl3.suggestedFilename()]);
+  const nSave = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').length);
+  await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'สร้าง PDF อย่างเดียว' }).click()]); await p.waitForTimeout(300);
+  check('PDF only: no history row', await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').length) === nSave);
   await p.locator('input[aria-label="แนบ Wiring"]').setInputFiles({ name: 'bad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') }); await p.waitForTimeout(400);
   check('broken / locked PDF → message, file not added', /bad\.pdf: เปิดไม่ได้/.test(await p.locator('[data-lod]').innerText()) && !/📄 bad\.pdf/.test(await p.locator('[data-lod-step="2"]').innerText()));
-  await p.locator('button[aria-label="ลบ RCC.pdf"]').click(); await p.locator('button[aria-label="ลบ LCC.pdf"]').click(); await p.waitForTimeout(200);
+  await p.locator('button[aria-label="ลบ RCC.pdf"]').click(); await p.locator('button[aria-label="ลบ LCC_revA.pdf"]').click(); await p.waitForTimeout(200);
   check('no wiring files → back to one row', await p.locator('[data-lod-rows] tbody tr').count() === 1);
   await p.screenshot({ path: OUT + 'lod_doc.png', fullPage: true });
+  // overview: projects from the schedule with their List of Drawing state
+  await p.locator('[role=tab]', { hasText: 'ภาพรวมโปรเจกต์' }).click(); await p.waitForTimeout(300);
+  const o1 = await p.locator('tr[data-lod-proj="PP1006D"]').innerText(), o2 = await p.locator('tr[data-lod-proj="PP2000A"]').innerText();
+  check('overview: done project shows Rev A + count, other one "ยังไม่ทำ", delivery from the schedule', /Rev A/.test(o1) && /ออก 2 ครั้ง/.test(o1) && /ยังไม่ทำ/.test(o2) && /05\/01\/2099/.test(o2), [o1, o2]);
+  const order = await p.locator('tr[data-lod-proj]').evaluateAll(L => L.map(x => x.dataset.lodProj));
+  await p.screenshot({ path: OUT + 'lod_over.png', fullPage: true });
+  check('overview: nearest delivery first', order.join() === 'PP2000A,PP1006D', order);
+  await p.locator('button', { hasText: 'ยังไม่ทำ 1' }).click();
+  check('overview: filter "ยังไม่ทำ"', (await p.locator('tr[data-lod-proj]').count()) === 1);
+  await p.locator('button[aria-label="ทำ PP2000A"]').click(); await p.waitForTimeout(500);
+  check('overview → make: project picked', await p.locator('input[aria-label="เลขโปรเจกต์ List of Drawing"]').inputValue() === 'PP2000A' && await val('Serial No.') === 'PP2000A01');
   // settings
   await p.locator('[data-lod-cfg] summary').click();
   await p.locator('[data-lod-cfg] button', { hasText: 'เพิ่มหน่วยงาน' }).click();

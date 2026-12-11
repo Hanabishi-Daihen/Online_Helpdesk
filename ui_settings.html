@@ -850,7 +850,7 @@ zqE("div",{className:"zq-ws-tabs",role:"group","aria-label":"เริ่มผ�
 fold?null:zqE("div",{className:"zq-p3-list"},zqE("div",{className:"zq-p3-row hd","aria-hidden":!0},zqE("span",{},"โปรเจกต์"),zqE("span",{},"เริ่มผลิตถัดไป"),zqE("span",{},"ความพร้อม BOM"),zqE("span",{},"สิ่งที่ต้องดู")),C.map(row)))}):zqE("div",{className:"zq-card",style:{textAlign:"center"}},"ไม่พบโปรเจกต์ตามตัวกรอง"))}
 const ev=d?d.events:[],t0=ev.length?ev[0].days:0,t1=ev.length?ev[ev.length-1].days:1,pos=x=>((x-t0)/Math.max(1,t1-t0))*92+4;
 const myShort=d?d.short.filter(x=>x.mine&&x.short>0&&!x.orders.length):[];
-const evCol={today:"#b4532a",sched:"#92400e",delivery:"#141413",bom:"#3d3d3a",order:"#1e40af",export:"#065f46"};
+const evCol={today:"#b4532a",sched:"#92400e",delivery:"#141413",bom:"#3d3d3a",order:"#1e40af",export:"#065f46",lod:"#7c3aed"};
 return zqE("div",{className:"zq-apg zq-ws"},zqE("style",{},zqWsCss),
 zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}},zqE("button",{type:"button",className:"zq-ws-btn",onClick:()=>open("")},"← ทุกโปรเจกต์"),zqE("small",{className:"zq-muted"},"วางแผนผลิต › โปรเจกต์ › "+sel)),
 err?zqE("div",{className:"zq-em-warn"},"โหลดไม่สำเร็จ: "+err):null,!d&&!err?zqE(zqSk,{tiles:4,rows:5}):null,
