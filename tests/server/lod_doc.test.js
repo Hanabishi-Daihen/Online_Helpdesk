@@ -47,6 +47,10 @@ const g1=ctx.lodSaveCfg('t',{...base,groups:[{id:'E01',name:'F',on:true},{id:'e0
 T('groups: main is always kept, codes upper case, change of kept groups flagged',g1.main==='E04'&&g1.groups[1].id==='E04'&&g1.groups[1].on&&g1.groups.filter(g=>g.on).length===2&&g1.regroup===true,g1.groups);
 T('same groups again → no re-sync needed',ctx.lodSaveCfg('t',{...base,groups:g1.groups,main:'E04'}).regroup===false);
 ctx.lodSaveCfg('t',base);
+ctx.getProjectOwners=()=>({v:'1',m:{PP1006D:['Somchai','cs'],PP2000A:['','new']}});
+T('lodInit: responsible person from Project Owner (blank when not set)',(()=>{const x=ctx.lodInit('t').projects;return x[0].owner==='Somchai'&&x[1].owner===''&&x[2].owner===''})());
+ctx.getProjectOwners=()=>{throw new Error('no sheet')};
+T('lodInit still works when the owner list fails',ctx.lodInit('t').projects.length===3);
 admin=false;
 T('not Admin → refused',/Admin only/.test(err(base))&&(()=>{try{ctx.lodInit('t');return false}catch(e){return true}})());
 admin=true;

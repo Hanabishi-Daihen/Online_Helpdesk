@@ -114,10 +114,10 @@ zqLodDwgSync=({onDone:done})=>{const[cfg,setCfg]=Q.useState(null),[url,setUrl]=Q
     msg?zqE("div",{className:"zq-em-msg "+msg.k,style:{padding:".2rem .1rem"}},msg.t):null)},
 /* 📋 every project of the Production Schedule: delivery + the official Dwg database (main group, e.g. E04) + what was issued here */
 zqLodDb=(d,base)=>{const S=d.dwg&&d.dwg.sum&&d.dwg.sum[base],m=d.cfg.main;return S&&S.g&&S.g[m]?{n:S.g[m][0],date:S.g[m][1],s:S.s,g:S.g}:S?{n:0,g:S.g||{}}:null},
-zqLodOver=({d,onOpen,onSynced})=>{const[f,setF]=zqKeep("lod.f","all"),[q,setQ]=Q.useState(""),[past,setPast]=zqKeep("lod.past",!1),done=d.done||{},m=d.cfg.main,on=d.cfg.groups.filter(g=>g.on&&g.id!==m).map(g=>g.id),hasDb=!!(d.dwg&&(d.dwg.has||d.dwg.last));
+zqLodOver=({d,onOpen,onSynced})=>{const[f,setF]=zqKeep("lod.f","all"),[so,setSo]=zqKeep("lod.sort","da"),[ow,setOw]=zqKeep("lod.owner",""),[q,setQ]=Q.useState(""),[past,setPast]=zqKeep("lod.past",!1),done=d.done||{},m=d.cfg.main,on=d.cfg.groups.filter(g=>g.on&&g.id!==m).map(g=>g.id),hasDb=!!(d.dwg&&(d.dwg.has||d.dwg.last));
   const A=d.projects.map(p=>{const db=zqLodDb(d,p.base),lod=done[p.base]||null;return{...p,days:zqLodDays(p.delivery),lod,db,ok:!!(db&&db.n)||!!lod}});
-  const L=A.filter(p=>(f==="all"||f==="todo"&&!p.ok||f==="done"&&p.ok)&&(past||p.days==null||p.days>=0)&&(!q||(p.base+" "+p.serial+" "+p.customer+" "+p.purchaser).toUpperCase().indexOf(q.toUpperCase())>=0))
-    .sort((a,b)=>(a.days==null?1e9:a.days)-(b.days==null?1e9:b.days)||a.base.localeCompare(b.base));
+  const L=A.filter(p=>(f==="all"||f==="todo"&&!p.ok||f==="done"&&p.ok)&&(past||p.days==null||p.days>=0)&&(!ow||(ow==="-"?!p.owner:p.owner===ow))&&(!q||(p.base+" "+p.serial+" "+p.customer+" "+p.purchaser+" "+(p.owner||"")).toUpperCase().indexOf(q.toUpperCase())>=0))
+    .sort((a,b)=>{const dy=x=>x.days==null?(so==="dd"?-1e9:1e9):x.days,pc=a.base.localeCompare(b.base);const oc=(a.owner?0:1)-(b.owner?0:1)||String(a.owner||"").localeCompare(String(b.owner||""));return so==="pa"?pc:so==="pd"?-pc:so==="oa"?oc||pc:so==="od"?-oc||pc:so==="dd"?dy(b)-dy(a)||pc:dy(a)-dy(b)||pc});
   const nT=A.filter(p=>!p.ok).length,nD=A.length-nT,gn=id=>(d.cfg.groups.find(g=>g.id===id)||{}).name||"";
   const cell={padding:"6px 8px",verticalAlign:"top"};
   return zqE("div",{className:"space-y-4"},
@@ -125,14 +125,21 @@ zqLodOver=({d,onOpen,onSynced})=>{const[f,setF]=zqKeep("lod.f","all"),[q,setQ]=Q
     zqE(zqLodDwgSync,{onDone:onSynced}),
     zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-over":"1"},
     zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}},[["all","ทั้งหมด "+A.length],["todo","ยังไม่ทำ "+nT],["done","ทำแล้ว "+nD]].map(([k,l])=>zqE("button",{key:k,type:"button",className:"zq-chip","aria-pressed":f===k,style:f===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setF(k)},l)),
-      zqE("input",{className:"zq-em-in","aria-label":"ค้นหาโปรเจกต์",placeholder:"ค้นหา เลขโปรเจกต์ / ลูกค้า",value:q,style:{width:220},onChange:e=>setQ(e.target.value)}),
-      zqE("label",{style:{fontSize:12,display:"inline-flex",gap:4,alignItems:"center"}},zqE("input",{type:"checkbox",checked:past,onChange:e=>setPast(e.target.checked)}),"แสดงที่ส่งมอบแล้ว")),
+      zqE("input",{className:"zq-em-in","aria-label":"ค้นหาโปรเจกต์",placeholder:"ค้นหา เลขโปรเจกต์ / ลูกค้า / ผู้รับผิดชอบ",value:q,style:{width:220},onChange:e=>setQ(e.target.value)}),
+      zqE("label",{style:{fontSize:12,display:"inline-flex",gap:4,alignItems:"center"}},zqE("input",{type:"checkbox",checked:past,onChange:e=>setPast(e.target.checked)}),"แสดงที่ส่งมอบแล้ว"),
+      zqE("label",{style:{fontSize:12,display:"inline-flex",gap:4,alignItems:"center"}},"ผู้รับผิดชอบ",zqE("select",{className:"zq-em-in","aria-label":"ผู้รับผิดชอบ",value:ow,style:{width:"auto",fontSize:12},onChange:e=>setOw(e.target.value)},
+        zqE("option",{value:""},"ทุกคน"),[...new Set(d.projects.map(p=>p.owner).filter(Boolean))].sort().map(n=>zqE("option",{key:n,value:n},n+" ("+A.filter(p=>p.owner===n).length+")")),A.some(p=>!p.owner)?zqE("option",{value:"-"},"รอระบุ ("+A.filter(p=>!p.owner).length+")"):null)),
+      zqE("label",{style:{fontSize:12,display:"inline-flex",gap:4,alignItems:"center",marginLeft:"auto"}},"เรียง",zqE("select",{className:"zq-em-in","aria-label":"เรียงโปรเจกต์",value:so,style:{width:"auto",fontSize:12},onChange:e=>setSo(e.target.value)},
+        [["da","วันส่งมอบ ใกล้ → ไกล"],["dd","วันส่งมอบ ไกล → ใกล้"],["pd","รหัสโปรเจกต์ มาก → น้อย"],["pa","รหัสโปรเจกต์ น้อย → มาก"],["oa","ผู้รับผิดชอบ ก → ฮ / A → Z"],["od","ผู้รับผิดชอบ ฮ → ก / Z → A"]].map(([k,l])=>zqE("option",{key:k,value:k},l))))),
     zqE("small",{className:"zq-muted",style:{display:"block",marginBottom:6}},"ทำแล้ว = มีแบบกลุ่ม "+m+(gn(m)?" "+gn(m):"")+" ในฐานข้อมูล Dwg หรือออกจากหน้านี้แล้ว · ตัวแดง = ส่งมอบภายใน 30 วันแต่ยังไม่ทำ"),
-    zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:720}},
-      zqE("thead",{},zqE("tr",{},["โปรเจกต์","ลูกค้า","ส่งมอบ (ตารางการผลิต)","ฐานข้อมูลแบบ ("+m+")","ออกจากหน้านี้",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
+    zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:820}},
+      zqE("thead",{},zqE("tr",{},["โปรเจกต์","ลูกค้า","ผู้รับผิดชอบ","ส่งมอบ (ตารางการผลิต)","ฐานข้อมูลแบบ ("+m+")","ออกจากหน้านี้",""].map((h,i)=>{const k=i===0?["pd","pa"]:i===3?["da","dd"]:i===2?["oa","od"]:null,on=k&&k.indexOf(so)>=0;
+        return zqE("th",{key:i,"aria-sort":on?(so==="pa"||so==="da"||so==="oa"?"ascending":"descending"):void 0,style:{textAlign:"left",padding:"6px 8px",color:on?"#141413":"#6c6a64",fontWeight:on?600:500,borderBottom:"1px solid #e6dfd8"}},
+          k?zqE("button",{type:"button","aria-label":"เรียงตาม"+h,title:"กดเพื่อสลับ มาก/น้อย",style:{background:"none",border:0,padding:0,font:"inherit",color:"inherit",cursor:"pointer",textAlign:"left"},onClick:()=>setSo(so===k[0]?k[1]:k[0])},h,on?(so==="pa"||so==="da"||so==="oa"?" ▲":" ▼"):" ↕"):h)}))),
       zqE("tbody",{},L.slice(0,300).map(p=>{const hot=p.days!=null&&p.days>=0&&p.days<=30&&!p.ok;return zqE("tr",{key:p.base,"data-lod-proj":p.base,style:{borderBottom:"1px solid #f0ebe3"}},
         zqE("td",{style:cell},zqE("b",{},p.base),zqE("div",{className:"zq-muted",style:{fontSize:11}},p.serial+(p.rating?" · "+p.rating:""))),
         zqE("td",{style:cell},p.customer||p.purchaser||"-"),
+        zqE("td",{style:cell,"data-lod-owner":"1"},p.owner?zqE("span",{},p.owner):zqE("span",{className:"zq-muted",style:{fontSize:12}},"รอระบุ")),
         zqE("td",{style:{...cell,whiteSpace:"nowrap"}},p.delivery||"-",p.days!=null?zqE("div",{style:{fontSize:11,color:hot?"#b91c1c":"#6c6a64"}},p.days<0?"ส่งแล้ว "+-p.days+" วัน":"อีก "+p.days+" วัน"):null),
         zqE("td",{style:cell,"data-lod-db":"1"},p.db&&p.db.n?zqE("span",{},zqE("b",{style:{color:"#065f46",whiteSpace:"nowrap"}},"✓ "+p.db.n+" แบบ"+(p.db.s?" · "+p.db.s[0].replace(/^.*-/,"")+" Rev "+(p.db.s[1]||"-"):"")),p.db.date?zqE("div",{className:"zq-muted",style:{fontSize:11}},"ล่าสุด "+p.db.date):null):zqE("span",{style:{color:hot?"#b91c1c":"#6c6a64"}},hasDb?"ยังไม่มี":"—"),
           on.length&&p.db?zqE("div",{style:{display:"flex",gap:4,flexWrap:"wrap",marginTop:2}},on.filter(g=>p.db.g[g]).map(g=>zqE("small",{key:g,title:gn(g),style:{fontSize:10,padding:"0 5px",borderRadius:6,background:"#f0ebe3"}},g+" ✓"+p.db.g[g][0]))):null),
@@ -208,7 +215,7 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
       zqE("input",{type:"file",multiple:!!p.multi,accept:"application/pdf,.pdf","aria-label":"แนบ ส่วนที่ "+(i+1),disabled:busy==="file",style:{display:"none"},onChange:e=>{add(e.target.files,p);e.target.value=""}})):null)};
   const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":l,value:v.sign[k]||"",onChange:e=>setV(x=>({...x,sign:{...x.sign,[k]:e.target.value}}))},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
   const T=[["make","📝 ทำเอกสาร"],["over","📋 ภาพรวมโปรเจกต์ (ตารางการผลิต)"]],dis=!!busy,order=cfg?cfg.parts.filter(p=>(fl[p.id]||[]).length).map(p=>p.title+((fl[p.id]||[]).length>1?" ("+fl[p.id].length+" ไฟล์)":"")):[];
-  return zqE("div",{className:"space-y-4 max-w-4xl","data-lod":"1"},
+  return zqE("div",{className:"space-y-4 "+(tab==="over"?"max-w-6xl":"max-w-4xl"),"data-lod":"1"},
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📑 List of Drawing"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"ทำหน้า Cover · Contents · List of Drawing แล้วรวมกับแบบที่แนบเป็น PDF ไฟล์เดียว (A4 แนวตั้ง · แบบที่แนบคงขนาดเดิม) · บันทึกประวัติแต่ละ Rev และเก็บไฟล์แบบไว้ใน Drive (โฟลเดอร์ ListOfDrawing) เพื่อทำ Rev ถัดไป · Admin เท่านั้น")),
     err?zqE("div",{className:"zq-em-msg err"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
     zqE("div",{role:"tablist",style:{display:"flex",gap:6,flexWrap:"wrap"}},T.map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),

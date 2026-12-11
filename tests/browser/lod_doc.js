@@ -26,8 +26,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
     const dwg = { has: true, n: 2, last: { time: '11/12/2026 08:00:00', ok: true, msg: 'อัปเดต 8 แบบ' }, sum: { PP1006D: { g: { E04: [2, '12/11/2024', 6] }, s: ['CD-PP1006D-4S', 'B'] }, PP2000A: { g: { E04: [6, '01/10/2026', 9], E01: [3, '', 2] }, s: ['CD-PP2000A-4S', '-'] } } };
     const H = [], FS = {}; let nid = 0;
     const done = () => { const m = {}; H.forEach(x => { const d = m[x.project]; if (!d) m[x.project] = { n: 1, rev: x.rev, time: x.time, who: x.who }; else d.n++; }); return m; };
-    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], done: done(), dwg, projects: [{ base: 'PP3000C', serial: 'PP3000C01', units: 1, purchaser: 'Example Buyer', customer: 'Example Utility', rating: '20MVA 33/11kV', delivery: dd(10) },{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV', delivery: '20/01/2099' },
-      { base: 'PP2000A', serial: 'PP2000A01', units: 1, purchaser: 'Example Co.', customer: 'Example Grid', rating: '30MVA 115/22kV', delivery: '05/01/2099' }] });
+    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], done: done(), dwg, projects: [{ base: 'PP3000C', serial: 'PP3000C01', units: 1, purchaser: 'Example Buyer', customer: 'Example Utility', rating: '20MVA 33/11kV', delivery: dd(10), owner: 'Somchai' },{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV', delivery: '20/01/2099', owner: 'Anan' },
+      { base: 'PP2000A', serial: 'PP2000A01', units: 1, purchaser: 'Example Co.', customer: 'Example Grid', rating: '30MVA 115/22kV', delivery: '05/01/2099', owner: '' }] });
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {}, bad = () => {};
       const later = (f, v) => setTimeout(() => f(v), 40);
@@ -142,6 +142,31 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const order = await p.locator('tr[data-lod-proj]').evaluateAll(L => L.map(x => x.dataset.lodProj));
   await p.screenshot({ path: OUT + 'lod_over.png', fullPage: true });
   check('overview: nearest delivery first', order.join() === 'PP3000C,PP2000A,PP1006D', order);
+  const ord = () => p.locator('tr[data-lod-proj]').evaluateAll(L => L.map(x => x.dataset.lodProj).join());
+  await p.locator('button[aria-label="เรียงตามโปรเจกต์"]').click();
+  const o_pd = await ord(), th1 = await p.locator('th[aria-sort]').innerText();
+  await p.locator('button[aria-label="เรียงตามโปรเจกต์"]').click();
+  const o_pa = await ord();
+  check('sort by project code: click the header → high → low, again → low → high', o_pd === 'PP3000C,PP2000A,PP1006D' && /โปรเจกต์ ▼/.test(th1) && o_pa === 'PP1006D,PP2000A,PP3000C', [o_pd, th1, o_pa]);
+  await p.locator('select[aria-label="เรียงโปรเจกต์"]').selectOption('dd');
+  const o_dd = await ord();
+  await p.locator('select[aria-label="เรียงโปรเจกต์"]').selectOption('da');
+  check('sort by delivery far → near from the menu, back to near → far', o_dd === 'PP1006D,PP2000A,PP3000C' && await ord() === 'PP3000C,PP2000A,PP1006D', o_dd);
+  const own = await p.locator('tr[data-lod-proj] [data-lod-owner]').allInnerTexts();
+  check('responsible person per project (blank → รอระบุ)', own.join() === 'Somchai,รอระบุ,Anan', own);
+  await p.locator('select[aria-label="ผู้รับผิดชอบ"]').selectOption('Somchai');
+  const o_s = await ord();
+  await p.locator('select[aria-label="ผู้รับผิดชอบ"]').selectOption('-');
+  const o_n = await ord();
+  await p.locator('select[aria-label="ผู้รับผิดชอบ"]').selectOption('');
+  check('filter by responsible person / รอระบุ / everyone', o_s === 'PP3000C' && o_n === 'PP2000A' && await ord() === 'PP3000C,PP2000A,PP1006D', [o_s, o_n]);
+  await p.locator('input[aria-label="ค้นหาโปรเจกต์"]').fill('anan');
+  check('search finds the responsible person', await ord() === 'PP1006D');
+  await p.locator('input[aria-label="ค้นหาโปรเจกต์"]').fill('');
+  await p.locator('button[aria-label="เรียงตามผู้รับผิดชอบ"]').click();
+  const o_oa = await ord();
+  await p.locator('select[aria-label="เรียงโปรเจกต์"]').selectOption('da');
+  check('sort by responsible person A → Z, รอระบุ last', o_oa === 'PP1006D,PP3000C,PP2000A', o_oa);
   await p.locator('button', { hasText: 'ยังไม่ทำ 1' }).click();
   check('overview: filter "ยังไม่ทำ"', (await p.locator('tr[data-lod-proj]').count()) === 1);
   await p.locator('button[aria-label="ทำ PP3000C"]').click(); await p.waitForTimeout(500);

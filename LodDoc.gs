@@ -80,6 +80,7 @@ function lodProjects_() {
 function lodInit(token) { apiOnly_();
   requireAdmin_(token);
   var pj = []; try { pj = lodProjects_(); } catch (e) { errLog_(e, 'lodProjects_'); }
+  try { var om = (getProjectOwners('') || {}).m || {}; pj.forEach(function (p) { var o = om[p.base]; p.owner = o ? String(o[0] || '') : ''; }); } catch (e) { errLog_(e, 'lod owners'); }   // ผู้รับผิดชอบโปรเจกต์ (Control Schedule)
   var dwg = null; try { dwg = lodDwgInit_(pj); } catch (e) { errLog_(e, 'lodDwgInit_'); }
   return { cfg: lodCfg_(), admins: lodAdmins_(), projects: pj, done: lodDone_(), dwg: dwg };
 }
