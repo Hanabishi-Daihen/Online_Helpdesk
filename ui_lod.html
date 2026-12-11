@@ -1,0 +1,123 @@
+/* ══ LIST OF DRAWING (Admin) — Cover + Contents + List of Drawing + attached drawings → one PDF (built in the browser with pdf-lib) ══ */
+const zqLodIcon=Ne("files",[["path",{d:"M20 7h-3a2 2 0 0 1-2-2V2",key:"ld1"}],["path",{d:"M9 18a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h7l4 4v10a2 2 0 0 1-2 2Z",key:"ld2"}],["path",{d:"M3 7.6v12.8A1.6 1.6 0 0 0 4.6 22h9.8",key:"ld3"}]]),
+zqLodToday=()=>{const d=new Date(),p=n=>String(n).padStart(2,"0");return p(d.getDate())+"/"+p(d.getMonth()+1)+"/"+d.getFullYear()},
+zqLodOk=s=>/^[\x20-\x7E]*$/.test(String(s||"")),
+zqLodRows=(cfg,base,hasWir,old)=>{const mk=(k,i)=>{const o=old&&old.find(x=>x.k===k);return o?{...o,dist:cfg.dist.map((d,j)=>o.dist&&o.dist[j]!=null&&o.dn===cfg.dist.map(x=>x.n).join()?o.dist[j]:k==="sch"?d.s:d.o),dn:cfg.dist.map(x=>x.n).join()}:{k,title:cfg[k].title,dwg:base?"CD-"+base+(cfg[k].suf?"-"+cfg[k].suf:""):"",rev:"-",dist:cfg.dist.map(d=>k==="sch"?d.s:d.o),dn:cfg.dist.map(x=>x.n).join()}};return hasWir?[mk("sch"),mk("wir")]:[mk("sch")]},
+/* draw the three front pages on doc (A4 portrait); T collects every string drawn (read by the browser test) */
+zqLodDraw=async(L,doc,v,cfg,T)=>{const{StandardFonts:SF,rgb}=L,F=await doc.embedFont(SF.Helvetica),B=await doc.embedFont(SF.HelveticaBold),W=595.28,H=841.89,K=rgb(0,0,0),G=rgb(.35,.35,.35),NV=rgb(.05,.15,.6);
+  const tx=(pg,s,x,y,o)=>{o=o||{};s=String(s==null?"":s);if(!s)return;const f=o.b?B:F;let z=o.z||10;const mw=o.w||1e4;while(z>4.5&&f.widthOfTextAtSize(s,z)>mw)z-=.25;const w=f.widthOfTextAtSize(s,z);pg.drawText(s,{x:o.a==="c"?x-w/2:o.a==="r"?x-w:x,y,size:z,font:f,color:o.c||K});T.push(s)},
+    ln=(pg,x1,y1,x2,y2,t,dash,c)=>pg.drawLine({start:{x:x1,y:y1},end:{x:x2,y:y2},thickness:t||.6,color:c||K,dashArray:dash?[1.4,1.6]:void 0});
+  /* 1 · cover */
+  let p=doc.addPage([W,H]);const info=[["Ref. No.",v.ref],["Rev. No.",v.rev||"-"],["Serial No.",v.serial],["Date",v.date]];
+  info.forEach(([l,x],i)=>{const y=800-i*19;tx(p,l,330,y,{b:1,z:8.5});tx(p,":",392,y,{b:1,z:8.5});tx(p,x,402,y,{b:1,z:9.5,w:150});ln(p,398,y-4,555,y-4,.5)});
+  tx(p,v.title,W/2,620,{b:1,z:24,a:"c",w:515});
+  tx(p,v.purchaser,W/2,480,{b:1,z:15,a:"c",w:515});tx(p,v.rating,W/2,455,{b:1,z:12.5,a:"c",w:515});tx(p,v.product,W/2,437,{b:1,z:12.5,a:"c",w:515});tx(p,v.customer,W/2,404,{b:1,z:15,a:"c",w:515});
+  /* 2 · contents */
+  p=doc.addPage([W,H]);const R=v.rows,n=Math.max(20,R.length),X=[40,76,388,500,555],top=740,hh=22,rh=22,bot=top-hh-n*rh;
+  tx(p,"CONTENTS",W/2,top+12,{b:1,z:17,a:"c"});
+  p.drawRectangle({x:40,y:bot,width:515,height:top-bot,borderColor:K,borderWidth:1});
+  ["NO.","TITLE","DRAWING NO.","REV."].forEach((h,i)=>tx(p,h,(X[i]+X[i+1])/2,top-15,{b:1,z:10,a:"c"}));ln(p,40,top-hh,555,top-hh,.8);
+  for(let i=1;i<4;i++)ln(p,X[i],top,X[i],bot,.6);
+  for(let i=1;i<n;i++)ln(p,40,top-hh-i*rh,555,top-hh-i*rh,.5,1,G);
+  R.forEach((r,i)=>{const y=top-hh-i*rh-15;tx(p,String(i+1),(X[0]+X[1])/2,y,{z:10,a:"c"});tx(p,r.title,X[1]+5,y,{z:10,w:X[2]-X[1]-10});tx(p,r.dwg,(X[2]+X[3])/2,y,{z:10,a:"c",w:X[3]-X[2]-8});tx(p,r.rev||"-",(X[3]+X[4])/2,y,{z:10,a:"c",w:X[4]-X[3]-6})});
+  p.drawLine({start:{x:40,y:bot},end:{x:555,y:bot},thickness:2,color:NV});
+  /* 3 · list of drawing */
+  p=doc.addPage([W,H]);const D=cfg.dist,nd=D.length,dw=nd>5?26:30,cw=[24,0,92,28].concat(D.map(()=>dw),[30,40]);cw[1]=515-cw.reduce((a,b)=>a+b,0);
+  const cx=[40];cw.forEach(w=>cx.push(cx[cx.length-1]+w));
+  tx(p,"LIST OF DRAWING",40,792,{b:1,z:14});
+  tx(p,"DAIHEN ELECTRIC CO., LTD.",555,792,{z:8.5,a:"r"});tx(p,"DESIGN DEPARTMENT",555,779,{z:8,a:"r"});tx(p,"Page 1 of 1",555,767,{z:8,a:"r"});tx(p,"Ref. No: "+(v.lref||""),555,754,{z:8,a:"r",w:200});
+  [["Project:",v.project,9],["Drawing of:",cfg.drawingOf,10],["Date of issue:",v.issue,9]].forEach(([l,x,z],i)=>{const y=716-i*18;tx(p,l,40,y,{z:7.5,c:G});tx(p,x,112,y,{b:1,z,w:200})});
+  [["Approved by",v.sign.approved],["Checked by",v.sign.checked],["Designed by",v.sign.designed]].forEach(([l,x],i)=>{const y=716-i*18;tx(p,l,426,y,{z:8,a:"r"});ln(p,430,y-2,555,y-2,.5);tx(p,x,492,y+1,{z:8.5,a:"c",w:120})});
+  const t0=652,h1=14,h2=16,dr=20,nr=Math.max(6,R.length),tb=t0-h1-h2-nr*dr,dx0=cx[4],dx1=cx[4+nd];
+  p.drawRectangle({x:40,y:tb,width:515,height:t0-tb,borderColor:K,borderWidth:1.2});
+  ["No.","Title","DWG No.","Rev"].forEach((h,i)=>tx(p,h,(cx[i]+cx[i+1])/2,t0-19,{z:8,a:"c"}));
+  tx(p,"Distribution",(dx0+dx1)/2,t0-10,{z:8,a:"c"});ln(p,dx0,t0-h1,dx1,t0-h1,.5);
+  D.forEach((d,j)=>tx(p,d.n,(cx[4+j]+cx[5+j])/2,t0-h1-11,{z:7,a:"c",w:dw-3}));
+  tx(p,"Total",(cx[4+nd]+cx[5+nd])/2,t0-19,{z:8,a:"c"});tx(p,"Remarks",(cx[5+nd]+cx[6+nd])/2,t0-19,{z:8,a:"c"});
+  ln(p,40,t0-h1-h2,555,t0-h1-h2,1.4);ln(p,40,t0-h1-h2-2.5,555,t0-h1-h2-2.5,.6);
+  cx.slice(1,-1).forEach((x,i)=>{const sub=i+1>4&&i+1<4+nd;ln(p,x,sub?t0-h1:t0,x,tb,i===3||i===3+nd?1.2:.6)});
+  for(let i=1;i<nr;i++)ln(p,40,t0-h1-h2-i*dr,555,t0-h1-h2-i*dr,.5);
+  const sum=D.map(()=>0);let all=0;
+  R.forEach((r,i)=>{const y=t0-h1-h2-i*dr-13;tx(p,r.title,cx[1]+4,y,{z:8,w:cw[1]-8});tx(p,r.dwg,(cx[2]+cx[3])/2,y,{z:8,a:"c",w:cw[2]-6});tx(p,r.rev||"-",(cx[3]+cx[4])/2,y,{z:8,a:"c",w:cw[3]-4});
+    let t=0;D.forEach((d,j)=>{const q=Number(r.dist[j])||0;t+=q;sum[j]+=q;tx(p,String(q),(cx[4+j]+cx[5+j])/2,y,{z:8,a:"c"})});all+=t;tx(p,String(t),(cx[4+nd]+cx[5+nd])/2,y,{z:8,a:"c"})});
+  ln(p,40,tb-3,555,tb-3,1.4);
+  tx(p,"Summary:",dx0-6,tb-18,{b:1,z:7,a:"r"});sum.forEach((q,j)=>tx(p,String(q),(cx[4+j]+cx[5+j])/2,tb-18,{b:1,z:7.5,a:"c"}));tx(p,String(all),(cx[4+nd]+cx[5+nd])/2,tb-18,{b:1,z:7.5,a:"c"});
+  tx(p,cfg.form,555,40,{z:7,a:"r"});
+  return 3},
+zqLodDl=(bytes,name)=>{const u=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)},
+zqLodFile=async f=>{if(!/\.pdf$/i.test(f.name)&&f.type!=="application/pdf")throw new Error(f.name+": ต้องเป็นไฟล์ PDF");const L=await zqKitPdfLib(),b=await f.arrayBuffer();let d;try{d=await L.PDFDocument.load(b)}catch(e){throw new Error(f.name+": เปิดไม่ได้ — ไฟล์ล็อกรหัสผ่านหรือไฟล์เสีย ("+(e&&e.message||e)+")")}return{id:Math.random().toString(36).slice(2),name:f.name,bytes:b,pages:d.getPageCount()}},
+zqLodIn=(lbl,val,set,o)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64",...(o&&o.st||{})}},lbl,zqE("input",{className:"zq-em-in",value:val||"","aria-label":lbl,style:{fontSize:13,borderColor:zqLodOk(val)?void 0:"#e11d48"},onChange:e=>set(e.target.value),...(o&&o.p||{})})),
+/* ⚙ distribution defaults, default signers (Admin names or blank), row titles / suffixes */
+zqLodCfg=({d,onSaved})=>{const[c,setC]=Q.useState(()=>JSON.parse(JSON.stringify(d.cfg))),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null);
+  const up=f=>setC(x=>{const y=JSON.parse(JSON.stringify(x));f(y);return y});
+  const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":"ค่าเริ่มต้น "+l,value:c.sign[k]||"",onChange:e=>up(y=>{y.sign[k]=e.target.value})},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
+  return zqE("details",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-cfg":"1"},zqE("summary",{style:{cursor:"pointer",fontWeight:600}},"⚙ ตั้งค่า List of Drawing (ค่าเริ่มต้น)"),
+    zqE("div",{style:{display:"grid",gap:14,marginTop:12}},
+      zqE("div",{},zqE("b",{style:{fontSize:13}},"หน่วยงานที่รับเอกสาร (Distribution) — จำนวนชุด"),
+        zqE("table",{style:{fontSize:13,marginTop:6,borderCollapse:"collapse"}},zqE("thead",{},zqE("tr",{},["หน่วยงาน","Schematic","แบบอื่น (Wiring)",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"4px 8px",color:"#6c6a64",fontWeight:500}},h)))),
+          zqE("tbody",{},c.dist.map((x,i)=>zqE("tr",{key:i},zqE("td",{style:{padding:"3px 8px"}},zqE("input",{className:"zq-em-in","aria-label":"ชื่อหน่วยงาน "+(i+1),style:{width:100},value:x.n,maxLength:12,onChange:e=>up(y=>{y.dist[i].n=e.target.value})})),
+            ["s","o"].map(k=>zqE("td",{key:k,style:{padding:"3px 8px"}},zqE("input",{className:"zq-em-in",type:"number",min:0,max:20,"aria-label":(k==="s"?"Schematic ":"แบบอื่น ")+x.n,style:{width:70},value:x[k],onChange:e=>up(y=>{y.dist[i][k]=e.target.value})}))),
+            zqE("td",{},c.dist.length>1?zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+x.n,onClick:()=>up(y=>{y.dist.splice(i,1)})},"✕"):null))))),
+        c.dist.length<8?zqE("button",{type:"button",className:"zq-chip",style:{marginTop:6},onClick:()=>up(y=>{y.dist.push({n:"",s:0,o:0})})},"＋ เพิ่มหน่วยงาน"):null),
+      zqE("div",{},zqE("b",{style:{fontSize:13}},"ผู้ลงนาม (ใส่ชื่อให้อัตโนมัติ)"),zqE("small",{className:"zq-muted",style:{display:"block"}},"เลือกจากชื่อแสดงของบัญชี Admin · เว้นว่าง = เซ็นมือ"),
+        zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:6}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))),
+      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10}},
+        zqLodIn("ชื่อแถว Schematic",c.sch.title,t=>up(y=>{y.sch.title=t})),zqLodIn("ตัวท้ายเลขแบบ Schematic",c.sch.suf,t=>up(y=>{y.sch.suf=t})),
+        zqLodIn("ชื่อแถว Wiring",c.wir.title,t=>up(y=>{y.wir.title=t})),zqLodIn("ตัวท้ายเลขแบบ Wiring",c.wir.suf,t=>up(y=>{y.wir.suf=t}))),
+      zqE("div",{style:{display:"flex",gap:8,alignItems:"center"}},zqE("button",{type:"button",className:"zq-em-save",disabled:busy,onClick:()=>{setBusy(!0);setMsg(null);wl("lodSaveCfg",nl,{...c,dist:c.dist.map(x=>({n:x.n,s:Number(x.s),o:Number(x.o)}))}).then(r=>{setBusy(!1);setC(JSON.parse(JSON.stringify(r)));onSaved(r);setMsg({k:"ok",t:"✓ บันทึกแล้ว"})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})}},busy?"กำลังบันทึก...":"💾 บันทึกค่าเริ่มต้น"),
+        msg?zqE("span",{className:"zq-em-msg "+msg.k},msg.t):null)))},
+zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[pj,setPj]=Q.useState(""),[v,setV]=Q.useState(null),[sch,setSch]=Q.useState(null),[wir,setWir]=Q.useState([]),[rows,setRows]=Q.useState([]),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState("");
+  Q.useEffect(()=>{wl("lodInit",nl).then(setD).catch(e=>setErr(zqTh(e&&e.message||e)))},[]);
+  Q.useEffect(()=>()=>{pv&&URL.revokeObjectURL(pv)},[pv]);
+  const cfg=d&&d.cfg,base=(/^PP\d{4}[A-Z]/i.exec(pj.trim())||[""])[0].toUpperCase();
+  Q.useEffect(()=>{if(cfg)setRows(o=>zqLodRows(cfg,base,wir.length>0,o))},[cfg,wir.length>0]);
+  const pick=()=>{if(!d||!base)return;const P=d.projects.find(x=>x.base===base)||{base,serial:base,purchaser:"",customer:"",rating:""};
+    setV({ref:"CD-"+base+(cfg.sch.suf?"-"+cfg.sch.suf:""),rev:"-",serial:P.serial,date:zqLodToday(),title:cfg.sch.title,purchaser:P.purchaser,rating:P.rating,product:cfg.product,customer:P.customer,project:P.serial,issue:zqLodToday(),lref:"",sign:{...cfg.sign}});
+    setRows(zqLodRows(cfg,base,wir.length>0,null))};
+  const sv=k=>t=>setV(x=>({...x,[k]:t})),add=async(fs,one)=>{setMsg(null);setBusy("file");try{const L=[];for(const f of Array.from(fs||[]))L.push(await zqLodFile(f));if(one)setSch(L[0]||null);else setWir(w=>w.concat(L))}catch(e){setMsg({k:"err",t:String(e&&e.message||e)})}setBusy("")};
+  const mv=(i,dl)=>setWir(w=>{const y=w.slice(),j=i+dl;if(j<0||j>=y.length)return w;[y[i],y[j]]=[y[j],y[i]];return y}),
+    setRow=(i,k,val)=>setRows(R=>R.map((r,j)=>j===i?{...r,[k]:val}:r)),setQ=(i,j,val)=>setRows(R=>R.map((r,x)=>x===i?{...r,dist:r.dist.map((q,y)=>y===j?val:q)}:r));
+  const bad=v?[["Ref. No.",v.ref],["Rev. No.",v.rev],["Serial No.",v.serial],["Date",v.date],["หัวเรื่อง",v.title],["ผู้ซื้อ",v.purchaser],["Rating",v.rating],["ผลิตภัณฑ์",v.product],["ลูกค้า",v.customer],["Project",v.project],["Date of issue",v.issue],["Ref. No (List)",v.lref]].concat(rows.map((r,i)=>["แถว "+(i+1),r.title+r.dwg+r.rev])).filter(x=>!zqLodOk(x[1])).map(x=>x[0]):[];
+  const nPages=3+(sch?sch.pages:0)+wir.reduce((a,x)=>a+x.pages,0);
+  const build=async full=>{const L=await zqKitPdfLib(),doc=await L.PDFDocument.create(),T=[];
+    await zqLodDraw(L,doc,{...v,rows},cfg,T);
+    if(full)for(const f of[sch].concat(wir)){const s=await L.PDFDocument.load(f.bytes),P=await doc.copyPages(s,s.getPageIndices());P.forEach(x=>doc.addPage(x))}
+    doc.setTitle("List of Drawing "+v.serial);doc.setProducer("DAIHEN Online Helpdesk");window.__zqLodTxt=T;return{bytes:await doc.save(),pages:doc.getPageCount()}};
+  const go=full=>{if(bad.length){setMsg({k:"err",t:"ใช้ได้เฉพาะภาษาอังกฤษ / ตัวเลข (ฟอนต์ใน PDF ไม่มีภาษาไทย): "+bad.join(", ")});return}
+    if(full&&!sch){setMsg({k:"err",t:"แนบแบบ Schematic diagram ก่อน (ส่วนที่ 1)"});return}
+    setBusy(full?"pdf":"pv");setMsg(null);build(full).then(r=>{setBusy("");if(full){zqLodDl(r.bytes,"ListOfDrawing_"+(v.serial||base).replace(/[^A-Za-z0-9-]/g,"")+"_"+v.date.split("/").reverse().join("")+".pdf");setMsg({k:"ok",t:"✓ สร้าง PDF แล้ว "+r.pages+" หน้า"});wl("lodLog",nl,{project:v.serial,files:1+wir.length,pages:r.pages}).catch(()=>{})}else setPv(URL.createObjectURL(new Blob([r.bytes],{type:"application/pdf"})))}).catch(e=>{setBusy("");setMsg({k:"err",t:"สร้าง PDF ไม่สำเร็จ: "+(e&&e.message||e)})})};
+  const card=(n,t,...k)=>zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-step":n},zqE("h3",{className:"font-semibold text-base text-[#141413]",style:{marginBottom:10}},n+". "+t),...k);
+  const fileRow=(f,i,last)=>zqE("li",{key:f.id,style:{display:"flex",gap:6,alignItems:"center",fontSize:13,padding:"4px 0",borderBottom:"1px solid #f0ebe3"}},zqE("span",{style:{flex:1,minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}},"📄 "+f.name),zqE("small",{className:"zq-muted"},f.pages+" หน้า"),
+    zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนขึ้น "+f.name,disabled:i===0,onClick:()=>mv(i,-1)},"↑"),zqE("button",{type:"button",className:"zq-chip","aria-label":"เลื่อนลง "+f.name,disabled:last,onClick:()=>mv(i,1)},"↓"),zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+f.name,onClick:()=>setWir(w=>w.filter(x=>x.id!==f.id))},"✕"));
+  const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":l,value:v.sign[k]||"",onChange:e=>setV(x=>({...x,sign:{...x.sign,[k]:e.target.value}}))},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
+  return zqE("div",{className:"space-y-4 max-w-4xl","data-lod":"1"},
+    zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📑 List of Drawing"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"ทำหน้า Cover · Contents · List of Drawing แล้วรวมกับแบบที่แนบเป็น PDF ไฟล์เดียว (A4 แนวตั้ง · แบบที่แนบคงขนาดเดิม) · ไฟล์ที่แนบรวมในเครื่องนี้ ไม่ถูกอัปโหลด · Admin เท่านั้น")),
+    err?zqE("div",{className:"zq-em-msg err"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
+    card(1,"เลือกโปรเจกต์ → หน้า Cover",zqE("div",{style:{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}},zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"เลขโปรเจกต์",zqE("input",{className:"zq-em-in","aria-label":"เลขโปรเจกต์ List of Drawing",list:"zq-lod-pj",value:pj,placeholder:"PP1006D",style:{width:200},onChange:e=>setPj(e.target.value),onKeyDown:e=>{e.key==="Enter"&&pick()}}),zqE("datalist",{id:"zq-lod-pj"},d.projects.map(x=>zqE("option",{key:x.base,value:x.base},x.serial+" · "+(x.customer||x.purchaser))))),
+        zqE("button",{type:"button",className:"zq-em-save",disabled:!base,onClick:pick},v?"↻ ดึงข้อมูลใหม่":"ใช้โปรเจกต์นี้")),
+      v?zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10,marginTop:12}},zqLodIn("Ref. No.",v.ref,sv("ref")),zqLodIn("Rev. No.",v.rev,sv("rev")),zqLodIn("Serial No.",v.serial,sv("serial")),zqLodIn("Date",v.date,sv("date")),
+        zqLodIn("หัวเรื่อง",v.title,sv("title")),zqLodIn("ผู้ซื้อ (Purchaser)",v.purchaser,sv("purchaser")),zqLodIn("Rating",v.rating,sv("rating")),zqLodIn("ผลิตภัณฑ์",v.product,sv("product")),zqLodIn("ลูกค้า (Customer)",v.customer,sv("customer"))):zqE("p",{className:"zq-muted",style:{marginTop:8}},"ข้อมูลผู้ซื้อ ลูกค้า และ Rating ดึงจากตารางงานการผลิต · แก้ไขได้ทุกช่อง")),
+    v?card(2,"แนบแบบ (PDF)",
+      zqE("div",{style:{display:"grid",gap:6}},zqE("b",{style:{fontSize:13}},"ส่วนที่ 1 · Schematic diagram / Control drawing (1 ไฟล์ · อยู่ลำดับแรกเสมอ)"),
+        sch?zqE("ul",{style:{margin:0,padding:0,listStyle:"none"}},zqE("li",{style:{display:"flex",gap:6,alignItems:"center",fontSize:13}},zqE("span",{style:{flex:1}},"📄 "+sch.name),zqE("small",{className:"zq-muted"},sch.pages+" หน้า"),zqE("button",{type:"button",className:"zq-chip","aria-label":"ลบ "+sch.name,onClick:()=>setSch(null)},"✕"))):null,
+        zqE("input",{type:"file",accept:"application/pdf,.pdf","aria-label":"แนบ Schematic",disabled:busy==="file",onChange:e=>{add(e.target.files,!0);e.target.value=""}})),
+      zqE("div",{style:{display:"grid",gap:6,marginTop:14}},zqE("b",{style:{fontSize:13}},"ส่วนที่ 2 · Wiring diagram (Internal wiring LCC / RCC, External wiring) — กี่ไฟล์ก็ได้ · รวมเป็นแถวเดียว \""+cfg.wir.title+"\""),
+        wir.length?zqE("ul",{style:{margin:0,padding:0,listStyle:"none"}},wir.map((f,i)=>fileRow(f,i,i===wir.length-1))):zqE("small",{className:"zq-muted"},"ยังไม่มีไฟล์ (ไม่แนบก็ได้)"),
+        zqE("input",{type:"file",multiple:!0,accept:"application/pdf,.pdf","aria-label":"แนบ Wiring",disabled:busy==="file",onChange:e=>{add(e.target.files,!1);e.target.value=""}}))):null,
+    v?card(3,"Contents และ List of Drawing",
+      zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{fontSize:13,borderCollapse:"collapse",minWidth:560},"data-lod-rows":"1"},zqE("thead",{},zqE("tr",{},["No.","Title","DWG No.","Rev"].concat(cfg.dist.map(x=>x.n),["Total"]).map((h,i)=>zqE("th",{key:i,style:{padding:"4px 6px",textAlign:"left",color:"#6c6a64",fontWeight:500}},h)))),
+        zqE("tbody",{},rows.map((r,i)=>zqE("tr",{key:r.k},zqE("td",{style:{padding:"3px 6px"}},i+1),
+          zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"Title แถว "+(i+1),value:r.title,style:{width:210},onChange:e=>setRow(i,"title",e.target.value)})),
+          zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"DWG No. แถว "+(i+1),value:r.dwg,style:{width:150},onChange:e=>setRow(i,"dwg",e.target.value)})),
+          zqE("td",{style:{padding:"3px 6px"}},zqE("input",{className:"zq-em-in","aria-label":"Rev แถว "+(i+1),value:r.rev,style:{width:46},onChange:e=>setRow(i,"rev",e.target.value)})),
+          r.dist.map((q,j)=>zqE("td",{key:j,style:{padding:"3px 4px"}},zqE("input",{className:"zq-em-in",type:"number",min:0,max:20,"aria-label":cfg.dist[j].n+" แถว "+(i+1),value:q,style:{width:52},onChange:e=>setQ(i,j,e.target.value)}))),
+          zqE("td",{style:{padding:"3px 6px",fontWeight:600}},r.dist.reduce((a,q)=>a+(Number(q)||0),0))))))),
+      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:12}},zqLodIn("Project",v.project,sv("project")),zqLodIn("Date of issue",v.issue,sv("issue")),zqLodIn("Ref. No (List of Drawing)",v.lref,sv("lref")),
+        zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"Drawing of",zqE("input",{className:"zq-em-in",value:cfg.drawingOf,readOnly:!0,style:{fontSize:13,background:"#f5f0e8"}}))),
+      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:10}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))):null,
+    v?card(4,"สร้าง PDF",zqE("p",{className:"zq-muted",style:{marginTop:0}},"ลำดับ: Cover → Contents → List of Drawing → Schematic → Wiring ("+wir.length+" ไฟล์) · รวม "+nPages+" หน้า"),
+      zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},zqE("button",{type:"button",className:"zq-chip",disabled:!!busy,onClick:()=>go(!1)},busy==="pv"?"กำลังสร้าง...":"👁 ดูตัวอย่าง 3 หน้าแรก"),
+        zqE("button",{type:"button",className:"zq-em-save",disabled:!!busy,onClick:()=>go(!0)},busy==="pdf"?"กำลังรวม PDF...":"📄 สร้าง PDF รวม")),
+      msg?zqE("div",{className:"zq-em-msg "+msg.k,role:msg.k==="err"?"alert":void 0,style:{marginTop:10}},msg.t):null,
+      pv?zqE("iframe",{src:pv,title:"ตัวอย่าง List of Drawing","data-lod-preview":"1",style:{width:"100%",height:640,border:"1px solid #e6dfd8",borderRadius:12,marginTop:12}}):null):msg?zqE("div",{className:"zq-em-msg "+msg.k},msg.t):null,
+    zqE(zqLodCfg,{key:JSON.stringify(cfg),d,onSaved:c=>setD(x=>({...x,cfg:c}))})))};

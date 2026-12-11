@@ -111,6 +111,7 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
   <a href="#estcost"><span>14.1</span>Estimate Cost</a>
   <a href="#stats"><span>14.2</span>สถิติและต้นทุน</a>
   <a href="#ai"><span>14.3</span>ผู้ช่วย AI</a>
+  <a href="#lod"><span>14.4</span>List of Drawing</a>
   <b>ดูแลระบบ (Admin)</b>
   <a href="#settings"><span>15</span>ตั้งค่าระบบและการซิงค์</a>
   <a href="#templates"><span>16</span>แม่แบบ และสุขภาพระบบ</a>
@@ -743,6 +744,23 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
     <li><div><b>ตัวเลขแม่นขึ้น</b>: เมื่อรายการยาว ระบบส่ง <b>ยอดรวมและจำนวนแยกกลุ่มจากทุกแถว</b> ให้ AI ก่อนตัดรายการ (เช่น ของหมดกี่รายการ เคสค้างแยกตามสถานะ งานแผนผลิตแยกตาม Process / ผู้ดูแล / สัปดาห์) จึงนับไม่ขาด · เพิ่มเครื่องมือ <b>รายการ BOM ของโปรเจกต์</b> (กรองตามสถานะ ขาด/มาช้า) และ <b>ประวัติการใช้ CODE 24 เดือน</b> (เบิก-คืน แยกหน่วยงาน เฉลี่ยต่อเดือน ไม่มีราคา)</div></li>
   </ol>
   <div class="note"><b>หมายเหตุ</b>"Gemini Live" คือการคุยด้วยเสียง/วิดีโอแบบเรียลไทม์ผ่าน WebSocket ซึ่ง Apps Script รองรับไม่ได้ ระบบจึงใช้ Gemini API แบบข้อความ (Key เดียวกัน) · ค่าใช้จ่ายคิดตาม tokens ที่ Google (มีโควตาฟรีจำกัด) · 429 = เกินโควตา รอสักครู่หรือเพิ่มโควตาใน AI Studio · แผนผลิตอ่านจากตารางงานการผลิตที่ซิงค์ล่าสุด และผู้ดูแลจาก Control Schedule / ที่ Admin ตั้ง</div>
+</section>
+<section id="lod">
+  <h2><span class="no">14.4</span>List of Drawing <span class="role r-a">ADMIN</span></h2>
+  <p class="lead">เมนู <span class="ui">List of Drawing</span> (กลุ่ม วางแผนผลิต) ทำหน้า <b>Cover · Contents · List of Drawing</b> แล้วรวมกับแบบที่แนบเป็น <b>PDF ไฟล์เดียว</b> · หน้าที่ระบบทำเป็น A4 แนวตั้ง · แบบที่แนบคงขนาดเดิม (A3 แนวนอนก็ได้) · ไฟล์ที่แนบรวมในเครื่องของคุณ ไม่ถูกอัปโหลดขึ้นระบบ</p>
+  <ol class="steps">
+    <li><div><b>1. เลือกโปรเจกต์</b>: พิมพ์หรือเลือก เช่น <code>PP1006D</code> → <span class="ui">ใช้โปรเจกต์นี้</span> · ระบบดึง ผู้ซื้อ ลูกค้า Rating (เช่น 50/66MVA 67/23kV) และ Serial No. (เช่น PP1006D01-04 จากยูนิตแรกถึงยูนิตสุดท้าย) จากตารางงานการผลิต · Ref. No. = <code>CD-PP1006D-4S</code> · แก้ได้ทุกช่อง</div></li>
+    <li><div><b>2. แนบแบบ (PDF)</b>: <b>ส่วนที่ 1</b> Schematic diagram / Control drawing (1 ไฟล์ อยู่ลำดับแรกเสมอ) · <b>ส่วนที่ 2</b> Wiring diagram: Internal wiring (LCC, RCC) หรือ External wiring กี่ไฟล์ก็ได้ เลื่อนลำดับ ↑↓ หรือลบได้ · ไฟล์ส่วนที่ 2 ทั้งหมดรวมเป็นแถวเดียว "WIRING DIAGRAM" (<code>CD-PP1006D-4M</code>)</div></li>
+    <li><div><b>3. Contents และ List of Drawing</b>: แถวสร้างให้อัตโนมัติจากไฟล์ที่แนบ · แก้ Title / DWG No. / Rev และจำนวนชุดต่อหน่วยงานได้ · Total และ Summary คำนวณให้ · Drawing of = CONTROL (C) คงที่ · Approved / Checked / Designed by เลือกชื่อ Admin หรือเว้นว่างไว้เซ็นมือ</div></li>
+    <li><div><b>4. สร้าง PDF</b>: <span class="ui">👁 ดูตัวอย่าง 3 หน้าแรก</span> ก่อน แล้ว <span class="ui">📄 สร้าง PDF รวม</span> → ได้ไฟล์ <code>ListOfDrawing_PP1006D01-04_ปปปปดดวว.pdf</code> เรียง Cover → Contents → List of Drawing → Schematic → Wiring</div></li>
+  </ol>
+  <h3>⚙ ตั้งค่า List of Drawing (ด้านล่างของหน้า)</h3>
+  <ul>
+    <li><b>หน่วยงานที่รับเอกสาร</b> และจำนวนชุด: ค่าเริ่มต้น Schematic = cDS2 1 · cMF 1 · cMF25 0 · cMF253 1 · cQC 2 · แบบอื่น (Wiring) = cDS2 0 · cMF 1 · cMF25 1 · cMF253 1 · cQC 2 · เพิ่ม/ลบ/เปลี่ยนชื่อได้ (สูงสุด 8 หน่วยงาน)</li>
+    <li><b>ผู้ลงนามอัตโนมัติ</b>: Approved / Checked / Designed by เลือกจาก <b>ชื่อแสดงของบัญชี Admin</b> ที่ใช้งานอยู่ · ค่าเริ่มต้นเว้นว่าง = เซ็นมือ</li>
+    <li>ชื่อแถวและตัวท้ายเลขแบบ (4S / 4M)</li>
+  </ul>
+  <div class="note"><b>ภาษาอังกฤษเท่านั้น</b>ฟอนต์มาตรฐานใน PDF ไม่มีภาษาไทย ทุกช่องที่ลงใน PDF ต้องเป็นภาษาอังกฤษ / ตัวเลข (ช่องที่มีภาษาไทยจะขึ้นกรอบแดง และระบบแจ้งก่อนสร้าง) · ถ้าจะใส่ชื่อ Admin เป็นผู้ลงนาม ชื่อแสดงของบัญชีต้องเป็นภาษาอังกฤษ · PDF ที่ล็อกรหัสผ่านหรือไฟล์เสียรวมไม่ได้ ระบบจะแจ้งชื่อไฟล์</div>
 </section>
 <section id="settings">
   <h2><span class="no">15</span>ตั้งค่าระบบและการซิงค์ <span class="role r-a">ADMIN</span></h2>
