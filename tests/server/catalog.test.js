@@ -85,11 +85,17 @@ T('match: longest library type the BOM type starts with (PKZM0-1.6 → PKZM0)',M
 T('match: nothing → blank',M('ZZZ9','X')==='');
 ctx.catSave('t',{desc:'Other contactor',type:'SC',manuf:'ACME',country:'US'});
 T('match: the maker breaks a tie',M('SC','ACME')==='SC:exact'&&ctx.catRows_().find(r=>r.id===ctx.catMatch_(ctx.catRows_(),'SC','ACME').id).manuf==='ACME'&&ctx.catRows_().find(r=>r.id===ctx.catMatch_(ctx.catRows_(),'SC','FUJI ELECTRIC').id).manuf==='FUJI ELECTRIC');
+ctx.catSave('t',{desc:'Miniature circuit breaker',type:'PLS6',manuf:'EATON',country:'FRANCE'});
+// real case: the BOM row has no TYPE, the type is only in the Item stock name ("…BREAKERPLS6-C40/4 … EATON", words glued)
 ctx.bomItems_=()=>({PP1002B:[{code:'A1',qty:2,type:'MY4N-GS',maker:'OMRON',material:'Aux relay'},{code:'A2',qty:3,type:'MY4N-GS',maker:'OMRON'},{code:'B1',qty:1,type:'PKZM0-1.6',maker:'EATON'},
-  {code:'C1',qty:10,type:'',maker:''},{code:'D1',qty:1,type:'XYZ',maker:'NONE'}]});
+  {code:'42046001',qty:10,type:'',maker:''},{code:'42046002',qty:4,type:'',maker:''},{code:'E1',qty:1,type:'',maker:''},{code:'D1',qty:1,type:'XYZ',maker:'NONE'},{code:'D1',qty:2,type:'XYZ',maker:'NONE'}]});
+ctx.bomStockRows_=()=>['42046001\tMINIATURE CIRCUIT BREAKERPLS6-C40/4 AC.400-415 V,4P,40A. EATON','42046002\tMINIATURE CIRCUIT BREAKERPLS6-C6/2-DC DC500V EATON','E1\tDISCONNECT SWITCH 3P','A1\tAUXILIARY RELAY MY4N-GS 24VDC OMRON'];
 const B=ctx.catBom('t','PP1002B');
-T('BOM: distinct types in BOM order, quantities added, blank type counted',B.items.map(x=>x.type).join()==='MY4N-GS,PKZM0-1.6,XYZ'&&B.items[0].qty===5&&B.items[0].codes.join()==='A1,A2'&&B.noType===1,B);
-T('BOM: matched library row + how',B.items[0].match===id('MY4N-GS')&&B.items[0].how==='exact'&&B.items[1].how==='prefix'&&B.items[2].match==='',B.items);
+T('BOM: one line per library device (BOM order), quantities + CODEs added',B.items.map(x=>x.type).join()==='MY4N-GS,PKZM0-1.6,PLS6'&&B.items[0].qty===5&&B.items[0].codes.join()==='A1,A2'&&B.items[2].qty===14&&B.items[2].codes.join()==='42046001,42046002',B.items);
+T('BOM: matched library row + how (exact / prefix / text in the Item stock name)',B.items[0].match===id('MY4N-GS')&&B.items[0].how==='exact'&&B.items[1].how==='prefix'&&B.items[2].match===id('PLS6')&&B.items[2].how==='text'&&B.items[2].makerOk,B.items);
+T('BOM: item name read from Item stock',B.items[0].material==='AUXILIARY RELAY MY4N-GS 24VDC OMRON'&&B.stock===4&&B.lines===8,B);
+T('BOM: unmatched lines listed per CODE (short keys like "SC" never matched inside words)',B.miss.map(x=>x.codes[0]+':'+x.qty).join()==='E1:1,D1:3'&&B.miss.every(x=>!x.match),B.miss);
+T('match: text needs the maker unless the type is long',!ctx.catMatch_(ctx.catRows_(),'','','BREAKER PLS6-C40 SIEMENS')&&ctx.catMatch_(ctx.catRows_(),'','','RELAY MY4NGS 24V').how==='text');
 T('BOM: unknown project refused',/ไม่พบ/.test(err(()=>ctx.catBom('t','PP9999Z'))));
 
 // ── export ──
@@ -109,9 +115,14 @@ const big=ctx.catRows_().find(r=>r.type==='MY4N-GS');files[big.fileId].bytes=new
 T('ZIP over 45 MB refused (use the folder)',/45 MB/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[big.id],content:PDF('c')}))));
 files[big.fileId].bytes=[1,2];
 const ex3=ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[big.id]});T('PDF (made in the browser) only logged',ex3.ok&&book.CatalogLog.rows.slice(-1)[0][3]==='pdf');
+ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('SC')],map:[{id:id('SC'),codes:['D1']},{id:id('MY4N-GS'),codes:['E1']}]});
+let B2=ctx.catBom('t','PP1002B');
+T('learn: CODEs chosen at export saved (CODES column) → next BOM matches by CODE',book.ContentControl.rows[0][15]==='CODES'&&ctx.catRows_().find(r=>r.id===id('SC')).codes==='D1'&&B2.miss.length===0&&B2.items.find(x=>x.match===id('SC')).how==='code'&&B2.items[0].codes.join()==='A1,A2,E1',B2);
+ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('APW')],map:[{id:id('APW'),codes:['D1']}]});
+T('learn: a CODE moves to the device picked last',ctx.catRows_().find(r=>r.id===id('SC')).codes===''&&ctx.catRows_().find(r=>r.id===id('APW')).codes==='D1');
 T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:['C9999'],content:PDF('c')}))));
 ctx.bomProjects_=()=>[{project:'PP1002B',title:'Gulf',rev:'1',items:5,status:'active'}];
-const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===3,I.projects);
+const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===5,I.projects);
 admin=false;T('Admin only',/Admin only/.test(err(()=>ctx.catInit('t')))&&/Admin only/.test(err(()=>ctx.catExport('t',{}))));admin=true;
 T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport'].every(f=>ctx.API_FNS[f]===1));
 console.log(ok+' passed, '+bad+' failed');

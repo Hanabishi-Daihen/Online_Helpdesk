@@ -805,8 +805,15 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
   </ol>
   <h3>📘 สร้าง Catalog ของโปรเจกต์</h3>
   <ol class="steps">
-    <li><div><b>1. เลือกโปรเจกต์ BOM</b> (โปรเจกต์ที่นำเข้าที่เมนู Booking BOM) → ระบบรวม BOM เป็นหนึ่งแถวต่อ Type แล้วจับคู่กับคลัง: Type ตรงกัน (ไม่สนช่องว่าง / ขีด / ตัวพิมพ์) → ชื่อ Type อื่น → ต้นชื่อ Type (เช่น <code>PKZM0-1.6</code> → PKZM0 มีข้อความเตือนให้ตรวจรุ่น) · ผู้ผลิตช่วยเลือกเมื่อมีหลายแถว</div></li>
-    <li><div>ป้ายสรุป: <b>✅ พร้อม</b> (มี PDF) · <b>⚠️ ยังไม่มี PDF</b> · <b>❓ ไม่มีในคลัง</b> (กด <span class="ui">➕ เพิ่มเข้าคลัง</span> ระบบเปิดฟอร์มพร้อมกรอก Type / ผู้ผลิตให้ · บันทึกแล้วกลับมากด <span class="ui">⟳ จับคู่ใหม่</span>)</div></li>
+    <li><div><b>1. เลือกโปรเจกต์ BOM</b> (โปรเจกต์ที่นำเข้าที่เมนู Booking BOM) → ระบบจับคู่ทุกแถวของ BOM กับคลังให้อัตโนมัติ แล้วรวมเป็น<b>หนึ่งแถวต่ออุปกรณ์</b> (จำนวนรวมกัน) ตามลำดับนี้:
+      <ul>
+        <li><b>🧠 CODE เดิม</b>: CODE สินค้าที่เคยใช้ทำ Catalog แล้ว ระบบจำไว้ว่าเป็นอุปกรณ์ไหน (ดูข้อ 3)</li>
+        <li><b>Type ตรงกัน</b> (ไม่สนช่องว่าง / ขีด / ตัวพิมพ์) → <b>ชื่อ Type อื่น</b> (ALIAS) → <b>ต้นชื่อ Type</b> (เช่น <code>PKZM0-1.6</code> → PKZM0 มีข้อความเตือนให้ตรวจรุ่น)</li>
+        <li><b>🔎 Type ในชื่อสินค้า</b>: แถว BOM ที่ไม่มี Type หรือ Type ไม่ตรง ระบบค้น Type ของคลังในชื่อสินค้าจาก <b>Item stock</b> (ชื่อเดียวกับที่เห็นในหน้า Booking BOM) + Material / Rated / Maker ใน BOM เช่น <code>MINIATURE CIRCUIT BREAKERPLS6-C40/4 … EATON</code> → <b>PLS6</b> · ใช้เฉพาะ Type ที่ยาวตั้งแต่ 4 ตัว และต้องมีชื่อผู้ผลิตในชื่อสินค้า (ยกเว้น Type ยาวตั้งแต่ 6 ตัว) เพื่อไม่จับผิด — มีข้อความเตือนให้ตรวจรุ่น</li>
+        <li>ผู้ผลิตตรงกันได้คะแนนก่อนเมื่อมีหลายแถว · Type ที่ยาวกว่าได้ก่อน (เช่น PLS6 ก่อน PLS)</li>
+      </ul></div></li>
+    <li><div>ป้ายสรุป: <b>✅ พร้อม</b> (มี PDF) · <b>⚠️ ยังไม่มี PDF</b> · <b>❓ BOM ที่ไม่พบในคลัง</b> · และจำนวนแถว BOM / ชื่อสินค้าที่อ่านจาก Item stock · แถวที่ไม่พบซ่อนไว้ กด <span class="ui">▼ แสดง รายการ BOM ที่ไม่พบในคลัง</span> เพื่อดู (แสดง CODE + ชื่อสินค้า) แล้ว <b>เลือกอุปกรณ์ในคลังให้เอง</b> จากช่องเลือก หรือกด <span class="ui">➕ เพิ่มเข้าคลัง</span> (ระบบเปิดฟอร์มพร้อมกรอกให้ · บันทึกแล้วกลับมากด <span class="ui">⟳ จับคู่ใหม่</span>)</div></li>
+    <li><div><b>ระบบเรียนรู้</b>: เมื่อกด <span class="ui">▶ สร้าง Catalog</span> ระบบบันทึกว่า CODE ใน BOM แต่ละตัวคืออุปกรณ์ไหน (คอลัมน์ <code>CODES</code> ในชีต ContentControl) รวมถึงที่เลือกเองด้วยมือ · BOM โปรเจกต์ถัดไปที่ใช้ CODE เดิมจะจับคู่ได้ทันที · เลือกอุปกรณ์ใหม่ให้ CODE เดิม = ย้ายไปอุปกรณ์ใหม่ให้อัตโนมัติ</div></li>
     <li><div>ปรับได้: ติ๊ก <b>ใช้</b> ออก · เปลี่ยนอุปกรณ์ในคลังจากช่องเลือก · เลื่อนลำดับ ▲▼ · <span class="ui">➕ เพิ่มอุปกรณ์จากคลัง</span> สำหรับอุปกรณ์ที่ไม่มีใน BOM · หลาย Type ที่ชี้ไปอุปกรณ์เดียวกันแสดงในหน้า Content ครั้งเดียว · แก้ <b>หัวเรื่อง</b> (OPERATION MANUAL) และ <b>หัวข้อตาราง</b> (2. Control Device Catalog) ได้</div></li>
     <li><div><b>2. เลือกแบบไฟล์</b> แล้วกด <span class="ui">▶ สร้าง Catalog</span> (กด <span class="ui">👁 ดูตัวอย่างหน้า Content</span> ก่อนได้):
       <ul>
@@ -816,7 +823,7 @@ footer{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px;color:
       </ul></div></li>
     <li><div>อุปกรณ์ที่ยังไม่มี PDF ยังอยู่ในหน้า Content แต่ไม่มีไฟล์ — ระบบแจ้งรายชื่อ · กล่อง <b>🕘 สร้างล่าสุด</b> เก็บประวัติ (เวลา, โปรเจกต์, แบบไฟล์, จำนวน, ผู้ทำ, ลิงก์)</div></li>
   </ol>
-  <div class="note"><b>ที่เก็บข้อมูล</b>คลังอยู่ในชีต <code>ContentControl</code> ของสเปรดชีตหลัก (ID · DESCRIPTION · TYPE · MANUF · COUNTRY · ALIAS ชื่อ Type อื่น · CATEGORY กลุ่ม · FILE_ID / FILE_NAME / FILE_KB / FILE_DATE ไฟล์ PDF · ACTIVE · REMARK · UPDATED · BY) แก้ในชีตตรงๆ ได้ (อย่าแก้ ID / FILE_ID) · ประวัติการสร้างอยู่ในชีต <code>CatalogLog</code> · ไฟล์อยู่ใน Drive <code>DeviceCatalog/Library</code> และ <code>DeviceCatalog/Export</code></div>
+  <div class="note"><b>ที่เก็บข้อมูล</b>คลังอยู่ในชีต <code>ContentControl</code> ของสเปรดชีตหลัก (ID · DESCRIPTION · TYPE · MANUF · COUNTRY · ALIAS ชื่อ Type อื่น · CATEGORY กลุ่ม · FILE_ID / FILE_NAME / FILE_KB / FILE_DATE ไฟล์ PDF · ACTIVE · REMARK · UPDATED · BY · CODES รหัสสินค้าที่ระบบจำได้) แก้ในชีตตรงๆ ได้ (อย่าแก้ ID / FILE_ID) · ประวัติการสร้างอยู่ในชีต <code>CatalogLog</code> · ไฟล์อยู่ใน Drive <code>DeviceCatalog/Library</code> และ <code>DeviceCatalog/Export</code></div>
   <div class="note"><b>ภาษาอังกฤษเท่านั้น</b>Description / Type / Manufacturer / Country และหัวเรื่องพิมพ์ลงหน้า Content ด้วยฟอนต์มาตรฐานที่ไม่มีภาษาไทย</div>
 </section>
 <section id="settings">

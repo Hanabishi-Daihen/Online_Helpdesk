@@ -4,7 +4,7 @@
    Catalog of a BOM project: the BOM TYPEs are matched to the library, then
      📁 a Drive folder (00 Content.pdf + "NN Description_Type_Maker.pdf") · 🗜 the same as one ZIP in Drive · 📄 one merged PDF (made in the browser) */
 var CAT_SHEET = 'ContentControl';
-var CAT_HEAD = ['ID', 'DESCRIPTION', 'TYPE', 'MANUF', 'COUNTRY', 'ALIAS', 'CATEGORY', 'FILE_ID', 'FILE_NAME', 'FILE_KB', 'FILE_DATE', 'ACTIVE', 'REMARK', 'UPDATED', 'BY'];
+var CAT_HEAD = ['ID', 'DESCRIPTION', 'TYPE', 'MANUF', 'COUNTRY', 'ALIAS', 'CATEGORY', 'FILE_ID', 'FILE_NAME', 'FILE_KB', 'FILE_DATE', 'ACTIVE', 'REMARK', 'UPDATED', 'BY', 'CODES'];
 var CAT_LOG = 'CatalogLog', CAT_LOG_HEAD = ['TIME', 'WHO', 'PROJECT', 'MODE', 'ITEMS', 'FILES', 'URL'];
 var CAT_TXT = /^[\x20-\x7E]*$/;                 // drawn in the Content PDF with the standard Helvetica font → English only
 var CAT_MAXB = 20 * 1024 * 1024;                // one uploaded PDF (sent by the browser as base64)
@@ -16,6 +16,7 @@ function catTxt_(s, n, what) { s = catClean_(s, n); if (!CAT_TXT.test(s)) throw 
 function catSheet_() {
   var s = sheet_(CAT_SHEET, CAT_HEAD);
   if (s.getLastRow() === 0) s.appendRow(CAT_HEAD);
+  else { try { var h = s.getRange(1, 1, 1, CAT_HEAD.length).getDisplayValues()[0]; if (h.join('|') !== CAT_HEAD.join('|')) s.getRange(1, 1, 1, CAT_HEAD.length).setValues([CAT_HEAD]); } catch (e) {} }   // a column added later gets its title
   return s;
 }
 // all rows → [{row, id, desc, type, manuf, country, alias, cat, fileId, fileName, kb, fileDate, active, remark, updated, by}]
@@ -23,11 +24,11 @@ function catRows_() {
   var s = catSheet_(), n = s.getLastRow() - 1; if (n < 1) return [];
   return s.getRange(2, 1, n, CAT_HEAD.length).getDisplayValues().map(function (r, i) {
     return { row: i + 2, id: r[0], desc: r[1], type: r[2], manuf: r[3], country: r[4], alias: r[5], cat: r[6], fileId: r[7], fileName: r[8], kb: Number(r[9]) || 0,
-      fileDate: r[10], active: String(r[11]).toUpperCase() !== 'FALSE', remark: r[12], updated: r[13], by: r[14] };
+      fileDate: r[10], active: String(r[11]).toUpperCase() !== 'FALSE', remark: r[12], updated: r[13], by: r[14], codes: r[15] || '' };
   }).filter(function (x) { return x.id && x.type; });
 }
-function catPub_(x) { var o = {}; ['id', 'desc', 'type', 'manuf', 'country', 'alias', 'cat', 'fileId', 'fileName', 'kb', 'fileDate', 'active', 'remark', 'updated', 'by'].forEach(function (k) { o[k] = x[k]; }); return o; }
-function catLine_(x) { return [x.id, x.desc, x.type, x.manuf, x.country, x.alias || '', x.cat || '', x.fileId || '', x.fileName || '', x.kb ? String(x.kb) : '', x.fileDate || '', x.active === false ? 'FALSE' : 'TRUE', x.remark || '', x.updated || '', x.by || '']; }
+function catPub_(x) { var o = {}; ['id', 'desc', 'type', 'manuf', 'country', 'alias', 'cat', 'fileId', 'fileName', 'kb', 'fileDate', 'active', 'remark', 'updated', 'by'].forEach(function (k) { o[k] = x[k]; }); o.nCodes = x.codes ? String(x.codes).split(',').filter(Boolean).length : 0; return o; }
+function catLine_(x) { return [x.id, x.desc, x.type, x.manuf, x.country, x.alias || '', x.cat || '', x.fileId || '', x.fileName || '', x.kb ? String(x.kb) : '', x.fileDate || '', x.active === false ? 'FALSE' : 'TRUE', x.remark || '', x.updated || '', x.by || '', x.codes || '']; }
 function catWrite_(s, row, x) { var rg = s.getRange(row, 1, 1, CAT_HEAD.length); try { rg.setNumberFormat('@'); } catch (e) {} rg.setValues([catLine_(x)]); }
 function catNewId_(rows) { var m = 0; rows.forEach(function (x) { var k = /^C(\d+)$/.exec(x.id); if (k) m = Math.max(m, +k[1]); }); return 'C' + ('0000' + (m + 1)).slice(-4); }
 function catSame_(a, b) { return catKey_(a.type) === catKey_(b.type) && catKey_(a.manuf) === catKey_(b.manuf); }
@@ -174,41 +175,87 @@ function catFile(token, id) { apiOnly_();
 }
 
 // ── matching a BOM to the library ──
-// best library row for one BOM line: same Type → an alias → the longest library Type the BOM Type starts with (PKZM0-1.6 → PKZM0);
-// the maker breaks ties and a different maker only matches when nothing else does
-function catMatch_(rows, type, maker) {
-  var k = catKey_(type), mk = catKey_(maker); if (!k) return null;
-  var mkOk = function (r) { var a = catKey_(r.manuf); return !mk || !a || a.indexOf(mk) >= 0 || mk.indexOf(a) >= 0; };
-  var best = null, score = -1;
+// order: 1) the CODE was matched before (remembered at export, column CODES) 2) same Type 3) an alias 4) the longest library Type
+// the BOM Type starts with (PKZM0-1.6 → PKZM0) 5) a library Type found inside the item text (BOM material / type / rated / maker +
+// the Item stock description, e.g. "MINIATURE CIRCUIT BREAKERPLS6-C40/4 … EATON" → PLS6) — short types (≤3 letters) never match from text
+function catIdx_(rows) {
+  var code = {}, keys = [];
   rows.forEach(function (r) {
     if (!r.active) return;
-    var keys = [[catKey_(r.type), 3]].concat(String(r.alias || '').split(/[,;\/]+/).map(function (a) { return [catKey_(a), 2]; }));
-    keys.forEach(function (p) {
-      var key = p[0]; if (!key) return;
-      var how = key === k ? (p[1] === 3 ? 'exact' : 'alias') : (key.length >= 2 && k.indexOf(key) === 0 ? 'prefix' : '');
-      if (!how) return;
-      var sc = (how === 'exact' ? 3e6 : how === 'alias' ? 2e6 : 1e6) + key.length * 10 + (mkOk(r) ? 5e6 : 0) + (r.fileId ? 1 : 0);
-      if (sc > score) { score = sc; best = { id: r.id, how: how, maker: mkOk(r) }; }
-    });
+    String(r.codes || '').split(',').forEach(function (c) { c = String(c).trim().toUpperCase(); if (c) code[c] = r; });
+    var mk = catKey_(r.manuf);
+    [[catKey_(r.type), 3]].concat(String(r.alias || '').split(/[,;\/]+/).map(function (a) { return [catKey_(a), 2]; })).forEach(function (p) { if (p[0]) keys.push({ k: p[0], w: p[1], r: r, mk: mk }); });
+  });
+  keys.sort(function (a, b) { return b.k.length - a.k.length; });
+  return { code: code, keys: keys };
+}
+function catMatch_(rows, type, maker, text, code) {
+  var I = rows.code ? rows : catIdx_(rows), k = catKey_(type), mk = catKey_(maker), tx = catKey_(text);
+  var mkOk = function (a) { return !mk || !a || a.indexOf(mk) >= 0 || mk.indexOf(a) >= 0; };
+  var c = code && I.code[String(code).trim().toUpperCase()]; if (c) return { id: c.id, how: 'code', maker: true };
+  var best = null, score = -1;
+  I.keys.forEach(function (p) {
+    var how = '';
+    if (k && p.k === k) how = p.w === 3 ? 'exact' : 'alias';
+    else if (k && p.k.length >= 2 && k.indexOf(p.k) === 0) how = 'prefix';
+    else if (tx && p.k.length >= 4 && tx.indexOf(p.k) >= 0 && (!p.mk || tx.indexOf(p.mk) >= 0 || p.k.length >= 6)) how = 'text';
+    if (!how) return;
+    var okM = how === 'text' ? (!p.mk || tx.indexOf(p.mk) >= 0) : mkOk(p.mk);
+    var sc = ({ exact: 4e6, alias: 3e6, prefix: 2e6, text: 1e6 })[how] + p.k.length * 10 + (okM ? 5e6 : 0) + (p.r.fileId ? 1 : 0);
+    if (sc > score) { score = sc; best = { id: p.r.id, how: how, maker: okM }; }
   });
   return best;
 }
-// a BOM project → its distinct types (in BOM order) with the matched library row
+// Item stock description per CODE (only the codes asked for)
+function catStockDesc_(want) {
+  var out = {}; if (!Object.keys(want).length) return out;
+  try { bomStockRows_().forEach(function (pr) { var tb = pr.indexOf('\t'); if (tb < 0) return; var k = ordCodeKey_(pr.substring(0, tb)); if (want[k] && !out[k]) out[k] = String(pr.split('\t')[1] || '').trim(); }); } catch (e) { errLog_(e, 'catStockDesc_'); }
+  return out;
+}
+// a BOM project → one line per library device it uses (BOM order, quantities added) + the BOM lines nothing matched
 function catBom(token, project) { apiOnly_();
   requireAdmin_(token);
   var key = bomKey_(project), all = bomItems_(), items = all[project] || all[key] || [];
   if (!items.length) Object.keys(all).forEach(function (k) { if (!items.length && bomKey_(k) === key) items = all[k]; });
   if (!items.length) throw new Error('ไม่พบรายการใน BOM ของ ' + project);
-  var rows = catRows_(), by = {}, out = [];
+  var rows = catRows_(), I = catIdx_(rows), want = {};
+  items.forEach(function (it) { want[ordCodeKey_(it.code)] = 1; });
+  var desc = catStockDesc_(want), by = {}, out = [], miss = [], missBy = {};
   items.forEach(function (it) {
-    var t = catClean_(it.type, 80); if (!t) return;
-    var k = catKey_(t) + '|' + catKey_(it.maker);
-    if (by[k]) { by[k].qty += Number(it.qty) || 0; by[k].codes.push(it.code); return; }
-    var m = catMatch_(rows, t, it.maker);
-    by[k] = { type: t, maker: catClean_(it.maker, 60), material: catClean_(it.material, 120), qty: Number(it.qty) || 0, codes: [it.code], match: m ? m.id : '', how: m ? m.how : '', makerOk: m ? m.maker : true };
-    out.push(by[k]);
+    var ck = ordCodeKey_(it.code), sd = desc[ck] || '', t = catClean_(it.type, 80);
+    var m = catMatch_(I, t, it.maker, [it.material, it.type, it.rated, it.maker, sd].join(' '), ck);
+    var name = catClean_(sd || [it.material, it.type, it.rated, it.maker].filter(Boolean).join(' '), 140);
+    if (m) {
+      var g = by[m.id];
+      if (g) { g.qty += Number(it.qty) || 0; g.codes.push(ck); if (g.types.indexOf(t) < 0 && t) g.types.push(t); if (({ code: 5, exact: 4, alias: 3, prefix: 2, text: 1 })[m.how] > ({ code: 5, exact: 4, alias: 3, prefix: 2, text: 1, manual: 6 })[g.how]) { g.how = m.how; g.makerOk = m.maker; } return; }
+      by[m.id] = { type: t || catClean_(rows.filter(function (r) { return r.id === m.id; })[0].type, 80), types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: Number(it.qty) || 0, codes: [ck], match: m.id, how: m.how, makerOk: m.maker };
+      out.push(by[m.id]);
+    } else {
+      var mk = ck;
+      if (missBy[mk]) { missBy[mk].qty += Number(it.qty) || 0; return; }
+      missBy[mk] = { type: t, types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: Number(it.qty) || 0, codes: [ck], match: '', how: '', makerOk: true };
+      miss.push(missBy[mk]);
+    }
   });
-  return { project: project, items: out.map(function (x) { x.codes = x.codes.slice(0, 5); return x; }), noType: items.filter(function (it) { return !catClean_(it.type); }).length, rows: rows.map(catPub_) };
+  var cut = function (x) { x.codes = x.codes.slice(0, 8); return x; };
+  return { project: project, items: out.map(cut), miss: miss.map(cut), lines: items.length, stock: Object.keys(desc).length, rows: rows.map(catPub_) };
+}
+// remember which library device each CODE was (written at export) → the next BOM with that CODE matches at once
+function catLearn_(map) {
+  if (!Array.isArray(map) || !map.length) return 0;
+  var s = catSheet_(), rows = catRows_(), byId = {}, owner = {}, n = 0, dirty = {};
+  rows.forEach(function (r) { byId[r.id] = r; r._c = String(r.codes || '').split(',').map(function (c) { return c.trim(); }).filter(Boolean); r._c.forEach(function (c) { owner[c] = r; }); });
+  map.slice(0, 300).forEach(function (m) {
+    var r = byId[m && m.id]; if (!r) return;
+    (Array.isArray(m.codes) ? m.codes : []).slice(0, 50).forEach(function (c) {
+      c = ordCodeKey_(c); if (!c || !/^[A-Z0-9._\/-]{2,30}$/.test(c)) return;
+      var o = owner[c]; if (o === r) return;
+      if (o) { o._c = o._c.filter(function (x) { return x !== c; }); dirty[o.id] = o; }
+      r._c.push(c); owner[c] = r; dirty[r.id] = r; n++;
+    });
+  });
+  Object.keys(dirty).forEach(function (id) { var r = dirty[id]; r.codes = r._c.join(',').substring(0, 45000); catWrite_(s, r.row, r); });
+  return n;
 }
 
 // ── export ──
@@ -228,6 +275,7 @@ function catExport(token, req) { apiOnly_();
   var lib = catRows_(), byId = {}; lib.forEach(function (r) { byId[r.id] = r; });
   var list = (Array.isArray(req.rows) ? req.rows : []).slice(0, 300).map(function (id) { var r = byId[id]; if (!r) throw new Error('ไม่พบรายการ ' + id + ' ใน Content Control — รีเฟรชหน้า'); return r; });
   if (!list.length) throw new Error('ยังไม่ได้เลือกรายการ');
+  try { catLearn_(req.map); lib = catRows_(); } catch (e) { errLog_(e, 'catLearn_'); }
   if (mode === 'pdf') { catLog_(project, 'pdf', list.length, list.filter(function (r) { return r.fileId; }).length, ''); audit_([['Admin', 'สร้าง Catalog (PDF)', project, list.length + ' รายการ']]); return { ok: true, log: catLogRows_(project).slice(0, 10) }; }
   var cb = Utilities.base64Decode(String(req.content || ''));
   if (!cb.length || cb.length > 5 * 1024 * 1024) throw new Error('หน้า Content ไม่ถูกต้อง');
