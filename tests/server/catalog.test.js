@@ -134,6 +134,17 @@ let B2=ctx.catBom('t','PP1002B');
 T('learn: CODEs chosen at export saved (CODES column) → next BOM matches by CODE',book.ContentControl.rows[0][15]==='CODES'&&ctx.catRows_().find(r=>r.id===id('SC')).codes==='D1'&&B2.miss.length===0&&B2.items.find(x=>x.match===id('SC')).how==='code'&&B2.items[0].codes.join()==='A1,A2,E1',B2);
 ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('APW')],map:[{id:id('APW'),codes:['D1']}]});
 T('learn: a CODE moves to the device picked last',ctx.catRows_().find(r=>r.id===id('SC')).codes===''&&ctx.catRows_().find(r=>r.id===id('APW')).codes==='D1');
+// CODEs typed in the edit form
+const scR=()=>ctx.catRows_().find(r=>r.id===id('SC')),myR=()=>ctx.catRows_().find(r=>r.id===id('MY4N-GS'));
+const fo=(r,o)=>Object.assign({id:r.id,desc:r.desc,type:r.type,manuf:r.manuf,country:r.country,alias:r.alias},o);
+T('form CODEs: before, MY4N-GS holds E1',myR().codes.split(',').includes('E1'));
+ctx.catSave('t',fo(scR(),{codes:'46410001, d1 ,46410001\nE1'}));
+T('form CODEs: saved (upper case, no repeats), a CODE taken from the other device + audited',scR().codes==='46410001,D1,E1'&&!myR().codes.split(',').includes('E1')&&ctx.catRows_().find(r=>r.id===id('APW')).codes===''&&aud.some(a=>/ย้าย CODE .*E1 \(จาก MY4N-GS\)/.test(a[3]||'')),[scR().codes,myR().codes]);
+T('form CODEs: bad CODE refused',/CODE ไม่ถูกต้อง/.test(err(()=>ctx.catSave('t',fo(scR(),{codes:'46410001, ก1'})))));
+ctx.catSave('t',fo(scR(),{remark:'x'}));T('form CODEs: a save without the field keeps them',scR().codes==='46410001,D1,E1');
+T('form CODEs: BOM line with that CODE matches at once',ctx.catMatch_(ctx.catRows_(),'','','','46410001').id===id('SC')&&ctx.catPub_(scR()).codes==='46410001,D1,E1'&&ctx.catPub_(scR()).nCodes===3);
+ctx.catSave('t',fo(ctx.catRows_().find(r=>r.id===id('PKZM0')),{alias:'46419999'}));
+T('a CODE typed in the alias box matches too',ctx.catMatch_(ctx.catRows_(),'','','','46419999').id===id('PKZM0')&&ctx.catMatch_(ctx.catRows_(),'','','','46419999').how==='code');
 T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:['C9999'],content:PDF('c')}))));
 ctx.bomProjects_=()=>[{project:'PP1002B',title:'Gulf',rev:'1',items:5,status:'active'}];
 const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===5,I.projects);

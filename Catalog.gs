@@ -27,7 +27,7 @@ function catRows_() {
       fileDate: r[10], active: String(r[11]).toUpperCase() !== 'FALSE', remark: r[12], updated: r[13], by: r[14], codes: r[15] || '' };
   }).filter(function (x) { return x.id && x.type; });
 }
-function catPub_(x) { var o = {}; ['id', 'desc', 'type', 'manuf', 'country', 'alias', 'cat', 'fileId', 'fileName', 'kb', 'fileDate', 'active', 'remark', 'updated', 'by'].forEach(function (k) { o[k] = x[k]; }); o.nCodes = x.codes ? String(x.codes).split(',').filter(Boolean).length : 0; return o; }
+function catPub_(x) { var o = {}; ['id', 'desc', 'type', 'manuf', 'country', 'alias', 'cat', 'fileId', 'fileName', 'kb', 'fileDate', 'active', 'remark', 'updated', 'by'].forEach(function (k) { o[k] = x[k]; }); o.codes = String(x.codes || ''); o.nCodes = x.codes ? String(x.codes).split(',').filter(Boolean).length : 0; return o; }
 function catLine_(x) { return [x.id, x.desc, x.type, x.manuf, x.country, x.alias || '', x.cat || '', x.fileId || '', x.fileName || '', x.kb ? String(x.kb) : '', x.fileDate || '', x.active === false ? 'FALSE' : 'TRUE', x.remark || '', x.updated || '', x.by || '', x.codes || '']; }
 function catWrite_(s, row, x) { var rg = s.getRange(row, 1, 1, CAT_HEAD.length); try { rg.setNumberFormat('@'); } catch (e) {} rg.setValues([catLine_(x)]); }
 function catNewId_(rows) { var m = 0; rows.forEach(function (x) { var k = /^C(\d+)$/.exec(x.id); if (k) m = Math.max(m, +k[1]); }); return 'C' + ('0000' + (m + 1)).slice(-4); }
@@ -65,6 +65,19 @@ function catSave(token, o) { apiOnly_();
     if (dup) throw new Error('มี Type ' + v.type + (v.manuf ? ' (' + v.manuf + ')' : '') + ' อยู่แล้ว');
     var y = x || { id: catNewId_(rows) };
     Object.keys(v).forEach(function (k) { y[k] = v[k]; });
+    var moved = [];
+    if (o.codes !== undefined) {                                     // CODEs typed by hand: a CODE belongs to one device → taken from any other row
+      var cs = [], bad = [];
+      String(o.codes || '').split(/[,;\s]+/).forEach(function (c) { c = ordCodeKey_(c); if (!c) return; if (!/^[A-Z0-9._\/-]{2,30}$/.test(c)) bad.push(c); else if (cs.indexOf(c) < 0) cs.push(c); });
+      if (bad.length) throw new Error('CODE ไม่ถูกต้อง: ' + bad.slice(0, 5).join(', '));
+      if (cs.length > 300) throw new Error('CODE ได้ไม่เกิน 300 ตัว');
+      rows.forEach(function (r) {
+        if (r === x) return;
+        var had = String(r.codes || '').split(',').map(function (c) { return c.trim(); }).filter(Boolean), keep = had.filter(function (c) { return cs.indexOf(c) < 0; });
+        if (keep.length !== had.length) { had.filter(function (c) { return cs.indexOf(c) >= 0; }).forEach(function (c) { moved.push(c + ' (จาก ' + r.type + ')'); }); r.codes = keep.join(','); catWrite_(s, r.row, r); }
+      });
+      y.codes = cs.join(',');
+    }
     if (o.fileFrom) {
       var src = rows.filter(function (r) { return r.id === o.fileFrom; })[0];
       if (!src || !src.fileId) throw new Error('รายการต้นทางยังไม่มีไฟล์ PDF');
@@ -72,7 +85,7 @@ function catSave(token, o) { apiOnly_();
     } else if (o.dropFile) { y.fileId = ''; y.fileName = ''; y.kb = 0; y.fileDate = ''; }
     y.updated = nowStr_(); y.by = catWho_();
     catWrite_(s, x ? x.row : s.getLastRow() + 1, y);
-    audit_([['Admin', x ? 'แก้ Content Control' : 'เพิ่ม Content Control', y.type, y.desc + (y.manuf ? ' · ' + y.manuf : '')]]);
+    audit_([['Admin', x ? 'แก้ Content Control' : 'เพิ่ม Content Control', y.type, y.desc + (y.manuf ? ' · ' + y.manuf : '') + (moved.length ? ' · ย้าย CODE ' + moved.join(', ') : '')]]);
     return catRows_().map(catPub_);
   });
 }
@@ -184,6 +197,7 @@ function catIdx_(rows) {
     if (!r.active) return;
     String(r.codes || '').split(',').forEach(function (c) { c = String(c).trim().toUpperCase(); if (c) code[c] = r; });
     var mk = catKey_(r.manuf);
+    String(r.alias || '').split(/[,;\/]+/).forEach(function (a) { a = String(a).trim().toUpperCase().replace(/\s+/g, ''); if (/\d{4,}/.test(a) && !code[a]) code['~' + a] = r; });
     [[catKey_(r.type), 3]].concat(String(r.alias || '').split(/[,;\/]+/).map(function (a) { return [catKey_(a), 2]; })).forEach(function (p) { if (p[0]) keys.push({ k: p[0], w: p[1], r: r, mk: mk }); });
   });
   keys.sort(function (a, b) { return b.k.length - a.k.length; });
@@ -192,7 +206,7 @@ function catIdx_(rows) {
 function catMatch_(rows, type, maker, text, code) {
   var I = rows.code ? rows : catIdx_(rows), k = catKey_(type), mk = catKey_(maker), tx = catKey_(text);
   var mkOk = function (a) { return !mk || !a || a.indexOf(mk) >= 0 || mk.indexOf(a) >= 0; };
-  var c = code && I.code[String(code).trim().toUpperCase()]; if (c) return { id: c.id, how: 'code', maker: true };
+  var ck = String(code || '').trim().toUpperCase(), c = ck && (I.code[ck] || I.code['~' + ck]); if (c) return { id: c.id, how: 'code', maker: true };
   var best = null, score = -1;
   I.keys.forEach(function (p) {
     var how = '';

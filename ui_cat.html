@@ -14,7 +14,7 @@ zqCatHas=r=>!!(r&&r.fileId),
 zqCatTest=(window.__zqCat={content:(...a)=>zqCatContent(...a)}),   /* read by the browser test */
 zqCatLab=r=>r?[r.desc,r.type,r.manuf].filter(Boolean).join(" · "):"",
 /* ── library (Content Control) ── */
-zqCatForm=({rows,init,onDone,onCancel})=>{const[v,setV]=Q.useState({desc:"",type:"",manuf:"",country:"",alias:"",cat:"",remark:"",active:!0,...init}),[ff,setFf]=Q.useState(""),[drop,setDrop]=Q.useState(!1),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null);
+zqCatForm=({rows,init,onDone,onCancel})=>{const[v,setV]=Q.useState({desc:"",type:"",manuf:"",country:"",alias:"",cat:"",remark:"",active:!0,...init,codes:String(init&&init.codes||"").split(",").filter(Boolean).join(", ")}),[ff,setFf]=Q.useState(""),[drop,setDrop]=Q.useState(!1),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null);
   const set=k=>x=>setV(o=>({...o,[k]:x})),ed=!!v.id,cur=ed?rows.find(r=>r.id===v.id):null,withFile=rows.filter(r=>r.fileId&&r.id!==v.id&&(!cur||r.fileId!==cur.fileId));
   const save=()=>{setBusy(!0);setMsg(null);wl("catSave",nl,{...v,fileFrom:ff||void 0,dropFile:drop||void 0}).then(R=>{setBusy(!1);onDone(R,(ed?"✓ บันทึก ":"✓ เพิ่ม ")+v.type)}).catch(e=>{setBusy(!1);setMsg(zqTh(e&&e.message||e))})};
   return zqE("div",{"data-cat-form":"1",style:{border:"1px solid #e6dfd8",borderRadius:16,padding:14,background:"#faf9f5",marginBottom:12}},
@@ -22,6 +22,7 @@ zqCatForm=({rows,init,onDone,onCancel})=>{const[v,setV]=Q.useState({desc:"",type
     zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8}},
       zqLodIn("Description *",v.desc,set("desc")),zqLodIn("Type *",v.type,set("type")),zqLodIn("Manufacturer",v.manuf,set("manuf")),zqLodIn("Country",v.country,set("country")),
       zqLodIn("ชื่อ Type อื่นที่ใช้ไฟล์นี้ (คั่นด้วย ,)",v.alias,set("alias"),{p:{placeholder:"เช่น SC03, SW, SW03"}}),
+      zqLodIn("CODE สินค้าที่เป็นอุปกรณ์นี้ (คั่นด้วย ,)",v.codes,set("codes"),{p:{placeholder:"เช่น 46410001, 3694PP1024C00403"}}),
       zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"กลุ่ม (ไม่บังคับ)",zqE("input",{className:"zq-em-in","aria-label":"กลุ่ม",value:v.cat||"",style:{fontSize:13},onChange:e=>set("cat")(e.target.value)})),
       zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"หมายเหตุ",zqE("input",{className:"zq-em-in","aria-label":"หมายเหตุ",value:v.remark||"",style:{fontSize:13},onChange:e=>set("remark")(e.target.value)}))),
     zqE("div",{style:{display:"flex",gap:12,flexWrap:"wrap",alignItems:"center",marginTop:8,fontSize:12}},
@@ -29,9 +30,9 @@ zqCatForm=({rows,init,onDone,onCancel})=>{const[v,setV]=Q.useState({desc:"",type
       zqE("label",{style:{display:"inline-flex",gap:4,alignItems:"center"}},"ใช้ไฟล์ PDF เดียวกับ",zqE("select",{className:"zq-em-in","aria-label":"ใช้ไฟล์ PDF เดียวกับ",value:ff,style:{width:"auto",maxWidth:260,fontSize:12},onChange:e=>{setFf(e.target.value);e.target.value&&setDrop(!1)}},
         zqE("option",{value:""},"— ไม่เปลี่ยน —"),withFile.map(r=>zqE("option",{key:r.id,value:r.id},zqCatLab(r))))),
       cur&&cur.fileId?zqE("label",{style:{display:"inline-flex",gap:4,alignItems:"center"}},zqE("input",{type:"checkbox",checked:drop,onChange:e=>{setDrop(e.target.checked);e.target.checked&&setFf("")}}),"เอาไฟล์ PDF ออก"):null),
-    zqE("p",{className:"zq-muted",style:{margin:"6px 0 0",fontSize:11}},"Description / Type / Manufacturer / Country พิมพ์ลงหน้า Content — ใช้ภาษาอังกฤษเท่านั้น"),
+    zqE("p",{className:"zq-muted",style:{margin:"6px 0 0",fontSize:11}},"Description / Type / Manufacturer / Country พิมพ์ลงหน้า Content — ใช้ภาษาอังกฤษเท่านั้น · CODE ใน BOM / CODE Project ที่ใส่ไว้จับคู่กับอุปกรณ์นี้ทันที (CODE หนึ่งตัวอยู่ได้อุปกรณ์เดียว — ถ้าอยู่ที่อื่นจะย้ายมา) · ระบบเพิ่ม CODE ให้เองทุกครั้งที่สร้าง Catalog"),
     msg?zqE("div",{className:"zq-em-msg err",role:"alert",style:{marginTop:8}},msg):null,
-    zqE("div",{style:{display:"flex",gap:8,marginTop:10}},zqE("button",{type:"button",className:"zq-em-save",disabled:busy||!v.desc||!v.type||![v.desc,v.type,v.manuf,v.country,v.alias].every(zqLodOk),onClick:save},busy?"กำลังบันทึก...":"💾 บันทึก"),
+    zqE("div",{style:{display:"flex",gap:8,marginTop:10}},zqE("button",{type:"button",className:"zq-em-save",disabled:busy||!v.desc||!v.type||![v.desc,v.type,v.manuf,v.country,v.alias,v.codes].every(zqLodOk),onClick:save},busy?"กำลังบันทึก...":"💾 บันทึก"),
       zqE("button",{type:"button",className:"zq-chip",onClick:onCancel},"ยกเลิก")))},
 zqCatImport=({src,onDone})=>{const[open,setOpen]=Q.useState(!src),[url,setUrl]=Q.useState(src||""),[txt,setTxt]=Q.useState(""),[busy,setBusy]=Q.useState(!1),[msg,setMsg]=Q.useState(null);
   const go=o=>{setBusy(!0);setMsg(null);wl("catImport",nl,o).then(r=>{setBusy(!1);setMsg({k:"ok",t:"✓ เพิ่ม "+r.added+" รายการ · มีอยู่แล้ว "+r.skipped+(r.dup?" · ซ้ำในตาราง "+r.dup:"")+(r.bad.length?" · ข้าม (มีภาษาไทย) "+r.bad.join(", "):"")});o.text&&setTxt("");onDone(r.rows)}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
@@ -66,7 +67,7 @@ zqCatLib=({d,setRows,addFor,clearAdd})=>{const rows=d.rows,[f,setF]=zqKeep("cat.
         zqE("thead",{},zqE("tr",{},["Description","Type","Manufacturer","Country","ชื่ออื่น","PDF",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
         zqE("tbody",{},L.slice(0,500).map(r=>zqE("tr",{key:r.id,"data-cat-row":r.type,style:{borderBottom:"1px solid #f0ebe3",opacity:r.active?1:.5}},
           zqE("td",{style:cell},r.desc,r.cat?zqE("div",{className:"zq-muted",style:{fontSize:11}},r.cat):null),zqE("td",{style:cell},zqE("b",{},r.type)),zqE("td",{style:cell},r.manuf||"-"),zqE("td",{style:cell},r.country||zqE("span",{style:{color:"#b45309"}},"ไม่ระบุ")),
-          zqE("td",{style:{...cell,fontSize:12,color:"#6c6a64"}},r.alias||""),
+          zqE("td",{style:{...cell,fontSize:12,color:"#6c6a64"}},r.alias||"",r.nCodes?zqE("div",{"data-cat-codes":"1",title:String(r.codes||"").split(",").join(", "),style:{fontSize:11,color:"#15803d"}},"CODE "+String(r.codes||"").split(",").slice(0,3).join(", ")+(r.nCodes>3?" +"+(r.nCodes-3):"")):null),
           zqE("td",{style:{...cell,fontSize:12},"data-cat-pdf":"1"},r.fileId?zqE("span",{style:{color:"#15803d"}},"✓ ",r.fileName,zqE("span",{className:"zq-muted"}," · "+(r.kb>=1024?(r.kb/1024).toFixed(1)+" MB":r.kb+" KB"))):zqE("span",{style:{color:"#b45309"}},"ยังไม่มี")),
           zqE("td",{style:{...cell,whiteSpace:"nowrap"}},
             zqE("label",{className:"zq-chip",style:{cursor:busy?"wait":"pointer",fontSize:12}},busy===r.id?"กำลังอัปโหลด...":r.fileId?"📎 แทนที่ PDF":"📎 แนบ PDF",zqE("input",{type:"file",accept:"application/pdf,.pdf","aria-label":"แนบ PDF "+r.type,disabled:!!busy,style:{display:"none"},onChange:e=>{const x=e.target.files&&e.target.files[0];e.target.value="";upload(r,x)}})),

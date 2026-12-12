@@ -36,7 +36,7 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (/^cat/.test(fn)) window.__cat.push([fn, a]);
           if (fn === 'catInit') return later(ok, { rows: pub(), projects: [{ project: 'PP1002B', title: 'Gulf-Mukdahan', rev: '1', items: 6, status: 'active' }, { project: 'PP0900A', title: 'Old', rev: '2', items: 3, status: 'closed' }], folder: 'https://drive.google.com/drive/folders/LIB', src: '', log });
           if (fn === 'catImport') { const n0 = rows.length;[['Auxiliary relay', 'MY4N-GS', 'OMRON', 'JAPAN'], ['Magnetic contactor', 'SC', 'FUJI ELECTRIC', 'JAPAN'], ['Motor circuit breaker', 'PKZM0', 'EATON', 'SERBIA/ROMANIA'], ['Outlet', 'IEC', 'PANASONIC', '']].forEach(x => { if (!rows.some(r => r.type === x[1])) add({ desc: x[0], type: x[1], manuf: x[2], country: x[3] }); }); return later(ok, { added: rows.length - n0, skipped: 0, dup: 1, bad: [], rows: pub() }); }
-          if (fn === 'catSave') { const o = a[0]; if (o.id) { const r = rows.find(x => x.id === o.id); Object.assign(r, { desc: o.desc, type: o.type, manuf: o.manuf, country: o.country, alias: o.alias }); if (o.fileFrom) { const s = rows.find(x => x.id === o.fileFrom); r.fileId = s.fileId; r.fileName = s.fileName; r.kb = s.kb; } } else add(o); return later(ok, pub()); }
+          if (fn === 'catSave') { const o = a[0]; if (o.id) { const r = rows.find(x => x.id === o.id); Object.assign(r, { desc: o.desc, type: o.type, manuf: o.manuf, country: o.country, alias: o.alias }); if (o.codes !== undefined) { r.codes = String(o.codes).toUpperCase().split(/[,\s]+/).filter(Boolean).join(','); r.nCodes = r.codes ? r.codes.split(',').length : 0; } if (o.fileFrom) { const s = rows.find(x => x.id === o.fileFrom); r.fileId = s.fileId; r.fileName = s.fileName; r.kb = s.kb; } } else add(o); return later(ok, pub()); }
           if (fn === 'catDelete') { rows = rows.filter(r => r.id !== a[0]); return later(ok, pub()); }
           if (fn === 'catUpload') { const r = rows.find(x => x.id === a[0].id), id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; Object.assign(r, { fileId: id, fileName: a[0].name, kb: Math.round(a[0].b64.length * 3 / 4 / 1024) || 1 }); return later(ok, pub()); }
           if (fn === 'catFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์'));
@@ -79,8 +79,11 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('add: new row', await p.locator('[data-cat-row="APW"]').count() === 1 && await p.locator('[data-cat-form]').count() === 0);
   // alias for SC
   await p.click('[aria-label="แก้ SC"]'); await p.waitForTimeout(200);
-  await p.fill('[data-cat-form] [aria-label^="ชื่อ Type อื่น"]', 'SC03, SW03'); await p.click('[data-cat-form] >> text=💾 บันทึก'); await p.waitForTimeout(300);
+  await p.fill('[data-cat-form] [aria-label^="ชื่อ Type อื่น"]', 'SC03, SW03'); await p.fill('[data-cat-form] [aria-label^="CODE สินค้า"]', '46410001, 46410002'); await p.click('[data-cat-form] >> text=💾 บันทึก'); await p.waitForTimeout(300);
   check('edit: alias shown', /SW03/.test(await p.locator('[data-cat-row="SC"]').innerText()));
+  check('edit: CODEs sent and shown under the alias', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catSave').pop()[1][0].codes)) === '46410001, 46410002' && await p.locator('[data-cat-row="SC"] [data-cat-codes]').innerText() === 'CODE 46410001, 46410002');
+  await p.click('[aria-label="แก้ SC"]'); await p.waitForTimeout(200);
+  check('edit again: CODEs filled in the form', await p.inputValue('[data-cat-form] [aria-label^="CODE สินค้า"]') === '46410001, 46410002'); await p.click('[data-cat-form] >> text=ยกเลิก');
   // attach PDFs
   await p.setInputFiles('[aria-label="แนบ PDF MY4N-GS"]', OUT + 'cat_my4n.pdf'); await p.waitForTimeout(500);
   await p.setInputFiles('[aria-label="แนบ PDF SC"]', OUT + 'cat_sc.pdf'); await p.waitForTimeout(500);
