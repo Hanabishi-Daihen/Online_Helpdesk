@@ -143,7 +143,9 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('folder: rows with a PDF open its copy in Drive', lf.join() === 'URI:https://drive.google.com/file/d/COPY1/view,URI:https://drive.google.com/file/d/COPY2/view', lf);
   check('folder: CODE → device map sent (learnt for the next BOM)', ex[0] && ex[0].map.map(m => m.id + ':' + m.codes.join('+')).join() === 'C0003:B1,C0001:A1+A2,C0002:C1,C0004:42046001', ex[0] && ex[0].map);
   check('folder: link + missing PDF shown + log', await p.locator('[data-cat-res] >> text=📁 เปิดโฟลเดอร์').count() === 1 && /ไม่มี PDF: PKZM0/.test(await p.locator('[data-cat-out]').innerText()) && await p.locator('[data-cat-log]').count() === 1);
+  check('progress bar: full and green with the result when done', await p.locator('[data-cat-prog] [role=progressbar]').getAttribute('aria-valuenow') === '100' && /✓ เสร็จ · 3 ไฟล์ในโฟลเดอร์/.test(await p.locator('[data-cat-prog]').innerText()));
   await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
+  const nFile = () => p.evaluate(() => window.__cat.filter(x => x[0] === 'catFile').length);
   // one merged PDF: page numbers + rows jump to the page
   await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
@@ -152,6 +154,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const T2 = await p.evaluate(() => window.__zqCatTxt || []), lp = mb ? await links(mb) : [];
   check('PDF: Catalog column shows the page, the row jumps there', T2.includes('p. 2') && T2.includes('p. 4') && lp.join() === 'page:1,page:3', { lp, T2 });
   if (mb) fs.writeFileSync(OUT + 'cat_merged.pdf', mb);
+  const nf1 = await nFile();
+  check('PDF: each PDF pulled from Drive once', nf1 === 2, nf1);
   // ZIP made in the browser: 00 Content.pdf (rows open the PDF next to it) + the PDFs, no 45 MB limit
   await p.click('[role=radio] >> text=🗜️ ไฟล์ ZIP');
   const [dz] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
@@ -163,7 +167,23 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
     && Z.map(z => z.name).join('|') === '00 Content.pdf|02 Auxiliary relay_MY4N-GS_OMRON.pdf|03 Magnetic contactor_SC_FUJI ELECTRIC.pdf', Z.map(z => z.name));
   const lz = Z[0] ? await links(Z[0].data) : [], z1 = Z[1] && await PL.PDFDocument.load(Z[1].data);
   check('ZIP: Content rows open the PDF next to it, PDFs intact', lz.join() === 'GoToR:02 Auxiliary relay_MY4N-GS_OMRON.pdf,GoToR:03 Magnetic contactor_SC_FUJI ELECTRIC.pdf' && z1 && z1.getPageCount() === 2, lz);
-  check('ZIP + PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf,zip');
+  check('ZIP: PDFs already pulled are not downloaded again (faster second export)', await nFile() === nf1, await nFile());
+  // a PDF pdf-lib cannot copy ("Expected instance of …, but got instance of undefined") → its pages come in as images via pdf.js
+  await p.evaluate(() => { const D = window.PDFLib.PDFDocument.prototype; window.__cp = D.copyPages;
+    D.copyPages = function (src, ix) { if (src.getPageCount() === 3) return Promise.reject(new Error('Expected instance of e, but got instance of undefined')); return window.__cp.call(this, src, ix); };
+    window.pdfjsWorker = {}; window.pdfjsLib = { getDocument: () => ({ promise: Promise.resolve({ numPages: 3, destroy() {}, getPage: () => Promise.resolve({ getViewport: ({ scale }) => ({ width: 595.28 * scale, height: 841.89 * scale }), render: () => ({ promise: Promise.resolve() }) }) }) }) }; });
+  await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
+  const [dl2] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
+  await p.waitForTimeout(600);
+  const mb2 = dl2 && fs.readFileSync(await dl2.path()), m2 = mb2 && await PL.PDFDocument.load(mb2), lp2 = mb2 ? await links(mb2) : [], T3 = await p.evaluate(() => window.__zqCatTxt || []);
+  check('PDF: a file pdf-lib cannot copy is added as images, page numbers and links still right', m2 && m2.getPageCount() === 6 && lp2.join() === 'page:1,page:3' && T3.includes('p. 4')
+    && /แปลงเป็นภาพเพราะโครงสร้างไฟล์ไม่มาตรฐาน: SC/.test(await p.locator('[data-cat-out]').innerText()) && !(await p.locator('[data-cat-out] .err').count()), { n: m2 && m2.getPageCount(), lp2, T: T3.filter(x => /^p\./.test(x)), out: await p.locator('[data-cat-out]').innerText() });
+  await p.evaluate(() => { window.PDFLib.PDFDocument.prototype.copyPages = window.__cp; window.pdfjsLib.getDocument = () => ({ promise: Promise.reject(new Error('Invalid PDF structure')) });
+    window.PDFLib.PDFDocument.prototype.copyPages = function (src, ix) { if (src.getPageCount() === 3) return Promise.reject(new Error('Expected instance of e')); return window.__cp.call(this, src, ix); }; });
+  await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1500);
+  check('PDF: a file neither can open → error names the device, no bar left', /SC \(.*\): เปิดไม่ได้/.test(await p.locator('[data-cat-out] [role=alert]').innerText()) && await p.locator('[data-cat-prog]').count() === 0);
+  await p.evaluate(() => { window.PDFLib.PDFDocument.prototype.copyPages = window.__cp; });
+  check('ZIP + PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf,zip,pdf');
   // pick a device by hand for the unmatched line → its CODE is sent too
   await p.selectOption('[aria-label="อุปกรณ์ในคลังของ XYZ"]', 'C0005'); await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
   const ex3 = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]).pop());
