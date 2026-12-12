@@ -1,0 +1,126 @@
+// Device Catalog (Admin): import the Content Control library, add a type, attach a PDF, match a BOM project,
+// preview the Content page, export as a Drive folder (00 Content.pdf made in the browser) and as one merged PDF
+const OUT = __dirname + '/../out/', fs = require('fs'), path = require('path');
+const { chromium } = require('playwright');
+const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..')] }));
+(async () => {
+  const mkPdf = async n => { const d = await PL.PDFDocument.create(); for (let i = 0; i < n; i++) d.addPage([595.28, 841.89]); return Buffer.from(await d.save()); };
+  const P2 = await mkPdf(2), P3 = await mkPdf(3);
+  fs.writeFileSync(OUT + 'cat_my4n.pdf', P2); fs.writeFileSync(OUT + 'cat_sc.pdf', P3); fs.writeFileSync(OUT + 'cat_bad.txt', 'hello');
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
+  const ctx = await b.newContext({ viewport: { width: 1360, height: 900 }, acceptDownloads: true });
+  await ctx.route('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/**', r => r.fulfill({ contentType: 'application/javascript', body: fs.readFileSync(require.resolve('pdf-lib/dist/pdf-lib.min.js', { paths: [path.join(__dirname, '..')] }), 'utf8') }));
+  const p = await ctx.newPage(), errs = [], fails = [];
+  p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(x))); c || fails.push(n); };
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(8874);
+  await p.goto('http://localhost:8874/'); await p.waitForTimeout(1500);
+  await p.evaluate(() => {
+    const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__cat = [];
+    let rows = [], nid = 0, log = []; const FS = {};
+    const pub = () => rows.map(r => ({ ...r }));
+    const add = o => { rows.push({ id: 'C' + String(++nid).padStart(4, '0'), desc: o.desc, type: o.type, manuf: o.manuf || '', country: o.country || '', alias: o.alias || '', cat: '', fileId: '', fileName: '', kb: 0, fileDate: '', active: true, remark: '', updated: '', by: 'A.Admin' }); };
+    const BOM = [{ type: 'MY4N-GS', maker: 'OMRON', material: 'Auxiliary relay', qty: 5, codes: ['A1', 'A2'], k: 'MY4NGS' }, { type: 'PKZM0-1.6', maker: 'EATON', material: 'Motor CB', qty: 1, codes: ['B1'], k: 'PKZM0' },
+      { type: 'SW03', maker: 'FUJI ELECTRIC', material: 'Contactor', qty: 2, codes: ['C1'], k: 'SW03' }, { type: 'XYZ', maker: 'NONE', material: 'Thing', qty: 1, codes: ['D1'], k: '' }];
+    const key = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    Object.defineProperty(G, 'run', { configurable: true, get() {
+      const inner = d.get.call(G); let ok = () => {}, bad = () => {};
+      const later = (f, v) => setTimeout(() => f(v), 40);
+      const w = { withSuccessHandler(f) { ok = f; inner.withSuccessHandler(f); return w; }, withFailureHandler(f) { bad = f; inner.withFailureHandler(f); return w; },
+        api(t, fn, a0) {
+          const a = (a0 || []).slice(1);
+          if (/^cat/.test(fn)) window.__cat.push([fn, a]);
+          if (fn === 'catInit') return later(ok, { rows: pub(), projects: [{ project: 'PP1002B', title: 'Gulf-Mukdahan', rev: '1', items: 6, status: 'active' }, { project: 'PP0900A', title: 'Old', rev: '2', items: 3, status: 'closed' }], folder: 'https://drive.google.com/drive/folders/LIB', src: '', log });
+          if (fn === 'catImport') { const n0 = rows.length;[['Auxiliary relay', 'MY4N-GS', 'OMRON', 'JAPAN'], ['Magnetic contactor', 'SC', 'FUJI ELECTRIC', 'JAPAN'], ['Motor circuit breaker', 'PKZM0', 'EATON', 'SERBIA/ROMANIA'], ['Outlet', 'IEC', 'PANASONIC', '']].forEach(x => { if (!rows.some(r => r.type === x[1])) add({ desc: x[0], type: x[1], manuf: x[2], country: x[3] }); }); return later(ok, { added: rows.length - n0, skipped: 0, dup: 1, bad: [], rows: pub() }); }
+          if (fn === 'catSave') { const o = a[0]; if (o.id) { const r = rows.find(x => x.id === o.id); Object.assign(r, { desc: o.desc, type: o.type, manuf: o.manuf, country: o.country, alias: o.alias }); if (o.fileFrom) { const s = rows.find(x => x.id === o.fileFrom); r.fileId = s.fileId; r.fileName = s.fileName; r.kb = s.kb; } } else add(o); return later(ok, pub()); }
+          if (fn === 'catDelete') { rows = rows.filter(r => r.id !== a[0]); return later(ok, pub()); }
+          if (fn === 'catUpload') { const r = rows.find(x => x.id === a[0].id), id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; Object.assign(r, { fileId: id, fileName: a[0].name, kb: Math.round(a[0].b64.length * 3 / 4 / 1024) || 1 }); return later(ok, pub()); }
+          if (fn === 'catFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์'));
+          if (fn === 'catBom') return later(ok, { project: a[0], noType: 1, rows: pub(), items: BOM.map(x => { const m = rows.find(r => key(r.type) === key(x.type) || (key(r.alias).indexOf(key(x.type)) >= 0 && key(x.type))) || (x.k && rows.find(r => key(x.type).indexOf(key(r.type)) === 0)); return { ...x, match: m ? m.id : '', how: m ? (key(m.type) === key(x.type) ? 'exact' : key(m.alias).indexOf(key(x.type)) >= 0 ? 'alias' : 'prefix') : '', makerOk: true }; }) });
+          if (fn === 'catExport') { log = [{ time: '12/12/2026 10:00:00', who: 'A.Admin', project: a[0].project, mode: a[0].mode, items: a[0].rows.length, files: 2, url: a[0].mode === 'pdf' ? '' : 'https://drive.google.com/drive/folders/EXP' }].concat(log); return later(ok, a[0].mode === 'pdf' ? { ok: true, log } : { ok: true, url: 'https://drive.google.com/drive/folders/EXP', folder: 'https://drive.google.com/drive/folders/EXP', zip: a[0].mode === 'zip' ? 'https://drive.google.com/uc?export=download&id=Z' : '', files: 2, missing: ['PKZM0'], log }); }
+          return inner.api(t, fn, a0);
+        } };
+      return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
+    } });
+  });
+  const nav0 = await p.locator('aside nav button').allInnerTexts();
+  check('not Admin: no Device Catalog menu', !nav0.some(x => /Device Catalog/.test(x)), nav0);
+  await p.locator('button', { hasText: /Admin|ปลดล็อค/ }).first().click(); await p.waitForTimeout(400);
+  const u = p.locator('input[autocomplete=username]'); if (await u.count()) await u.fill('a.admin');
+  const pw = p.locator('input[type=password]'); await pw.first().fill('control'); await pw.first().press('Enter'); await p.waitForTimeout(1500);
+  const nav = p.locator('aside nav button', { hasText: 'Device Catalog' });
+  check('Admin: Device Catalog in the sidebar', await nav.count() === 1);
+  await nav.first().click(); await p.waitForTimeout(800);
+  check('page opens on the library tab when the library is empty', await p.locator('[data-cat]').count() === 1 && await p.locator('[data-cat-lib]').isVisible() && await p.locator('text=คลังยังว่าง').count() === 1);
+  // import
+  await p.fill('[aria-label="ลิงก์ Google Sheet"]', 'https://docs.google.com/spreadsheets/d/1abcdefghijklmnopqrstuvwxyz/edit#gid=0');
+  await p.click('text=⇩ นำเข้าจากลิงก์'); await p.waitForTimeout(400);
+  check('import: rows listed + message', await p.locator('[data-cat-row]').count() === 4 && await p.locator('text=✓ เพิ่ม 4 รายการ').count() === 1);
+  check('import: sent the link', (await p.evaluate(() => window.__cat.find(x => x[0] === 'catImport')[1][0].url)).indexOf('1abcdefghij') > 0);
+  check('library tab label counts the rows', await p.locator('[role=tab]', { hasText: '· 4' }).count() === 1);
+  // add a type
+  await p.click('text=➕ เพิ่มรายการ'); await p.waitForTimeout(200);
+  const F = p.locator('[data-cat-form]');
+  await F.locator('[aria-label="Description *"]').fill('Pilot lamp'); await F.locator('[aria-label="Type *"]').fill('ไฟ');
+  check('Thai type → save disabled', await F.locator('button', { hasText: 'บันทึก' }).isDisabled());
+  await F.locator('[aria-label="Type *"]').fill('APW'); await F.locator('[aria-label="Manufacturer"]').fill('IDEC'); await F.locator('[aria-label="Country"]').fill('JAPAN');
+  await F.locator('button', { hasText: 'บันทึก' }).click(); await p.waitForTimeout(300);
+  check('add: new row', await p.locator('[data-cat-row="APW"]').count() === 1 && await p.locator('[data-cat-form]').count() === 0);
+  // alias for SC
+  await p.click('[aria-label="แก้ SC"]'); await p.waitForTimeout(200);
+  await p.fill('[data-cat-form] [aria-label^="ชื่อ Type อื่น"]', 'SC03, SW03'); await p.click('[data-cat-form] >> text=💾 บันทึก'); await p.waitForTimeout(300);
+  check('edit: alias shown', /SW03/.test(await p.locator('[data-cat-row="SC"]').innerText()));
+  // attach PDFs
+  await p.setInputFiles('[aria-label="แนบ PDF MY4N-GS"]', OUT + 'cat_my4n.pdf'); await p.waitForTimeout(500);
+  await p.setInputFiles('[aria-label="แนบ PDF SC"]', OUT + 'cat_sc.pdf'); await p.waitForTimeout(500);
+  check('attach: file name shown for the type', /cat_my4n\.pdf/.test(await p.locator('[data-cat-row="MY4N-GS"] [data-cat-pdf]').innerText()) && /cat_sc\.pdf/.test(await p.locator('[data-cat-row="SC"] [data-cat-pdf]').innerText()));
+  await p.setInputFiles('[aria-label="แนบ PDF IEC"]', OUT + 'cat_bad.txt'); await p.waitForTimeout(200);
+  check('attach: not a PDF refused', await p.locator('text=ต้องเป็นไฟล์ PDF').count() === 1);
+  await p.click('button[aria-pressed] >> text=ยังไม่มี PDF'); await p.waitForTimeout(150);
+  check('filter: without a PDF', await p.locator('[data-cat-row]').count() === 3);
+  await p.click('button[aria-pressed] >> text=ทั้งหมด'); await p.fill('[aria-label="ค้นหาในคลัง"]', 'eaton'); await p.waitForTimeout(150);
+  check('search', await p.locator('[data-cat-row]').count() === 1); await p.fill('[aria-label="ค้นหาในคลัง"]', '');
+  await p.screenshot({ path: OUT + 'cat_lib.png', fullPage: true });
+  // build
+  await p.click('[role=tab] >> text=สร้าง Catalog'); await p.waitForTimeout(200);
+  await p.selectOption('[aria-label="โปรเจกต์ BOM"]', 'PP1002B'); await p.waitForTimeout(400);
+  check('BOM: one row per type', (await p.locator('[data-cat-item]').evaluateAll(e => e.map(x => x.getAttribute('data-cat-item')))).join() === 'MY4N-GS,PKZM0-1.6,SW03,XYZ');
+  check('BOM: prefix match flagged, unknown type offered to add, status chips', /ต้นชื่อ Type/.test(await p.locator('[data-cat-item="PKZM0-1.6"]').innerText()) && await p.locator('[data-cat-item="XYZ"] >> text=➕ เพิ่มเข้าคลัง').count() === 1
+    && await p.locator('text=✅ พร้อม 2').count() === 1 && await p.locator('text=⚠️ ยังไม่มี PDF 1').count() === 1 && await p.locator('text=❓ ไม่มีในคลัง 1').count() === 1 && await p.locator('text=BOM ไม่ระบุ Type 1').count() === 1);
+  check('BOM: alias match (SW03 → SC)', await p.locator('[aria-label="อุปกรณ์ในคลังของ SW03"]').inputValue() === (await p.evaluate(() => window.__cat.find(x => x[0] === 'catBom') && 'C0002')));
+  // add XYZ from the build tab → library form prefilled, back keeps the project
+  await p.click('[data-cat-item="XYZ"] >> text=➕ เพิ่มเข้าคลัง'); await p.waitForTimeout(250);
+  check('add from BOM: library form prefilled', await p.locator('[data-cat-form] [aria-label="Type *"]').inputValue() === 'XYZ' && await p.locator('[data-cat-form] [aria-label="Description *"]').inputValue() === 'Thing');
+  await p.click('[data-cat-form] >> text=ยกเลิก'); await p.click('[role=tab] >> text=สร้าง Catalog'); await p.waitForTimeout(150);
+  check('back to build: project still loaded', await p.locator('[data-cat-item]').count() === 4);
+  // add a library type not in the BOM, reorder
+  await p.selectOption('[aria-label="เพิ่มอุปกรณ์จากคลัง"]', { label: 'Pilot lamp · APW · IDEC' }); await p.click('[data-cat-build] >> button:text-is("เพิ่ม")'); await p.waitForTimeout(150);
+  check('extra library type added', await p.locator('[data-cat-item="APW"]').count() === 1);
+  await p.click('[aria-label="เลื่อนลง MY4N-GS"]'); await p.waitForTimeout(100);
+  check('reorder', (await p.locator('[data-cat-item]').evaluateAll(e => e.map(x => x.getAttribute('data-cat-item')))).slice(0, 2).join() === 'PKZM0-1.6,MY4N-GS');
+  check('SW03 points at SC → shown once', await p.locator('text=Type ที่ชี้ไปอุปกรณ์เดียวกัน').count() === 0 && await p.locator('text=4 รายการในหน้า Content').count() === 1);
+  // preview
+  await p.click('text=👁 ดูตัวอย่างหน้า Content'); await p.waitForTimeout(400);
+  const T = await p.evaluate(() => window.__zqCatTxt || []);
+  check('preview: title, table head, rows in order', await p.locator('[data-cat-preview] img').count() === 1 && T[0] === 'OPERATION MANUAL' && T[1] === '2. Control Device Catalog' && T.includes("Manufacturer's Name")
+    && T.indexOf('PKZM0') < T.indexOf('MY4N-GS') && T.includes('SERBIA/ROMANIA') && T.includes('APW'), T);
+  // folder export
+  await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
+  const ex = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]));
+  const cpdf = ex[0] && await PL.PDFDocument.load(Buffer.from(ex[0].content, 'base64'));
+  check('folder: server gets the ids in Content order + a 1-page Content PDF', ex.length === 1 && ex[0].mode === 'folder' && ex[0].project === 'PP1002B' && ex[0].rows.join() === 'C0003,C0001,C0002,C0005' && cpdf && cpdf.getPageCount() === 1, ex[0] && ex[0].rows);
+  check('folder: link + missing PDF shown + log', await p.locator('[data-cat-res] >> text=📁 เปิดโฟลเดอร์').count() === 1 && /ไม่มี PDF: PKZM0/.test(await p.locator('[data-cat-out]').innerText()) && await p.locator('[data-cat-log]').count() === 1);
+  await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
+  // one merged PDF
+  await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
+  const merged = dl && await PL.PDFDocument.load(fs.readFileSync(await dl.path()));
+  check('PDF: Content + MY4N (2) + SC (3, used by SW03 too → once) = 6 pages', merged && merged.getPageCount() === 6 && dl.suggestedFilename() === 'Catalog PP1002B.pdf', merged && merged.getPageCount());
+  check('PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf');
+  // many rows → second Content page with the header again
+  const n2 = await p.evaluate(async () => { const r = Array.from({ length: 45 }, (_, i) => ({ desc: 'Terminal block', type: 'T' + i, manuf: 'PHOENIX CONTACT', country: 'GERMANY' })); const c = await window.__zqCat.content('OPERATION MANUAL', 'X', r); return [c.doc.getPageCount(), c.T.filter(s => s === 'Country').length]; });
+  check('45 rows → 2 Content pages, table head on each', n2[0] === 2 && n2[1] === 2, n2);
+  check('no page errors', !errs.length, errs);
+  srv.close(); await b.close();
+  console.log(fails.length ? 'FAILED ' + fails.length : 'ALL OK'); process.exit(fails.length ? 1 : 0);
+})();

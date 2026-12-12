@@ -1,0 +1,117 @@
+// Device Catalog: Content Control library (import, add / edit, PDF per type), BOM matching, export folder / ZIP
+const vm=require('vm'),fs=require('fs'),path=require('path');
+const ROOT=path.resolve(__dirname,'../..');
+const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSync(path.join(ROOT,f),'utf8')).join('\n');
+const props={},aud=[];
+const ctx={console:{log(){},warn(){}},JSON,Math,Date,String,Number,Array,Object,Error,RegExp,isFinite,
+ PropertiesService:{getScriptProperties:()=>({getProperty:k=>k in props?props[k]:null,setProperty:(k,v)=>{props[k]=String(v)},deleteProperty:k=>{delete props[k]}})},
+ CacheService:{getScriptCache:()=>({get:()=>null,put(){},remove(){}})}};
+ctx.globalThis=ctx;vm.createContext(ctx);vm.runInContext(src,ctx);
+let ok=0,bad=0;const T=(n,c,x)=>{c?ok++:bad++;console.log((c?'PASS ':'FAIL ')+n+(c?'':' → '+JSON.stringify(x)))};
+let admin=true;
+ctx.apiOnly_=()=>{};ctx.requireAdmin_=()=>{if(!admin)throw new Error('Admin only');};ctx.audit_=r=>aud.push(r[0]);ctx.errLog_=()=>{};ctx.withLock_=f=>f();
+ctx.schedProp_=(k,v)=>{if(v===undefined)return props[k]||'';props[k]=v};ctx.nowStr_=()=>'12/12/2026 09:00:00';
+// sheets
+const book={};
+const mkSheet=()=>{const R=[];const S={rows:R,getLastRow:()=>R.length,appendRow:r=>R.push(r.map(String)),deleteRow:i=>R.splice(i-1,1),
+  getRange:(r,c,nr,nc)=>{nr=nr||1;nc=nc||1;const G={setNumberFormat:()=>G,setValues:v=>{v.forEach((row,i)=>{while(R.length<r+i)R.push([]);row.forEach((x,k)=>R[r+i-1][c+k-1]=String(x))});return G},
+    getDisplayValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,k)=>{const v=(R[r+i-1]||[])[c+k-1];return v==null?'':v}))};return G}};return S};
+ctx.sheet_=(n,h)=>{if(!book[n]){book[n]=mkSheet();if(h)book[n].appendRow(h)}return book[n]};
+ctx.ss_=()=>({getSheetByName:n=>book[n]||null});
+// a Google Sheet to import from (like the user's ContentControl sheet: Description · TYPE · MANUF · COUNTRY · LinkFiles)
+const SRC=[['Description','TYPE','MANUF','COUNTRY','LinkFiles'],['Auxiliary relay','MY4N-GS','OMRON','JAPAN','https://x'],['Magnetic contactor','SC','FUJI ELECTRIC','JAPAN',''],
+  ['Magnetic contactor','SW03','FUJI ELECTRIC','JAPAN',''],['Cam switch','CA10 ','KRAUS & NAIMER','AUSTRALIA',''],['Annunciator','ESPAN02','ESP','THAILAND','-'],['Annunciator','ESPAN02','ESP','THAILAND','-'],
+  ['Motor circuit breaker','PKZM0','EATON','SERBIA/ROMANIA',''],['Motor circuit breaker','PKZM','EATON','SERBIA/ROMANIA',''],['Outlet','IEC','PANASONIC','-',''],['รีเลย์','X1','Y','TH',''],['','','','','']];
+let openErr=false;
+ctx.SpreadsheetApp={openById:id=>{if(openErr)throw new Error('no access');if(id!=='1tadSRCxxxxxxxxxxxxxxxxxxxxx')throw new Error('bad id');return{getSheets:()=>[{getSheetId:()=>0,getDataRange:()=>({getDisplayValues:()=>SRC})}]}}};
+// Drive
+const files={},folders={};let nid=0;
+const mkFolder=(name,parent)=>{const id='FOLDER'+(++nid)+'xxxxxxxx',f={id,name,parent,getId:()=>id,isTrashed:()=>false,getUrl:()=>'https://drive/'+id,
+  createFolder:n=>mkFolder(n,id),getFoldersByName:n=>{const L=Object.values(folders).filter(x=>x.parent===id&&x.name===n);let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
+  createFile:b=>{const fid='FILE'+(++nid)+'abcdefghij';files[fid]={id:fid,name:b.name,bytes:b.bytes,parent:id,trashed:false,zip:b.zip};return{getId:()=>fid,getUrl:()=>'https://drive/file/'+fid}}};folders[id]=f;return f};
+const TOP=mkFolder('Helpdesk',null);ctx.CONFIG.DRIVE_FOLDER_ID=TOP.id;
+ctx.DriveApp={getFolderById:id=>{if(!folders[id])throw new Error('no folder');return folders[id]},getFileById:id=>{const f=files[id];if(!f)throw new Error('no file');return{getId:()=>id,getName:()=>f.name,isTrashed:()=>f.trashed,setTrashed:v=>{f.trashed=v},getSize:()=>f.bytes.length,
+  getBlob:()=>({getBytes:()=>f.bytes,setName:n=>({name:n,bytes:f.bytes})}),makeCopy:(n,dir)=>{const c=dir.createFile({name:n,bytes:f.bytes});return c}}}};
+ctx.Utilities={base64Decode:s=>Array.from(Buffer.from(s,'base64')).map(x=>x>127?x-256:x),base64Encode:a=>Buffer.from(a.map(x=>x&255)).toString('base64'),newBlob:(bytes,ty,name)=>({bytes,name,setName(n){this.name=n;return this}}),
+  formatDate:()=>'20261212_0900',zip:(bl,name)=>({name,bytes:[1,2,3],zip:bl.map(b=>b.name)})};
+const PDF=n=>Buffer.from('%PDF-1.7 '+(n||'x')).toString('base64');
+const err=f=>{try{f();return ''}catch(e){return e.message}};
+
+// ── import ──
+T('bad link refused',/ลิงก์/.test(err(()=>ctx.catImport('t',{url:'https://example.com/x'}))));
+openErr=true;T('sheet not shared → says to share it or paste the table',/แชร์|วาง/.test(err(()=>ctx.catImport('t',{url:'https://docs.google.com/spreadsheets/d/1tadSRCxxxxxxxxxxxxxxxxxxxxx/edit#gid=0'}))));openErr=false;
+const im=ctx.catImport('t',{url:'https://docs.google.com/spreadsheets/d/1tadSRCxxxxxxxxxxxxxxxxxxxxx/edit?gid=0#gid=0'});
+T('import: 8 types added, duplicate row counted, Thai row reported, empty row ignored',im.added===8&&im.dup===1&&im.bad.join()==='X1'&&im.rows.length===8,im);
+const L=im.rows;
+T('import: header + columns of the Content Control sheet',book.ContentControl.rows[0].join()===ctx.CAT_HEAD.join()&&ctx.CAT_HEAD.indexOf('ALIAS')>0&&ctx.CAT_HEAD.indexOf('FILE_ID')>0,book.ContentControl.rows[0]);
+T('import: ids C0001…, text trimmed, "-" means blank, no file yet',L[0].id==='C0001'&&L[7].id==='C0008'&&L[3].type==='CA10'&&L.find(x=>x.type==='IEC').country===''&&L.every(x=>!x.fileId&&x.active),L);
+T('import: link of the source sheet remembered',props.CAT_SRC_URL&&/1tadSRC/.test(props.CAT_SRC_URL));
+const im2=ctx.catImport('t',{text:'Description\tTYPE\tMANUF\tCOUNTRY\nAuxiliary relay\tMY4N-GS\tOMRON\tJAPAN\nPilot lamp\tNPL22\tNOVA\tTHAILAND'});
+T('import again from pasted rows: existing kept, only the new one added',im2.added===1&&im2.skipped===1&&im2.rows.length===9,im2);
+T('table without a TYPE column refused',/TYPE/.test(err(()=>ctx.catImport('t',{text:'a\tb\n1\t2'}))));
+
+// ── add / edit / delete ──
+const id=n=>ctx.catRows_().find(x=>x.type===n).id;
+let R=ctx.catSave('t',{desc:'Terminal block',type:'UK5N',manuf:'PHOENIX CONTACT',country:'GERMANY'});
+T('add: new id C0010',R.find(x=>x.type==='UK5N').id==='C0010');
+T('add: same type + maker refused',/อยู่แล้ว/.test(err(()=>ctx.catSave('t',{desc:'x',type:'uk-5n',manuf:'Phoenix Contact'}))));
+T('add: Thai / no type refused',/ภาษาอังกฤษ/.test(err(()=>ctx.catSave('t',{desc:'ขั้วต่อ',type:'A1'})))&&/Type/.test(err(()=>ctx.catSave('t',{desc:'x',type:''}))));
+R=ctx.catSave('t',{id:id('SC'),desc:'Magnetic contactor',type:'SC',manuf:'FUJI ELECTRIC',country:'JAPAN',alias:'SC03, SW, SW-03'});
+T('edit: alias kept, same id',R.find(x=>x.type==='SC').alias==='SC03, SW, SW-03'&&R.length===10,R.find(x=>x.type==='SC'));
+R=ctx.catDelete('t',id('IEC'));T('delete',R.length===9&&!R.some(x=>x.type==='IEC'));
+
+// ── PDF per type ──
+T('upload: not a PDF refused',/ไม่ใช่ไฟล์ PDF/.test(err(()=>ctx.catUpload('t',{id:id('SC'),name:'a.pdf',b64:Buffer.from('hello').toString('base64')}))));
+R=ctx.catUpload('t',{id:id('SC'),name:'Fuji SC and SW.pdf',b64:PDF('sc'),same:[id('SW03')]});
+const sc=R.find(x=>x.type==='SC'),sw=R.find(x=>x.type==='SW03'),lib=Object.values(folders).find(f=>f.name==='Library');
+T('upload: kept in DeviceCatalog/Library, file on the row (+ the type that shares it)',lib&&folders[lib.parent].name==='DeviceCatalog'&&files[sc.fileId].parent===lib.id&&sc.fileName==='Fuji SC and SW.pdf'&&sc.kb>=1&&sw.fileId===sc.fileId,{sc,sw});
+const old=sc.fileId;R=ctx.catUpload('t',{id:id('SC'),name:'new.pdf',b64:PDF('sc2')});
+T('replace: old file kept while another type still uses it',!files[old].trashed&&R.find(x=>x.type==='SW03').fileId===old);
+R=ctx.catUpload('t',{id:id('SW03'),name:'sw.pdf',b64:PDF('sw')});T('replace: old file trashed when nothing uses it',files[old].trashed);
+R=ctx.catSave('t',{id:id('PKZM'),desc:'Motor circuit breaker',type:'PKZM',manuf:'EATON',country:'SERBIA/ROMANIA',fileFrom:id('SC')});
+T('"same file as" another type',R.find(x=>x.type==='PKZM').fileId===R.find(x=>x.type==='SC').fileId);
+R=ctx.catSave('t',{id:id('PKZM'),desc:'Motor circuit breaker',type:'PKZM',manuf:'EATON',country:'SERBIA/ROMANIA',dropFile:true});T('remove the file from a type',!R.find(x=>x.type==='PKZM').fileId);
+R=ctx.catUpload('t',{id:id('MY4N-GS'),name:'my4n.pdf',b64:PDF('my')});
+const f1=ctx.catFile('t',id('MY4N-GS')&&R.find(x=>x.type==='MY4N-GS').fileId);
+T('file comes back as base64',Buffer.from(f1.b64,'base64').toString()==='%PDF-1.7 my');
+files.FILEoutsidexxxxx={id:'FILEoutsidexxxxx',name:'secret.pdf',bytes:[1],parent:TOP.id};
+T('a file that is not in Content Control refused',/Content Control/.test(err(()=>ctx.catFile('t','FILEoutsidexxxxx'))));
+
+// ── BOM matching ──
+const rows=ctx.catRows_(),M=(t,m)=>{const x=ctx.catMatch_(rows,t,m);return x?ctx.catRows_().find(r=>r.id===x.id).type+':'+x.how:''};
+T('match: same type (spaces / case / dash ignored)',M('my4n gs','OMRON')==='MY4N-GS:exact'&&M('ca10','')==='CA10:exact');
+T('match: alias',M('SW-03','FUJI')==='SW03:exact'&&M('SW','FUJI ELECTRIC')==='SC:alias');
+T('match: longest library type the BOM type starts with (PKZM0-1.6 → PKZM0)',M('PKZM0-1.6','EATON')==='PKZM0:prefix');
+T('match: nothing → blank',M('ZZZ9','X')==='');
+ctx.catSave('t',{desc:'Other contactor',type:'SC',manuf:'ACME',country:'US'});
+T('match: the maker breaks a tie',M('SC','ACME')==='SC:exact'&&ctx.catRows_().find(r=>r.id===ctx.catMatch_(ctx.catRows_(),'SC','ACME').id).manuf==='ACME'&&ctx.catRows_().find(r=>r.id===ctx.catMatch_(ctx.catRows_(),'SC','FUJI ELECTRIC').id).manuf==='FUJI ELECTRIC');
+ctx.bomItems_=()=>({PP1002B:[{code:'A1',qty:2,type:'MY4N-GS',maker:'OMRON',material:'Aux relay'},{code:'A2',qty:3,type:'MY4N-GS',maker:'OMRON'},{code:'B1',qty:1,type:'PKZM0-1.6',maker:'EATON'},
+  {code:'C1',qty:10,type:'',maker:''},{code:'D1',qty:1,type:'XYZ',maker:'NONE'}]});
+const B=ctx.catBom('t','PP1002B');
+T('BOM: distinct types in BOM order, quantities added, blank type counted',B.items.map(x=>x.type).join()==='MY4N-GS,PKZM0-1.6,XYZ'&&B.items[0].qty===5&&B.items[0].codes.join()==='A1,A2'&&B.noType===1,B);
+T('BOM: matched library row + how',B.items[0].match===id('MY4N-GS')&&B.items[0].how==='exact'&&B.items[1].how==='prefix'&&B.items[2].match==='',B.items);
+T('BOM: unknown project refused',/ไม่พบ/.test(err(()=>ctx.catBom('t','PP9999Z'))));
+
+// ── export ──
+const order=[id('MY4N-GS'),id('SC'),id('PKZM0'),id('SW03')];
+R=ctx.catSave('t',{id:id('PKZM0'),desc:'Motor circuit breaker',type:'PKZM0',manuf:'EATON',country:'SERBIA/ROMANIA',fileFrom:id('SC')});
+T('export: needs the Content page',/Content/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order}))));
+const ex=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order,content:PDF('content')});
+const dir=Object.values(folders).find(f=>/^Catalog PP1002B 20261212_0900$/.test(f.name)),inDir=Object.values(files).filter(f=>f.parent===(dir&&dir.id)).map(f=>f.name);
+T('folder: DeviceCatalog/Export/Catalog PP1002B <time>',dir&&folders[dir.parent].name==='Export'&&ex.url===dir.getUrl(),ex);
+T('folder: 00 Content + "NN Description_Type_Maker.pdf", a shared PDF copied once',inDir.join('|')==='00 Content.pdf|01 Auxiliary relay_MY4N-GS_OMRON.pdf|02 Magnetic contactor_SC_FUJI ELECTRIC.pdf|04 Magnetic contactor_SW03_FUJI ELECTRIC.pdf'&&ex.files===3,inDir);
+T('export logged (sheet CatalogLog) + audit',book.CatalogLog.rows.length===2&&book.CatalogLog.rows[1][2]==='PP1002B'&&book.CatalogLog.rows[1][3]==='folder'&&ex.log.length===1&&aud.some(a=>a[1]==='สร้าง Catalog (โฟลเดอร์)'));
+R=ctx.catSave('t',{desc:'Pilot lamp',type:'APW',manuf:'IDEC',country:'JAPAN'});
+const ex2=ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[id('MY4N-GS'),id('APW')],content:PDF('c')});
+const z=Object.values(files).find(f=>f.zip);
+T('ZIP: one zip in the export folder, missing PDF reported',z&&z.zip.join('|')==='00 Content.pdf|01 Auxiliary relay_MY4N-GS_OMRON.pdf'&&/uc\?export=download/.test(ex2.zip)&&ex2.missing.join()==='APW',{z,ex2});
+const big=ctx.catRows_().find(r=>r.type==='MY4N-GS');files[big.fileId].bytes=new Array(46*1024*1024);
+T('ZIP over 45 MB refused (use the folder)',/45 MB/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[big.id],content:PDF('c')}))));
+files[big.fileId].bytes=[1,2];
+const ex3=ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[big.id]});T('PDF (made in the browser) only logged',ex3.ok&&book.CatalogLog.rows.slice(-1)[0][3]==='pdf');
+T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:['C9999'],content:PDF('c')}))));
+ctx.bomProjects_=()=>[{project:'PP1002B',title:'Gulf',rev:'1',items:5,status:'active'}];
+const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===3,I.projects);
+admin=false;T('Admin only',/Admin only/.test(err(()=>ctx.catInit('t')))&&/Admin only/.test(err(()=>ctx.catExport('t',{}))));admin=true;
+T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport'].every(f=>ctx.API_FNS[f]===1));
+console.log(ok+' passed, '+bad+' failed');
