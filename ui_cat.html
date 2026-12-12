@@ -5,15 +5,23 @@ zqCatCols=[["No.",30],["Description",160],["Type",92],["Manufacturer's Name",106
 zqCatGeo={X:40,W:515,HH:22,RH:18,Y1:726,YN:790,BOT:52},
 zqCatNPages=n=>{const G=zqCatGeo,c1=Math.floor((G.Y1-G.HH-G.BOT)/G.RH),cn=Math.floor((G.YN-G.HH-G.BOT)/G.RH);return n<=c1?1:1+Math.ceil((n-c1)/cn)},
 /* drawing surfaces for the Content page: PDF (pdf-lib) and canvas (preview) — text, line, filled box, clickable area */
-zqCatPdfS=async(L,doc,ins)=>{const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold),C=c=>L.rgb(c[0],c[1],c[2]),links=[];let n=-1;
+zqCatPdfS=async(L,doc,ins,lg)=>{const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold),C=c=>L.rgb(c[0],c[1],c[2]),links=[],im=lg?await doc.embedPng(lg.png):null;let n=-1;
   return{links,page(){const i=++n,p=ins?doc.insertPage(i,[zqLodW,zqLodH]):doc.addPage([zqLodW,zqLodH]);return{tw:(s,z,b)=>(b?B:F).widthOfTextAtSize(s,z),text:(s,x,y,z,b,c)=>p.drawText(s,{x,y,size:z,font:b?B:F,color:C(c)}),
     line:(x1,y1,x2,y2,t,c)=>p.drawLine({start:{x:x1,y:y1},end:{x:x2,y:y2},thickness:t,color:C(c)}),fill:(x,y,w,h,c)=>p.drawRectangle({x,y,width:w,height:h,color:C(c)}),
-    link:(x,y,w,h,go)=>links.push({p:i,x,y,w,h,go})}}}},
-zqCatCanS=k=>{const out=[],H=zqLodH,css=c=>"rgb("+c.map(v=>Math.round(v*255)).join(",")+")";
+    link:(x,y,w,h,go)=>links.push({p:i,x,y,w,h,go}),logo:im?(x,y,w,h)=>p.drawImage(im,{x,y,width:w,height:h}):null,ar:lg?lg.ar:0}}}},
+zqCatCanS=(k,lg)=>{const out=[],H=zqLodH,css=c=>"rgb("+c.map(v=>Math.round(v*255)).join(",")+")";
   return{out,page(){const cv=document.createElement("canvas");cv.width=Math.round(zqLodW*k);cv.height=Math.round(H*k);const x=cv.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,cv.width,cv.height);x.scale(k,k);out.push(cv);
     const f=(z,b)=>(b?"bold ":"")+z+"px Arial, Helvetica, sans-serif";
     return{tw:(s,z,b)=>{x.font=f(z,b);return x.measureText(s).width},text:(s,X,Y,z,b,c)=>{x.font=f(z,b);x.fillStyle=css(c);x.fillText(s,X,H-Y)},
-      line:(x1,y1,x2,y2,t,c)=>{x.beginPath();x.lineWidth=t;x.strokeStyle=css(c);x.moveTo(x1,H-y1);x.lineTo(x2,H-y2);x.stroke()},fill:(X,Y,w,h,c)=>{x.fillStyle=css(c);x.fillRect(X,H-Y-h,w,h)},link:()=>{}}}}},
+      line:(x1,y1,x2,y2,t,c)=>{x.beginPath();x.lineWidth=t;x.strokeStyle=css(c);x.moveTo(x1,H-y1);x.lineTo(x2,H-y2);x.stroke()},fill:(X,Y,w,h,c)=>{x.fillStyle=css(c);x.fillRect(X,H-Y-h,w,h)},link:()=>{},logo:lg?(X,Y,w,h)=>x.drawImage(lg.cv,X,H-Y-h,w,h):null,ar:lg?lg.ar:0}}}},
+/* the company logo of ตั้งค่าระบบ (any image type) → PNG for the PDF + a canvas for the preview; none uploaded → no logo */
+zqCatLogoC={u:"",p:null},
+zqCatLogo=()=>{let u="";try{u=zqLogoUrl()}catch(e){}if(!u)return Promise.resolve(null);const C=zqCatLogoC;if(C.u===u&&C.p)return C.p;C.u=u;
+  return C.p=new Promise(ok=>{const im=new Image();im.onload=async()=>{try{const w0=im.naturalWidth||300,h0=im.naturalHeight||100,ar=w0/h0,h=160,cv=document.createElement("canvas");cv.width=Math.round(h*ar);cv.height=h;
+      cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);const b=await new Promise(r=>cv.toBlob(r,"image/png"));ok(b?{png:new Uint8Array(await b.arrayBuffer()),cv,ar}:null)}catch(e){ok(null)}};
+    im.onerror=()=>ok(null);im.src=u})},
+/* "PP1045A01" → "PP1045A": the project without its unit */
+zqCatProj=p=>String(p||"").trim().replace(/^([A-Z]{1,4}\d{3,}[A-Z])\d{1,3}$/i,"$1"),
 zqCatC={ink:[.11,.11,.1],navy:[.12,.23,.37],acc:[.79,.39,.26],mute:[.45,.45,.43],zeb:[.955,.965,.975],line:[.86,.89,.92],link:[.1,.38,.74],white:[1,1,1]},
 /* the Content page(s): header (title, project, date, counts) + table with a "Catalog" column — page no. / Open ›, the whole row clickable.
    rows: [{desc,type,manuf,country,fileId,lab,go}] · o = {project} · T collects every string drawn (read by the browser test) */
@@ -22,13 +30,14 @@ zqCatDraw=(S,h1,h2,rows,T,o)=>{o=o||{};const G=zqCatGeo,K=zqCatC,X=G.X,W=G.W,P=[
   const fit=(s,w,b,z0)=>{s=String(s||"");let z=z0||9;while(z>6.5&&pg.tw(s,z,b)>w-10)z-=.5;if(pg.tw(s,z,b)>w-10){while(s.length>1&&pg.tw(s+"...",z,b)>w-10)s=s.slice(0,-1);s+="..."}return[s,z]};
   const head=()=>{pg.fill(X,y-G.HH,W,G.HH,K.navy);let x=X;zqCatCols.forEach(([h,w],i)=>{const[s,z]=fit(h,w,!0,8.5);i===5?put(s,x+w-6-pg.tw(s,z,!0),y-G.HH+7.5,z,!0,K.white):put(s,x+6,y-G.HH+7.5,z,!0,K.white);x+=w});y-=G.HH};
   const page=first=>{pg=S.page();P.push(pg);
+    const lw=pg.logo&&pg.ar?Math.min((first?22:15)*pg.ar,first?110:80):0,lh=lw?lw/pg.ar:0;lw&&pg.logo(zqLodW/2-lw/2,first?zqLodH-26-lh:zqLodH-25-lh,lw,lh);
     if(first){pg.fill(0,zqLodH-6,zqLodW,6,K.acc);
       put(h1,X,zqLodH-44,9.5,!0,K.acc);put(h2,X,zqLodH-70,20,!0,K.navy);
-      if(o.project)putR(o.project,X+W,zqLodH-44,12,!0,K.navy);putR(o.date||"",X+W,zqLodH-58,8.5,!1,K.mute);
+      if(o.project)putR(zqCatProj(o.project),X+W,zqLodH-44,12,!0,K.navy);putR(o.date||"",X+W,zqLodH-58,8.5,!1,K.mute);
       pg.line(X,zqLodH-86,X+W,zqLodH-86,1,K.line);
       put(n+" devices  ·  "+nf+" with catalog PDF"+(n>nf?"  ·  "+(n-nf)+" without":""),X,zqLodH-101,9,!1,K.mute);
       any&&putR("Click a row to open its catalog ›",X+W,zqLodH-101,8.5,!0,K.link);y=G.Y1}
-    else{put(h2+(o.project?"  ·  "+o.project:""),X,zqLodH-36,8.5,!0,K.mute);pg.line(X,zqLodH-44,X+W,zqLodH-44,.8,K.line);y=G.YN}
+    else{put(h2+(o.project?"  ·  "+zqCatProj(o.project):""),X,zqLodH-36,8.5,!0,K.mute);pg.line(X,zqLodH-44,X+W,zqLodH-44,.8,K.line);y=G.YN}
     head()};
   page(!0);rows.forEach((r,i)=>{if(y-G.RH<G.BOT)page(!1);const yb=y-G.RH;if(i%2)pg.fill(X,yb,W,G.RH,K.zeb);pg.line(X,yb,X+W,yb,.5,K.line);
     let x=X;[String(i+1),r.desc,r.type,r.manuf,r.country].forEach((c,j)=>{const w=zqCatCols[j][1],b=j===2,[s,z]=fit(c,w,b,j?9:8.5);put(s,x+6,yb+5.5,z,b,j?K.ink:K.mute);x+=w});
@@ -37,7 +46,7 @@ zqCatDraw=(S,h1,h2,rows,T,o)=>{o=o||{};const G=zqCatGeo,K=zqCatC,X=G.X,W=G.W,P=[
   P.forEach((p,i)=>{pg=p;pg.line(X,46,X+W,46,.6,K.line);put([h1,h2].filter(Boolean).join("  ·  "),X,33,7.5,!1,K.mute);putR("Page "+(i+1)+" of "+P.length,X+W,33,7.5,!1,K.mute)});
   return P.length},
 zqCatDate=()=>{const d=new Date();return d.getDate()+" "+["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][d.getMonth()]+" "+d.getFullYear()},
-zqCatContent=async(h1,h2,rows,o)=>{o={date:zqCatDate(),...(o||{})};const L=await zqKitPdfLib(),doc=o.doc||await L.PDFDocument.create(),T=[],S=await zqCatPdfS(L,doc,!!o.doc);zqCatDraw(S,h1,h2,rows,T,o);
+zqCatContent=async(h1,h2,rows,o)=>{o={date:zqCatDate(),...(o||{})};const L=await zqKitPdfLib(),doc=o.doc||await L.PDFDocument.create(),T=[],S=await zqCatPdfS(L,doc,!!o.doc,o.logo===!1?null:await zqCatLogo());zqCatDraw(S,h1,h2,rows,T,o);
   doc.setTitle(h2||h1||"Device Catalog");doc.setProducer("DAIHEN Online Helpdesk");window.__zqCatTxt=T;return{doc,L,T,links:S.links}},
 /* clickable rows: go = {page: index in this PDF} | {file: "01 ....pdf" next to it (ZIP)} | {url: Drive link} */
 zqCatAnnot=(L,doc,links)=>{const C=doc.context,pages=doc.getPages();links.forEach(k=>{const g=k.go,d={Type:"Annot",Subtype:"Link",Rect:[k.x,k.y,k.x+k.w,k.y+k.h],Border:[0,0,0]};
@@ -144,7 +153,7 @@ zqCatLib=({d,setRows,addFor,clearAdd})=>{const rows=d.rows,[f,setF]=zqKeep("cat.
             zqE("button",{type:"button",className:"zq-chip",style:{fontSize:12,marginLeft:4},"aria-label":"ลบ "+r.type,disabled:!!busy,onClick:()=>del(r)},"🗑"))))))),
       L.length>500?zqE("small",{className:"zq-muted"},"แสดง 500 จาก "+L.length+" — ค้นหาเพื่อกรอง"):null))},
 /* ── build the catalog of one BOM project ── */
-zqCatBuild=({d,onAdd,active})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries(rows.map(r=>[r.id,r])),[rows]);
+zqCatBuild=({d,onAdd,active,plog})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries(rows.map(r=>[r.id,r])),[rows]);
   const[pj,setPj]=Q.useState(""),[items,setItems]=Q.useState(null),[info,setInfo]=Q.useState(null),[showMiss,setShowMiss]=Q.useState(!1),[h1,setH1]=zqKeep("cat.h1","OPERATION MANUAL"),[h2,setH2]=zqKeep("cat.h2","2. Control Device Catalog"),[mode,setMode]=zqKeep("cat.mode","folder");
   const[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[res,setRes]=Q.useState(null),[log,setLog]=Q.useState(d.log||[]),[more,setMore]=Q.useState(""),[prog,setProg]=Q.useState(null);
   const[stale,setStale]=Q.useState(!1),rows0=Q.useRef(rows);
@@ -159,11 +168,12 @@ zqCatBuild=({d,onAdd,active})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.from
   const pick=p=>{setPj(p);setItems(null);setPv(null);setRes(null);setMsg(null);setStale(!1);if(!p)return;load(p)};
   // the library changed (saved / added a device) while a list is open → match again when this tab is shown
   Q.useEffect(()=>{if(rows!==rows0.current&&items)setStale(!0)},[rows]);
+  Q.useEffect(()=>{plog&&setLog(plog)},[plog]);
   Q.useEffect(()=>{if(active&&stale&&pj&&!busy)load(pj,items)},[active,stale]);
   const upd=(k,o)=>setItems(L=>L.map(x=>x.k===k?{...x,...o}:x)),vis=x=>x.match||showMiss,mv=(k,dd)=>setItems(L=>{const V=L.filter(vis),i=V.findIndex(x=>x.k===k),j=i+dd;if(i<0||j<0||j>=V.length)return L;const a=L.slice(),ia=a.indexOf(V[i]),ja=a.indexOf(V[j]);[a[ia],a[ja]]=[a[ja],a[ia]];return a});
   const sel=(items||[]).filter(x=>x.on&&byId[x.match]),seen=new Set(),out=sel.filter(x=>!seen.has(x.match)&&seen.add(x.match)).map(x=>byId[x.match]);
   const dup=sel.length-out.length,noFile=out.filter(r=>!r.fileId),unk=(items||[]).filter(x=>!x.match),okT=zqLodOk(h1)&&zqLodOk(h2);
-  const preview=async()=>{setMsg(null);try{const S=zqCatCanS(1.4),T=[];zqCatDraw(S,h1,h2,out.map(r=>({...r,lab:r.fileId?mode==="pdf"?"p. \u2013":"Open \u203a":"No PDF"})),T,{project:pj,date:zqCatDate()});window.__zqCatTxt=T;setPv(S.out.map(c=>c.toDataURL("image/png")))}catch(e){setMsg({k:"err",t:"ดูตัวอย่างไม่ได้: "+(e&&e.message||e)})}};
+  const preview=async()=>{setMsg(null);try{const S=zqCatCanS(1.4,await zqCatLogo()),T=[];zqCatDraw(S,h1,h2,out.map(r=>({...r,lab:r.fileId?mode==="pdf"?"p. \u2013":"Open \u203a":"No PDF"})),T,{project:pj,date:zqCatDate()});window.__zqCatTxt=T;setPv(S.out.map(c=>c.toDataURL("image/png")))}catch(e){setMsg({k:"err",t:"ดูตัวอย่างไม่ได้: "+(e&&e.message||e)})}};
   const map=sel.map(x=>({id:x.match,codes:x.codes||[]})).filter(m=>m.codes.length),make=async()=>{setBusy("make");setRes(null);setMsg(null);const t0=Date.now(),sec=()=>Math.round((Date.now()-t0)/1e3);let tick=null;
     const pg=(v,t)=>setProg({v,t,s:sec()}),fin=t=>{clearInterval(tick);setProg({v:1,t,s:sec(),done:!0})};pg(0,"กำลังเตรียม...");
     try{const name="Catalog "+pj,safe=name.replace(/[\\\/:*?"<>|]+/g,"_"),o={project:pj},ids=out.map(x=>x.id),nf=noFile.length?" · ไม่มี PDF: "+noFile.map(x=>x.type).join(", "):"";
@@ -240,16 +250,20 @@ zqCatBuild=({d,onAdd,active})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.from
       res&&res.url?zqE("div",{"data-cat-res":"1",style:{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}},zqE("a",{className:"zq-chip",href:res.folder,target:"_blank",rel:"noopener"},"📁 เปิดโฟลเดอร์")):null,
       pv?zqE("div",{"data-cat-preview":"1",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:10,marginTop:12}},pv.map((u,i)=>zqE("img",{key:i,src:u,alt:"Content หน้า "+(i+1),style:{width:"100%",border:"1px solid #e6dfd8",borderRadius:8,background:"#fff"}}))):null):
       msg?zqE("div",{className:"zq-em-msg "+msg.k},msg.t):null,
-    log.length?zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-cat-log":"1"},zqE("b",{style:{display:"block",marginBottom:6}},"🕘 สร้างล่าสุด"),
-      log.slice(0,10).map((x,i)=>zqE("div",{key:i,style:{fontSize:12,padding:"3px 0",borderBottom:"1px solid #f0ebe3"}},x.time+" · "+x.project+" · "+({folder:"📁 โฟลเดอร์",zip:"🗜️ ZIP",pdf:"📄 PDF"}[x.mode]||x.mode)+" · "+x.items+" รายการ · "+x.who+" ",x.url?zqE("a",{href:x.url,target:"_blank",rel:"noopener",style:{textDecoration:"underline"}},"เปิด"):null))):null)},
+    log.length?zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-cat-log":"1"},zqE("b",{style:{display:"block",marginBottom:6}},"🕘 ประวัติ (สร้าง / ลบ)"),
+      log.slice(0,12).map((x,i)=>{const dl=/^delete/.test(x.mode),bd=(t,c,b)=>zqE("span",{style:{fontSize:11,padding:"1px 7px",borderRadius:99,background:b,color:c,marginLeft:4,whiteSpace:"nowrap"}},t);
+        return zqE("div",{key:i,"data-cat-logrow":dl?"del":x.del?"gone":"made",style:{fontSize:12,padding:"4px 0",borderBottom:"1px solid #f0ebe3",color:dl?"#9a3412":void 0}},
+          dl?[x.time+" · ",bd(x.mode==="delete!"?"🗑 ลบถาวร":"🗑 ลบ (ถังขยะ Drive)","#b91c1c","#fee2e2")," "+x.project+" · "+x.files+" ไฟล์ · "+x.who]
+          :[x.time+" · "+x.project+" · ",bd(({folder:"📁 โฟลเดอร์",zip:"🗜️ ZIP",pdf:"📄 PDF"}[x.mode]||x.mode),"#15803d","#dcfce7")," "+x.items+" รายการ · "+x.who+" ",
+            x.del?bd("🗑 ลบแล้ว "+x.del+(x.delHard?" (ถาวร)":""),"#6c6a64","#f0ebe3"):x.url?zqE("a",{href:x.url,target:"_blank",rel:"noopener",style:{textDecoration:"underline"}},"เปิด"):null])})):null)},
 zqCatMb=kb=>kb>=1024*1024?(kb/1048576).toFixed(2)+" GB":kb>=1024?(kb/1024).toFixed(1)+" MB":(kb||0)+" KB",
-zqCatStore=()=>{const[st,setSt]=Q.useState(null),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[sel,setSel]=Q.useState({}),[days,setDays]=zqKeep("cat.days","90"),[hard,setHard]=Q.useState(!1);
+zqCatStore=({onLog})=>{const[st,setSt]=Q.useState(null),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[sel,setSel]=Q.useState({}),[days,setDays]=zqKeep("cat.days","90"),[hard,setHard]=Q.useState(!1);
   const load=()=>{setBusy("load");wl("catStore",nl).then(r=>{setBusy("");setSt(r);setSel({})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
   Q.useEffect(load,[]);
   const ex=st?st.exports:[],ids=ex.filter(x=>sel[x.id]),kb=ids.reduce((a,x)=>a+x.kb,0);
   const old=()=>{const n=Math.max(0,Number(days)||0),t=Date.now()-n*864e5,o={};ex.forEach(x=>{if(x.t<t)o[x.id]=1});setSel(o)};
   const purge=(q,what)=>{if(!window.confirm((hard?"ลบถาวร (กู้คืนไม่ได้) ":"ย้ายไปถังขยะ Drive ")+what+" ?"))return;setBusy("del");setMsg(null);
-    wl("catPurge",nl,{...q,hard}).then(r=>{setBusy("");setSt(r);setSel({});const d=r.done||{};setMsg({k:"ok",t:"✓ ลบ "+d.n+" รายการ · "+zqCatMb(d.kb)+(d.hard?" (ลบถาวร คืนพื้นที่แล้ว)":" (อยู่ในถังขยะ Drive 30 วัน — ยังนับพื้นที่จนกว่าจะล้างถังขยะ)")+(d.bad&&d.bad.length?" · ข้ามได้ "+d.bad.length:"")})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+    wl("catPurge",nl,{...q,hard}).then(r=>{setBusy("");setSt(r);setSel({});r.log&&onLog&&onLog(r.log);const d=r.done||{};setMsg({k:"ok",t:"✓ ลบ "+d.n+" รายการ · "+zqCatMb(d.kb)+(d.hard?" (ลบถาวร คืนพื้นที่แล้ว)":" (อยู่ในถังขยะ Drive 30 วัน — ยังนับพื้นที่จนกว่าจะล้างถังขยะ)")+(d.bad&&d.bad.length?" · ข้ามได้ "+d.bad.length:"")})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
   const cell={padding:"5px 8px",verticalAlign:"top"};
   return zqE("div",{className:"zq-ss","data-cat-store":"1"},zqE("div",{className:"zq-ss-h"},zqE("div",{className:"zq-ss-t"},"🧹 พื้นที่ Google Drive ของ Device Catalog"),zqE("button",{type:"button",className:"zq-chip",disabled:!!busy,onClick:load},"⟳ รีเฟรช")),
     zqE("div",{className:"zq-ss-b"},
@@ -272,11 +286,11 @@ zqCatStore=()=>{const[st,setSt]=Q.useState(null),[busy,setBusy]=Q.useState(""),[
           zqE("button",{type:"button",className:"zq-em-save",disabled:!!busy||!ids.length,onClick:()=>purge({exports:ids.map(x=>x.id)},"Catalog "+ids.length+" ชุด ("+zqCatMb(kb)+")")},busy==="del"?"กำลังลบ...":"🗑 ลบ Catalog ที่เลือก ("+ids.length+" · "+zqCatMb(kb)+")"),
           zqE("button",{type:"button",className:"zq-chip",disabled:!!busy||!st.lib.unused.length,title:st.lib.unused.map(x=>x.name).join("\n"),onClick:()=>purge({unused:!0},"PDF ในคลังที่ไม่มีรายการใช้ "+st.lib.unused.length+" ไฟล์")},"🗑 ลบ PDF ในคลังที่ไม่มีรายการใช้ ("+st.lib.unused.length+" · "+zqCatMb(st.lib.unusedKb)+")"))),
       msg?zqE("div",{className:"zq-em-msg "+msg.k,role:msg.k==="err"?"alert":"status",style:{marginTop:8}},msg.t):null))},
-zqCatPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("cat.tab","build"),[addFor,setAddFor]=Q.useState(null);
+zqCatPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("cat.tab","build"),[addFor,setAddFor]=Q.useState(null),[plog,setPlog]=Q.useState(null);
   Q.useEffect(()=>{wl("catInit",nl).then(r=>{setD(r);!r.rows.length&&setTab("lib")}).catch(e=>setErr(zqTh(e&&e.message||e)))},[]);
   const setRows=R=>setD(x=>({...x,rows:R}));
   return zqE("div",{className:"space-y-4 max-w-6xl","data-cat":"1"},
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📘 Device Catalog"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"เลือกโปรเจกต์ BOM → จับคู่ Type กับคลัง Content Control → ได้หน้า Content + PDF catalog ของอุปกรณ์ทั้งหมด")),
     err?zqE("div",{className:"zq-em-msg err",role:"alert"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
       zqE("div",{role:"tablist",style:{display:"flex",gap:8,flexWrap:"wrap"}},[["build","📘 สร้าง Catalog"],["lib","🗂 คลังอุปกรณ์ (Content Control) · "+d.rows.length],["store","🧹 พื้นที่ Drive"]].map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
-      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,active:tab==="build",onAdd:v=>{setAddFor(v);setTab("lib")}})),tab==="store"?zqE(zqCatStore,{}):null))};
+      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,plog,active:tab==="build",onAdd:v=>{setAddFor(v);setTab("lib")}})),tab==="store"?zqE(zqCatStore,{onLog:setPlog}):null))};

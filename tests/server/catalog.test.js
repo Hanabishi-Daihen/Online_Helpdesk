@@ -168,6 +168,9 @@ S=ctx.catPurge('t',{exports:[exId,TOP.id]});
 T('purge: export folder to the Drive trash, a folder outside DeviceCatalog/Export refused',folders[exId].t&&!folders[exId].gone&&!TOP.t&&S.done.n===1&&S.done.bad.join()==='Helpdesk'&&S.exports.length===1,S.done);
 S=ctx.catPurge('t',{unused:true,hard:true});
 T('purge: unused library PDF deleted for good, PDFs in use kept',files[apwF].gone&&S.done.n===1&&S.lib.unused.length===0&&S.lib.files===3&&!files[ctx.catRows_().find(r=>r.type==='SC').fileId].trashed,S.done);
+{const L=S.log,d=L.filter(x=>/^delete/.test(x.mode)),ex=L.filter(x=>x.mode==='folder');
+T('purge logged: one row per folder (project, files, trash or permanent) + unused PDFs, newest first',d.length===2&&d[0].mode==='delete!'&&d[0].project==='PDF ในคลังที่ไม่ใช้'&&d[0].files===1&&d[1].mode==='delete'&&d[1].project==='PP1002B'&&d[1].files>=2&&L[0]===d[0],L.slice(0,4));
+T('purge logged: the export row of the removed folder shows it is gone (no link), the other keeps its link',ex.filter(x=>x.del).length===1&&ex.find(x=>x.del).url===''&&!ex.find(x=>x.del).delHard&&ex.filter(x=>!x.del&&x.url).length===1,ex);}
 T('purge audited',aud.filter(a=>a[1]==='ลบไฟล์ Catalog ใน Drive').length===2);
 admin=false;T('Admin only',/Admin only/.test(err(()=>ctx.catInit('t')))&&/Admin only/.test(err(()=>ctx.catExport('t',{}))));admin=true;
 T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport','catStore','catPurge','catExportContent'].every(f=>ctx.API_FNS[f]===1));

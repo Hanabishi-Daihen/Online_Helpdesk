@@ -48,7 +48,10 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
             return later(ok, { project: a[0], lines: 6, proj: 1, pre: 'PP1002C', stock: 5, rows: pub(), items: R.filter(x => x.match), miss: R.filter(x => !x.match) }); }
           if (fn === 'catStore' || fn === 'catPurge') { if (fn === 'catPurge') { const q = a[0]; window.__purge = q; EX = EX.filter(x => !(q.exports || []).includes(x.id)); if (q.unused) UN = []; }
             const r = { exports: EX, exKb: EX.reduce((s, x) => s + x.kb, 0), lib: { files: 3 + UN.length, kb: 9000, unused: UN, unusedKb: UN.reduce((s, x) => s + x.kb, 0) }, quota: { used: 5 * 1024 ** 3, limit: 15 * 1024 ** 3 } };
-            if (fn === 'catPurge') r.done = { n: 1, kb: 2048, hard: !!a[0].hard, bad: [] }; return later(ok, r); }
+            if (fn === 'catPurge') { r.done = { n: 1, kb: 2048, hard: !!a[0].hard, bad: [] };
+              r.log = [{ time: '12/12/2026 18:00:00', who: 'A.Admin', project: 'PP0900A', mode: a[0].hard ? 'delete!' : 'delete', items: 0, files: 9, url: 'https://drive.google.com/drive/folders/EXP2' },
+                { time: '01/01/2026 09:00:00', who: 'A.Admin', project: 'PP0900A', mode: 'folder', items: 8, files: 9, url: '', del: '12/12/2026 18:00:00', delWho: 'A.Admin', delHard: !!a[0].hard }]; }
+            return later(ok, r); }
           if (fn === 'catExport') { log = [{ time: '12/12/2026 10:00:00', who: 'A.Admin', project: a[0].project, mode: a[0].mode, items: a[0].rows.length, files: 2, url: a[0].mode === 'folder' ? 'https://drive.google.com/drive/folders/EXP' : '' }].concat(log);
             if (a[0].mode !== 'folder') return later(ok, { ok: true, log });
             const F = {}; let n = 0; a[0].rows.forEach((id, i) => { const r = rows.find(x => x.id === id); if (r && r.fileId) F[id] = { name: String(i + 1).padStart(2, '0') + ' ' + r.type + '.pdf', url: 'https://drive.google.com/file/d/COPY' + (++n) + '/view' }; });
@@ -202,6 +205,15 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
     && /จำจาก Catalog ครั้งก่อน/.test(await p.locator('[data-cat-item="1234PP1002C00102"]').innerText()), await p.locator('[data-cat-build]').innerText());
   // many rows → second Content page with the header again
   const n2 = await p.evaluate(async () => { const r = Array.from({ length: 45 }, (_, i) => ({ desc: 'Terminal block', type: 'T' + i, manuf: 'PHOENIX CONTACT', country: 'GERMANY' })); const c = await window.__zqCat.content('OPERATION MANUAL', 'X', r); return [c.doc.getPageCount(), c.T.filter(s => s === 'Country').length]; });
+  // company logo (ตั้งค่าระบบ) small at the top centre; project shown without its unit
+  await p.evaluate(async () => { const c = document.createElement('canvas'); c.width = 300; c.height = 80; const x = c.getContext('2d'); x.fillStyle = '#c00'; x.fillRect(0, 0, 300, 80);
+    localStorage.setItem('helpdesk_ui_settings_v2', JSON.stringify({ logoDataUrl: c.toDataURL('image/png') })); });
+  const lgo = await p.evaluate(async () => { const c = await window.__zqCat.content('OPERATION MANUAL', 'Control Device Catalog', [{ desc: 'Relay', type: 'MY4N', manuf: 'OMRON', country: 'JAPAN' }], { project: 'PP1045A01' });
+    const b = await c.doc.save(), d = await window.PDFLib.PDFDocument.load(b), xo = d.getPage(0).node.Resources().lookup(window.PDFLib.PDFName.of('XObject'));
+    return { img: xo ? xo.keys().length : 0, T: c.T.filter(t => /^PP1045/.test(t)) }; });
+  check('Content: company logo drawn on the page, project PP1045A01 shown as PP1045A', lgo.img === 1 && lgo.T.join() === 'PP1045A', lgo);
+  const lg0 = await p.evaluate(async () => { localStorage.removeItem('helpdesk_ui_settings_v2'); const c = await window.__zqCat.content('A', 'B', [{ desc: 'x', type: 'y' }], { project: 'PP1' }); const d = await window.PDFLib.PDFDocument.load(await c.doc.save()); const xo = d.getPage(0).node.Resources().lookup(window.PDFLib.PDFName.of('XObject')); return { n: xo ? xo.keys().length : 0, ls: localStorage.getItem('helpdesk_ui_settings_v2'), img: !!document.querySelector('img[alt="Logo"]') }; });
+  check('Content: no logo uploaded → no image, nothing breaks', !lg0.n, lg0);
   check('45 rows → 2 Content pages, table head on each', n2[0] === 2 && n2[1] === 2, n2);
   // Drive space
   await p.click('[role=tab] >> text=🧹 พื้นที่ Drive'); await p.waitForTimeout(400);
@@ -214,6 +226,9 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.click('text=ลบถาวร (คืนพื้นที่ทันที'); await p.click('text=🗑 ลบ PDF ในคลังที่ไม่มีรายการใช้'); await p.waitForTimeout(400);
   check('store: unused library PDFs deleted for good', JSON.stringify(await p.evaluate(() => window.__purge)) === '{"unused":true,"hard":true}' && /ลบถาวร คืนพื้นที่แล้ว/.test(await p.locator('[data-cat-store]').innerText()));
   await p.screenshot({ path: OUT + 'cat_store.png', fullPage: true });
+  await p.click('[role=tab] >> text=สร้าง Catalog'); await p.waitForTimeout(200);
+  check('history: deletions listed, the removed export marked "ลบแล้ว" without its link', /ลบถาวร.*PP0900A · 9 ไฟล์/.test(await p.locator('[data-cat-logrow="del"]').first().innerText())
+    && /ลบแล้ว 12\/12\/2026 18:00:00 \(ถาวร\)/.test(await p.locator('[data-cat-logrow="gone"]').innerText()) && await p.locator('[data-cat-logrow="gone"] a').count() === 0 && await p.locator('text=🕘 ประวัติ (สร้าง / ลบ)').count() === 1);
   check('no page errors', !errs.length, errs);
   srv.close(); await b.close();
   console.log(fails.length ? 'FAILED ' + fails.length : 'ALL OK'); process.exit(fails.length ? 1 : 0);

@@ -296,10 +296,17 @@ function catLearn_(map) {
 }
 
 // ── export ──
+// newest first; mode 'delete' / 'delete!' (permanent) = a folder or unused PDFs removed at "Drive space" — the export row of a
+// folder removed later carries del (time), delWho, delHard, and no longer offers its link
+function catFid_(u) { var m = /(?:folders\/|\/d\/|[?&]id=)([A-Za-z0-9_-]{10,})/.exec(String(u || '')); return m ? m[1] : String(u || ''); }
 function catLogRows_(project) {
   var s = ss_().getSheetByName(CAT_LOG); if (!s || s.getLastRow() < 2) return [];
-  return s.getRange(2, 1, s.getLastRow() - 1, CAT_LOG_HEAD.length).getDisplayValues().filter(function (r) { return r[0] && (!project || r[2] === project); })
-    .map(function (r) { return { time: r[0], who: r[1], project: r[2], mode: r[3], items: Number(r[4]) || 0, files: Number(r[5]) || 0, url: r[6] }; }).reverse();
+  var all = s.getRange(2, 1, s.getLastRow() - 1, CAT_LOG_HEAD.length).getDisplayValues().filter(function (r) { return r[0]; })
+    .map(function (r) { return { time: r[0], who: r[1], project: r[2], mode: r[3], items: Number(r[4]) || 0, files: Number(r[5]) || 0, url: r[6] }; });
+  var del = {};
+  all.forEach(function (r) { if (/^delete/.test(r.mode) && r.url) del[catFid_(r.url)] = r; });
+  all.forEach(function (r) { var d = !/^delete/.test(r.mode) && r.url && del[catFid_(r.url)]; if (d) { r.del = d.time; r.delWho = d.who; r.delHard = d.mode === 'delete!'; r.url = ''; } });
+  return all.filter(function (r) { return !project || r.project === project; }).reverse();
 }
 function catLog_(project, mode, items, files, url) {
   try { var s = sheet_(CAT_LOG, CAT_LOG_HEAD); if (s.getLastRow() === 0) s.appendRow(CAT_LOG_HEAD); s.appendRow([nowStr_(), catWho_(), project, mode, items, files, url]); } catch (e) { errLog_(e, 'catLog_'); }
@@ -379,7 +386,7 @@ function catPurge(token, req) { apiOnly_();
   requireAdmin_(token);
   req = req || {};
   return withLock_(function () {
-    var exDir = catSub_('Export').getId(), libDir = catSub_('Library'), hard = !!req.hard, n = 0, kb = 0, bad = [];
+    var exDir = catSub_('Export').getId(), libDir = catSub_('Library'), hard = !!req.hard, n = 0, kb = 0, bad = [], logs = [];
     var gone = function (f) {
       if (hard) { try { Drive.Files.remove(f.getId(), { supportsAllDrives: true }); return; } catch (e) { errLog_(e, 'catPurge remove'); } }
       f.setTrashed(true);                                            // a trashed folder takes its files with it
@@ -389,17 +396,20 @@ function catPurge(token, req) { apiOnly_();
       var f; try { f = DriveApp.getFolderById(id); } catch (e) { bad.push(id); return; }
       var ps = f.getParents(), ok = false; while (ps.hasNext()) if (ps.next().getId() === exDir) ok = true;
       if (!ok) { bad.push(f.getName()); return; }                   // only folders inside DeviceCatalog/Export
-      var fi = f.getFiles(), b = 0; while (fi.hasNext()) b += fi.next().getSize();
-      gone(f); n++; kb += catKb_(b);
+      var fi = f.getFiles(), b = 0, nf = 0; while (fi.hasNext()) { b += fi.next().getSize(); nf++; }
+      var nm = f.getName(), pj = (/^Catalog (.+?) \d{8}_\d{4}$/.exec(nm) || [])[1] || nm, url = f.getUrl();
+      gone(f); n++; kb += catKb_(b); logs.push([pj, nf, url]);
     });
     if (req.unused) {
       var used = {}; catRows_().forEach(function (r) { if (r.fileId) used[r.fileId] = 1; });
       var li = libDir.getFiles(), del = [];
       while (li.hasNext()) { var g = li.next(); if (!used[g.getId()]) del.push(g); }
       del.forEach(function (g) { kb += catKb_(g.getSize()); gone(g); n++; });
+      if (del.length) logs.push(['PDF ในคลังที่ไม่ใช้', del.length, '']);
     }
+    logs.forEach(function (l) { catLog_(l[0], hard ? 'delete!' : 'delete', 0, l[1], l[2]); });
     if (n) audit_([['Admin', 'ลบไฟล์ Catalog ใน Drive', hard ? 'ลบถาวร' : 'ถังขยะ', n + ' รายการ · ' + Math.round(kb / 1024 * 10) / 10 + ' MB']]);
-    var st = catStore_(); st.done = { n: n, kb: kb, hard: hard, bad: bad };
+    var st = catStore_(); st.done = { n: n, kb: kb, hard: hard, bad: bad }; st.log = catLogRows_().slice(0, 20);
     return st;
   });
 }
