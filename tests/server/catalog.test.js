@@ -109,6 +109,12 @@ ctx.bomItems_=(o=>()=>Object.assign({PP1050A:[]},o()))(ctx.bomItems_);
 ctx.bomStockRows_=()=>['9999PP1050C00001\tMINIATURE CIRCUIT BREAKER PLS6-C10 EATON\tx\t4'];
 const BQ=ctx.catBom('t','PP1050A');
 T('CODE Project only (empty BOM) still builds',BQ.items.length===1&&BQ.items[0].match===id('PLS6')&&BQ.items[0].qty===4&&BQ.lines===0&&BQ.proj===1,BQ);
+// CODE Project lines have no Type / maker: the model after "Type:" in the item name is used as the Type (real case: "Transmitter Type: PT95 DC.110V")
+ctx.bomStockRows_=()=>['9999PP1050C00002\tCam Switch Plate (43RS) Type: CA10 A222 EG Details P.3/3\tx\t1','9999PP1050C00003\tBREAKER Type: PLS6-C16 DC.110V\tx\t2','9999PP1050C00004\tVoltmeter Type: E244-02A Scale 0-15 kV.\tx\t1','9999PP1050C00005\tPANEL Type: Standard grey\tx\t1'];
+const BT=ctx.catBom('t','PP1050A'),bt=c=>BT.items.find(x=>x.codes.includes(c))||{};
+T('CODE Project: "Type: CA10 A222" → exact CA10, "Type: PLS6-C16" → PLS6 without the maker in the name',bt('9999PP1050C00002').match===id('CA10')&&bt('9999PP1050C00002').how==='exact'&&bt('9999PP1050C00003').match===id('PLS6')&&bt('9999PP1050C00003').how==='prefix',BT);
+T('CODE Project: unmatched line shows the Type read from the name (➕ add prefills it), "Type: Standard" is not a model',BT.miss.find(x=>x.codes[0]==='9999PP1050C00004').type==='E244-02A'&&BT.miss.find(x=>x.codes[0]==='9999PP1050C00005').type==='',BT.miss);
+T('catTypeIn_',ctx.catTypeIn_('Transmitter Type: PT95 DC.110V, I/P=100')==='PT95'&&ctx.catTypeIn_('RELAY TYPE MY4N-GS.')==='MY4N-GS'&&ctx.catTypeIn_('PROTOTYPE 12')===''&&ctx.catTypeIn_('')==='');
 ctx.bomStockRows_=stock0;
 T('match: text needs the maker unless the type is long',!ctx.catMatch_(ctx.catRows_(),'','','BREAKER PLS6-C40 SIEMENS')&&ctx.catMatch_(ctx.catRows_(),'','','RELAY MY4NGS 24V').how==='text');
 T('BOM: unknown project refused',/ไม่พบ/.test(err(()=>ctx.catBom('t','PP9999Z'))));

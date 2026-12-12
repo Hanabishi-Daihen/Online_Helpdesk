@@ -40,7 +40,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (fn === 'catDelete') { rows = rows.filter(r => r.id !== a[0]); return later(ok, pub()); }
           if (fn === 'catUpload') { const r = rows.find(x => x.id === a[0].id), id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; Object.assign(r, { fileId: id, fileName: a[0].name, kb: Math.round(a[0].b64.length * 3 / 4 / 1024) || 1 }); return later(ok, pub()); }
           if (fn === 'catFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์'));
-          if (fn === 'catBom') { const R = BOM.map(x => { const kt = key(x.type); let m = kt && rows.find(r => key(r.type) === kt), how = m ? 'exact' : '';
+          if (fn === 'catBom') { const R = BOM.map(x => { const kt = key(x.type); let m = rows.find(r => String(r.codes || '').split(',').includes(x.codes[0])), how = m ? 'code' : '';
+              if (!m) { m = kt && rows.find(r => key(r.type) === kt); how = m ? 'exact' : ''; }
               if (!m && kt) { m = rows.find(r => key(r.alias).indexOf(kt) >= 0); how = m ? 'alias' : ''; } if (!m && x.k) { m = rows.find(r => kt.indexOf(key(r.type)) === 0); how = m ? 'prefix' : ''; }
               if (!m && !kt) { m = rows.find(r => key(r.type).length >= 3 && key(x.material).indexOf(key(r.type)) >= 0); how = m ? 'text' : ''; }
               return { src: ['bom'], ...x, types: kt ? [x.type] : [], match: m ? m.id : '', how, makerOk: true }; });
@@ -167,6 +168,18 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.selectOption('[aria-label="อุปกรณ์ในคลังของ XYZ"]', 'C0005'); await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
   const ex3 = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]).pop());
   check('manual pick: ticked + CODE sent with the device', ex3.mode === 'folder' && ex3.map.some(m => m.id === 'C0005' && m.codes.join() === 'D1'), ex3.map);
+  // 🔄 re-match: hand-picked device + rows added by hand stay
+  const nBom = () => p.evaluate(() => window.__cat.filter(x => x[0] === 'catBom').length), nb0 = await nBom();
+  await p.click('[data-cat-build] >> button:text-is("⟳ จับคู่ใหม่")'); await p.waitForTimeout(400);
+  check('re-match: BOM read again, hand pick (XYZ → C0005) and added APW kept', await nBom() === nb0 + 1 && await p.locator('[aria-label="อุปกรณ์ในคลังของ XYZ"]').inputValue() === 'C0005' && await p.locator('[data-cat-item="APW"]').count() === 1
+    && await p.locator('text=🔄 จับคู่ใหม่ตามคลังล่าสุดแล้ว · ไม่มีรายการที่จับคู่ได้เพิ่ม').count() === 1);
+  // a CODE saved in the library while the list is open → matched again when the build tab is shown
+  await p.click('[role=tab] >> text=คลังอุปกรณ์'); await p.click('[aria-label="แก้ MY4N-GS"]'); await p.waitForTimeout(200);
+  await p.fill('[data-cat-form] [aria-label^="CODE สินค้า"]', '1234PP1002C00102'); await p.click('[data-cat-form] >> text=💾 บันทึก'); await p.waitForTimeout(300);
+  check('re-match: not while the library tab is open', await nBom() === nb0 + 1);
+  await p.click('[role=tab] >> text=สร้าง Catalog'); await p.waitForTimeout(500);
+  check('re-match: automatic on return, the CODE Project line now matched', await nBom() === nb0 + 2 && await p.locator('text=🔄 จับคู่ใหม่ตามคลังล่าสุดแล้ว · พบเพิ่ม 1 รายการ').count() === 1
+    && /จำจาก Catalog ครั้งก่อน/.test(await p.locator('[data-cat-item="1234PP1002C00102"]').innerText()), await p.locator('[data-cat-build]').innerText());
   // many rows → second Content page with the header again
   const n2 = await p.evaluate(async () => { const r = Array.from({ length: 45 }, (_, i) => ({ desc: 'Terminal block', type: 'T' + i, manuf: 'PHOENIX CONTACT', country: 'GERMANY' })); const c = await window.__zqCat.content('OPERATION MANUAL', 'X', r); return [c.doc.getPageCount(), c.T.filter(s => s === 'Country').length]; });
   check('45 rows → 2 Content pages, table head on each', n2[0] === 2 && n2[1] === 2, n2);

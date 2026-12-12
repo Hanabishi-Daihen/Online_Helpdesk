@@ -121,11 +121,22 @@ zqCatLib=({d,setRows,addFor,clearAdd})=>{const rows=d.rows,[f,setF]=zqKeep("cat.
             zqE("button",{type:"button",className:"zq-chip",style:{fontSize:12,marginLeft:4},"aria-label":"ลบ "+r.type,disabled:!!busy,onClick:()=>del(r)},"🗑"))))))),
       L.length>500?zqE("small",{className:"zq-muted"},"แสดง 500 จาก "+L.length+" — ค้นหาเพื่อกรอง"):null))},
 /* ── build the catalog of one BOM project ── */
-zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries(rows.map(r=>[r.id,r])),[rows]);
+zqCatBuild=({d,onAdd,active})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries(rows.map(r=>[r.id,r])),[rows]);
   const[pj,setPj]=Q.useState(""),[items,setItems]=Q.useState(null),[info,setInfo]=Q.useState(null),[showMiss,setShowMiss]=Q.useState(!1),[h1,setH1]=zqKeep("cat.h1","OPERATION MANUAL"),[h2,setH2]=zqKeep("cat.h2","2. Control Device Catalog"),[mode,setMode]=zqKeep("cat.mode","folder");
   const[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[res,setRes]=Q.useState(null),[log,setLog]=Q.useState(d.log||[]),[more,setMore]=Q.useState("");
-  const pick=p=>{setPj(p);setItems(null);setPv(null);setRes(null);setMsg(null);if(!p)return;setBusy("load");
-    wl("catBom",nl,p).then(r=>{setBusy("");setInfo({lines:r.lines,stock:r.stock,miss:(r.miss||[]).length,proj:r.proj||0,pre:r.pre||""});setItems(r.items.map((x,i)=>({...x,k:"b"+i,on:!0})).concat((r.miss||[]).map((x,i)=>({...x,k:"x"+i,on:!1,miss:!0}))))}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const[stale,setStale]=Q.useState(!1),rows0=Q.useRef(rows);
+  // keep = the list on screen: a re-match keeps what was picked by hand (per CODE), the rows turned off, and rows added by hand
+  const load=(p,keep)=>{setBusy("load");setPv(null);setRes(null);
+    wl("catBom",nl,p).then(r=>{setBusy("");setStale(!1);rows0.current=rows;setInfo({lines:r.lines,stock:r.stock,miss:(r.miss||[]).length,proj:r.proj||0,pre:r.pre||""});
+      let L=r.items.map((x,i)=>({...x,k:"b"+i,on:!0})).concat((r.miss||[]).map((x,i)=>({...x,k:"x"+i,on:!1,miss:!0})));
+      if(keep){const ck=x=>(x.codes||[]).join(),man=new Map(keep.filter(x=>x.how==="manual"&&!x.add&&x.match).map(x=>[ck(x),x])),off=new Set(keep.filter(x=>!x.on&&x.match&&!x.add&&x.how!=="manual").map(x=>x.match)),was=new Set(keep.filter(x=>x.match&&!x.add).map(ck));
+        L=L.map(x=>{const m=!x.match&&man.get(ck(x));return m?{...x,match:m.match,how:"manual",on:m.on}:x.match&&off.has(x.match)?{...x,on:!1}:x}).concat(keep.filter(x=>x.add));
+        const nw=L.filter(x=>x.match&&!x.add&&!was.has(ck(x))).length;setMsg({k:"ok",t:"🔄 จับคู่ใหม่ตามคลังล่าสุดแล้ว"+(nw?" · พบเพิ่ม "+nw+" รายการ":" · ไม่มีรายการที่จับคู่ได้เพิ่ม")})}
+      setItems(L)}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const pick=p=>{setPj(p);setItems(null);setPv(null);setRes(null);setMsg(null);setStale(!1);if(!p)return;load(p)};
+  // the library changed (saved / added a device) while a list is open → match again when this tab is shown
+  Q.useEffect(()=>{if(rows!==rows0.current&&items)setStale(!0)},[rows]);
+  Q.useEffect(()=>{if(active&&stale&&pj&&!busy)load(pj,items)},[active,stale]);
   const upd=(k,o)=>setItems(L=>L.map(x=>x.k===k?{...x,...o}:x)),vis=x=>x.match||showMiss,mv=(k,dd)=>setItems(L=>{const V=L.filter(vis),i=V.findIndex(x=>x.k===k),j=i+dd;if(i<0||j<0||j>=V.length)return L;const a=L.slice(),ia=a.indexOf(V[i]),ja=a.indexOf(V[j]);[a[ia],a[ja]]=[a[ja],a[ia]];return a});
   const sel=(items||[]).filter(x=>x.on&&byId[x.match]),seen=new Set(),out=sel.filter(x=>!seen.has(x.match)&&seen.add(x.match)).map(x=>byId[x.match]);
   const dup=sel.length-out.length,noFile=out.filter(r=>!r.fileId),unk=(items||[]).filter(x=>!x.match),okT=zqLodOk(h1)&&zqLodOk(h2);
@@ -161,7 +172,7 @@ zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries
       zqE("div",{style:{display:"flex",gap:10,flexWrap:"wrap",alignItems:"end"}},
         zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"โปรเจกต์ BOM",zqE("select",{className:"zq-em-in","aria-label":"โปรเจกต์ BOM",value:pj,style:{minWidth:240,fontSize:13},disabled:dis,onChange:e=>pick(e.target.value)},
           zqE("option",{value:""},P.length?"— เลือกโปรเจกต์ —":"ยังไม่มี BOM — นำเข้าที่เมนู Booking BOM ก่อน"),P.map(p=>zqE("option",{key:p.project,value:p.project},p.project+(p.title?" · "+p.title:"")+" ("+p.items+" รายการ"+(p.status==="closed"?" · ปิดแล้ว":"")+")")))),
-        pj?zqE("button",{type:"button",className:"zq-chip",disabled:dis,title:"จับคู่ใหม่หลังแก้คลัง",onClick:()=>pick(pj)},"⟳ จับคู่ใหม่"):null,zqLodIn("หัวเรื่อง",h1,setH1,{st:{minWidth:200}}),zqLodIn("หัวข้อตาราง",h2,setH2,{st:{minWidth:220}})),
+        pj?zqE("button",{type:"button",className:"zq-chip",disabled:dis,title:"อ่าน BOM / CODE Project ใหม่และจับคู่กับคลังล่าสุด (เก็บรายการที่เลือกเอง)",onClick:()=>items?load(pj,items):pick(pj)},"⟳ จับคู่ใหม่"):null,zqLodIn("หัวเรื่อง",h1,setH1,{st:{minWidth:200}}),zqLodIn("หัวข้อตาราง",h2,setH2,{st:{minWidth:220}})),
       busy==="load"?zqE("p",{className:"zq-muted"},"กำลังโหลด BOM..."):null,
       items?zqE("div",{style:{marginTop:12}},
         zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",fontSize:12,marginBottom:6}},
@@ -234,4 +245,4 @@ zqCatPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📘 Device Catalog"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"เลือกโปรเจกต์ BOM → จับคู่ Type กับคลัง Content Control → ได้หน้า Content + PDF catalog ของอุปกรณ์ทั้งหมด")),
     err?zqE("div",{className:"zq-em-msg err",role:"alert"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
       zqE("div",{role:"tablist",style:{display:"flex",gap:8,flexWrap:"wrap"}},[["build","📘 สร้าง Catalog"],["lib","🗂 คลังอุปกรณ์ (Content Control) · "+d.rows.length],["store","🧹 พื้นที่ Drive"]].map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
-      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,onAdd:v=>{setAddFor(v);setTab("lib")}})),tab==="store"?zqE(zqCatStore,{}):null))};
+      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,active:tab==="build",onAdd:v=>{setAddFor(v);setTab("lib")}})),tab==="store"?zqE(zqCatStore,{}):null))};

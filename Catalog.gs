@@ -219,6 +219,12 @@ function catMatch_(rows, type, maker, text, code) {
   });
   return best;
 }
+// the model written after "Type" in an item name ("Transmitter Type: PT95 DC.110V" → PT95) — used as the Type when the BOM has none
+// (CODE Project lines never have one); it must hold a digit so words like "Type: Standard" are skipped
+function catTypeIn_(s) {
+  var m = /(?:^|[^A-Z])TYPE\s*[:：.=]?\s*([A-Z0-9][A-Z0-9.\-\/+]*)/i.exec(String(s || ''));
+  return m && /\d/.test(m[1]) ? m[1].replace(/[.\-\/+]+$/, '').toUpperCase() : '';
+}
 // one pass over Item stock: the name of each BOM CODE + the project's own CODEs ("CODE Project", ordered for this job only:
 // not 8 digits, carrying the project number + unit letter C, e.g. PP1024D01 → …PP1024C… — the same rule as the By Project form)
 function catStockScan_(want, pre) {
@@ -254,7 +260,8 @@ function catBom(token, project) { apiOnly_();
   lines.forEach(function (L) {
     var it = L.it, ck = ordCodeKey_(it.code), sd = desc[ck] || (L.src === 'proj' ? it.material : ''), t = catClean_(it.type, 80);
     if (L.src === 'proj') nProj++;
-    var m = catMatch_(I, t, it.maker, [it.material, it.type, it.rated, it.maker, sd].join(' '), ck);
+    var dt = t || catClean_(catTypeIn_(sd) || catTypeIn_(it.material), 80);
+    var m = catMatch_(I, dt, it.maker, [it.material, it.type, it.rated, it.maker, sd].join(' '), ck);
     var name = catClean_(sd || [it.material, it.type, it.rated, it.maker].filter(Boolean).join(' '), 140), q = Number(it.qty) || 0;
     if (m) {
       var g = by[m.id];
@@ -263,7 +270,7 @@ function catBom(token, project) { apiOnly_();
       out.push(by[m.id]);
     } else {
       if (missBy[ck]) { missBy[ck].qty += q; return; }
-      missBy[ck] = { type: t, types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: q, codes: [ck], match: '', how: '', makerOk: true, src: [L.src] };
+      missBy[ck] = { type: dt, types: dt ? [dt] : [], maker: catClean_(it.maker, 60), material: name, qty: q, codes: [ck], match: '', how: '', makerOk: true, src: [L.src] };
       miss.push(missBy[ck]);
     }
   });
