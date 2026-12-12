@@ -40,7 +40,7 @@ var API_FNS = (function () {
   'setRtSource setScheduleSource setStockAlertConfig setStockCostCode setStockSource submitFeedback submitOrderApproval ' +
   'syncDocsNow syncPendingNow syncRtNow syncSchedulesNow syncStockNow trackFillRef trackScanNow undoStockAlertBulk ' +
   'uploadOrderTemplate upsertIssues verifyStockCostCode aiAsk aiFbUse aiFeedback aiGetCfg aiModels aiSaveCfg aiSaveKb aiSetKey aiTest lodDwg lodFile lodHist lodInit lodSave lodSaveCfg lodUpload getLodDwgSource setLodDwgSource syncLodDwgNow ' +
-  'catInit catSave catDelete catImport catUpload catFile catBom catExport ' +
+  'catInit catSave catDelete catImport catUpload catFile catBom catExport catStore catPurge ' +
   '').split(' ').forEach(function (k) { if (k) o[k] = 1; });
   return o;
 })();

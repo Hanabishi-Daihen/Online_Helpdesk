@@ -78,7 +78,7 @@ zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries
   const[pj,setPj]=Q.useState(""),[items,setItems]=Q.useState(null),[info,setInfo]=Q.useState(null),[showMiss,setShowMiss]=Q.useState(!1),[h1,setH1]=zqKeep("cat.h1","OPERATION MANUAL"),[h2,setH2]=zqKeep("cat.h2","2. Control Device Catalog"),[mode,setMode]=zqKeep("cat.mode","folder");
   const[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[res,setRes]=Q.useState(null),[log,setLog]=Q.useState(d.log||[]),[more,setMore]=Q.useState("");
   const pick=p=>{setPj(p);setItems(null);setPv(null);setRes(null);setMsg(null);if(!p)return;setBusy("load");
-    wl("catBom",nl,p).then(r=>{setBusy("");setInfo({lines:r.lines,stock:r.stock,miss:(r.miss||[]).length});setItems(r.items.map((x,i)=>({...x,k:"b"+i,on:!0})).concat((r.miss||[]).map((x,i)=>({...x,k:"x"+i,on:!1,miss:!0}))))}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+    wl("catBom",nl,p).then(r=>{setBusy("");setInfo({lines:r.lines,stock:r.stock,miss:(r.miss||[]).length,proj:r.proj||0,pre:r.pre||""});setItems(r.items.map((x,i)=>({...x,k:"b"+i,on:!0})).concat((r.miss||[]).map((x,i)=>({...x,k:"x"+i,on:!1,miss:!0}))))}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
   const upd=(k,o)=>setItems(L=>L.map(x=>x.k===k?{...x,...o}:x)),vis=x=>x.match||showMiss,mv=(k,dd)=>setItems(L=>{const V=L.filter(vis),i=V.findIndex(x=>x.k===k),j=i+dd;if(i<0||j<0||j>=V.length)return L;const a=L.slice(),ia=a.indexOf(V[i]),ja=a.indexOf(V[j]);[a[ia],a[ja]]=[a[ja],a[ia]];return a});
   const sel=(items||[]).filter(x=>x.on&&byId[x.match]),seen=new Set(),out=sel.filter(x=>!seen.has(x.match)&&seen.add(x.match)).map(x=>byId[x.match]);
   const dup=sel.length-out.length,noFile=out.filter(r=>!r.fileId),unk=(items||[]).filter(x=>!x.match),okT=zqLodOk(h1)&&zqLodOk(h2);
@@ -106,7 +106,7 @@ zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries
       items?zqE("div",{style:{marginTop:12}},
         zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",fontSize:12,marginBottom:6}},
           zqE("span",{className:"zq-chip",style:{color:"#15803d"}},"✅ พร้อม "+out.filter(r=>r.fileId).length),zqE("span",{className:"zq-chip",style:{color:"#b45309"}},"⚠️ ยังไม่มี PDF "+noFile.length),
-          zqE("span",{className:"zq-chip",style:{color:"#b91c1c"}},"❓ BOM ที่ไม่พบในคลัง "+unk.length),info?zqE("span",{className:"zq-muted",style:{alignSelf:"center"}},"BOM "+info.lines+" แถว · อ่านชื่อสินค้าจาก Item stock "+info.stock+" CODE"):null,dup?zqE("span",{className:"zq-chip zq-muted"},"Type ที่ชี้ไปอุปกรณ์เดียวกัน "+dup+" (แสดงครั้งเดียว)"):null),
+          zqE("span",{className:"zq-chip",style:{color:"#b91c1c"}},"❓ BOM ที่ไม่พบในคลัง "+unk.length),info?zqE("span",{className:"zq-muted",style:{alignSelf:"center"}},"BOM "+info.lines+" แถว · CODE Project "+info.proj+(info.pre?" ("+info.pre+")":"")+" · อ่านชื่อสินค้าจาก Item stock "+info.stock+" CODE"):null,dup?zqE("span",{className:"zq-chip zq-muted"},"Type ที่ชี้ไปอุปกรณ์เดียวกัน "+dup+" (แสดงครั้งเดียว)"):null),
         zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:860}},
           zqE("thead",{},zqE("tr",{},["ใช้","ลำดับ","Type ใน BOM","จำนวน","อุปกรณ์ในคลัง (หน้า Content)","PDF"].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
           zqE("tbody",{},items.filter(vis).map((x,i,V)=>{const r=byId[x.match],nm=x.type||x.codes&&x.codes[0]||"-";return zqE("tr",{key:x.k,"data-cat-item":nm,style:{borderBottom:"1px solid #f0ebe3",opacity:x.on?1:.5}},
@@ -116,6 +116,7 @@ zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries
             zqE("td",{style:cell},x.add?"-":x.qty),
             zqE("td",{style:cell},zqE("select",{className:"zq-em-in","aria-label":"อุปกรณ์ในคลังของ "+nm,value:x.match||"",style:{width:"100%",maxWidth:380,fontSize:12},onChange:e=>upd(x.k,{match:e.target.value,how:"manual",on:!!e.target.value})},
                 zqE("option",{value:""},"— ไม่มีในคลัง —"),opts.map(o=>zqE("option",{key:o.id,value:o.id},zqCatLab(o)+(o.fileId?"":" (ยังไม่มี PDF)")))),
+              x.src&&x.src.indexOf("proj")>=0?zqE("div",{style:{fontSize:11,color:"#6d28d9"}},x.src.indexOf("bom")>=0?"📦 BOM + CODE Project":"📦 CODE Project (สั่งเฉพาะโปรเจกต์ · ไม่อยู่ใน BOM)"):null,
               x.how==="code"?zqE("div",{style:{fontSize:11,color:"#15803d"}},"🧠 จำจาก Catalog ครั้งก่อน (CODE เดิม)"):x.how==="text"?zqE("div",{style:{fontSize:11,color:"#b45309"}},"🔎 พบ Type ในชื่อสินค้า — ตรวจว่าถูกรุ่น"):x.how==="prefix"?zqE("div",{style:{fontSize:11,color:"#b45309"}},"จับคู่จากต้นชื่อ Type — ตรวจว่าถูกรุ่น"):x.match&&!x.makerOk?zqE("div",{style:{fontSize:11,color:"#b45309"}},"ผู้ผลิตไม่ตรงกับ BOM"):null,
               !x.match?zqE("button",{type:"button",className:"zq-chip",style:{fontSize:11,marginTop:3},onClick:()=>onAdd({desc:x.material&&zqLodOk(x.material)?x.material:"",type:zqLodOk(x.type)?x.type:"",manuf:zqLodOk(x.maker)?x.maker:""})},"➕ เพิ่มเข้าคลัง"):null),
             zqE("td",{style:{...cell,fontSize:12}},!r?"":r.fileId?zqE("span",{style:{color:"#15803d"}},"✓ มี"):zqE("span",{style:{color:"#b45309"}},"ยังไม่มี")))})))),
@@ -136,11 +137,41 @@ zqCatBuild=({d,onAdd})=>{const rows=d.rows,byId=Q.useMemo(()=>Object.fromEntries
       msg?zqE("div",{className:"zq-em-msg "+msg.k},msg.t):null,
     log.length?zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-cat-log":"1"},zqE("b",{style:{display:"block",marginBottom:6}},"🕘 สร้างล่าสุด"),
       log.slice(0,10).map((x,i)=>zqE("div",{key:i,style:{fontSize:12,padding:"3px 0",borderBottom:"1px solid #f0ebe3"}},x.time+" · "+x.project+" · "+({folder:"📁 โฟลเดอร์",zip:"🗜️ ZIP",pdf:"📄 PDF"}[x.mode]||x.mode)+" · "+x.items+" รายการ · "+x.who+" ",x.url?zqE("a",{href:x.url,target:"_blank",rel:"noopener",style:{textDecoration:"underline"}},"เปิด"):null))):null)},
+zqCatMb=kb=>kb>=1024*1024?(kb/1048576).toFixed(2)+" GB":kb>=1024?(kb/1024).toFixed(1)+" MB":(kb||0)+" KB",
+zqCatStore=()=>{const[st,setSt]=Q.useState(null),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[sel,setSel]=Q.useState({}),[days,setDays]=zqKeep("cat.days","90"),[hard,setHard]=Q.useState(!1);
+  const load=()=>{setBusy("load");wl("catStore",nl).then(r=>{setBusy("");setSt(r);setSel({})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  Q.useEffect(load,[]);
+  const ex=st?st.exports:[],ids=ex.filter(x=>sel[x.id]),kb=ids.reduce((a,x)=>a+x.kb,0);
+  const old=()=>{const n=Math.max(0,Number(days)||0),t=Date.now()-n*864e5,o={};ex.forEach(x=>{if(x.t<t)o[x.id]=1});setSel(o)};
+  const purge=(q,what)=>{if(!window.confirm((hard?"ลบถาวร (กู้คืนไม่ได้) ":"ย้ายไปถังขยะ Drive ")+what+" ?"))return;setBusy("del");setMsg(null);
+    wl("catPurge",nl,{...q,hard}).then(r=>{setBusy("");setSt(r);setSel({});const d=r.done||{};setMsg({k:"ok",t:"✓ ลบ "+d.n+" รายการ · "+zqCatMb(d.kb)+(d.hard?" (ลบถาวร คืนพื้นที่แล้ว)":" (อยู่ในถังขยะ Drive 30 วัน — ยังนับพื้นที่จนกว่าจะล้างถังขยะ)")+(d.bad&&d.bad.length?" · ข้ามได้ "+d.bad.length:"")})}).catch(e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const cell={padding:"5px 8px",verticalAlign:"top"};
+  return zqE("div",{className:"zq-ss","data-cat-store":"1"},zqE("div",{className:"zq-ss-h"},zqE("div",{className:"zq-ss-t"},"🧹 พื้นที่ Google Drive ของ Device Catalog"),zqE("button",{type:"button",className:"zq-chip",disabled:!!busy,onClick:load},"⟳ รีเฟรช")),
+    zqE("div",{className:"zq-ss-b"},
+      !st?zqE("p",{className:"zq-muted"},busy?"กำลังคำนวณขนาดไฟล์...":""):zqE(Q.Fragment,{},
+        zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",fontSize:13,marginBottom:8}},
+          st.quota&&st.quota.limit?zqE("span",{className:"zq-chip","data-cat-quota":"1"},"💾 Drive ใช้ไป "+zqCatMb(Math.round(st.quota.used/1024))+" / "+zqCatMb(Math.round(st.quota.limit/1024))+" ("+Math.round(st.quota.used/st.quota.limit*100)+"%)"):null,
+          zqE("span",{className:"zq-chip"},"📁 Catalog ที่สร้างไว้ "+ex.length+" ชุด · "+zqCatMb(st.exKb)),
+          zqE("span",{className:"zq-chip"},"🗂 PDF ในคลัง "+st.lib.files+" ไฟล์ · "+zqCatMb(st.lib.kb))),
+        zqE("p",{className:"zq-muted",style:{fontSize:12,margin:"0 0 8px"}},"ลบได้เฉพาะ Catalog ที่สร้างไว้ (โฟลเดอร์ DeviceCatalog/Export) — สร้างใหม่ได้ทุกเมื่อจาก BOM · PDF ในคลังที่ยังมีรายการใช้จะไม่ถูกลบ"),
+        zqE("div",{style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:8}},
+          zqE("span",{style:{fontSize:13}},"เลือกที่เก่ากว่า"),zqE("input",{className:"zq-em-in","aria-label":"จำนวนวัน",type:"number",min:0,value:days,style:{width:80},onChange:e=>setDays(e.target.value)}),zqE("span",{style:{fontSize:13}},"วัน"),
+          zqE("button",{type:"button",className:"zq-chip",onClick:old},"เลือก"),zqE("button",{type:"button",className:"zq-chip",onClick:()=>setSel(Object.fromEntries(ex.map(x=>[x.id,1])))},"เลือกทั้งหมด"),zqE("button",{type:"button",className:"zq-chip",onClick:()=>setSel({})},"ไม่เลือก")),
+        ex.length?zqE("div",{style:{overflowX:"auto",maxHeight:420,overflowY:"auto"}},zqE("table",{style:{width:"100%",borderCollapse:"collapse",fontSize:13}},
+          zqE("thead",{},zqE("tr",{style:{background:"#f6f3ee",textAlign:"left"}},["","Catalog","สร้างเมื่อ","ไฟล์","ขนาด"].map((h,i)=>zqE("th",{key:i,style:cell},h)))),
+          zqE("tbody",{},ex.map(x=>zqE("tr",{key:x.id,"data-cat-ex":x.name,style:{borderBottom:"1px solid #f0ebe3"}},
+            zqE("td",{style:cell},zqE("input",{type:"checkbox","aria-label":"เลือก "+x.name,checked:!!sel[x.id],onChange:e=>setSel(o=>{const n={...o};e.target.checked?n[x.id]=1:delete n[x.id];return n})})),
+            zqE("td",{style:cell},zqE("a",{href:x.url,target:"_blank",rel:"noopener"},x.name)),zqE("td",{style:cell},x.date),zqE("td",{style:cell},x.files),zqE("td",{style:{...cell,whiteSpace:"nowrap"}},zqCatMb(x.kb))))))):zqE("p",{className:"zq-muted"},"ยังไม่มี Catalog ที่สร้างไว้ใน Drive"),
+        zqE("label",{style:{display:"flex",gap:6,alignItems:"center",fontSize:13,margin:"10px 0"}},zqE("input",{type:"checkbox",checked:hard,onChange:e=>setHard(e.target.checked)}),"ลบถาวร (คืนพื้นที่ทันที · กู้คืนไม่ได้) — ไม่ติ๊ก = ย้ายไปถังขยะ Drive กู้คืนได้ 30 วัน แต่ยังนับพื้นที่"),
+        zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap"}},
+          zqE("button",{type:"button",className:"zq-em-save",disabled:!!busy||!ids.length,onClick:()=>purge({exports:ids.map(x=>x.id)},"Catalog "+ids.length+" ชุด ("+zqCatMb(kb)+")")},busy==="del"?"กำลังลบ...":"🗑 ลบ Catalog ที่เลือก ("+ids.length+" · "+zqCatMb(kb)+")"),
+          zqE("button",{type:"button",className:"zq-chip",disabled:!!busy||!st.lib.unused.length,title:st.lib.unused.map(x=>x.name).join("\n"),onClick:()=>purge({unused:!0},"PDF ในคลังที่ไม่มีรายการใช้ "+st.lib.unused.length+" ไฟล์")},"🗑 ลบ PDF ในคลังที่ไม่มีรายการใช้ ("+st.lib.unused.length+" · "+zqCatMb(st.lib.unusedKb)+")"))),
+      msg?zqE("div",{className:"zq-em-msg "+msg.k,role:msg.k==="err"?"alert":"status",style:{marginTop:8}},msg.t):null))},
 zqCatPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("cat.tab","build"),[addFor,setAddFor]=Q.useState(null);
   Q.useEffect(()=>{wl("catInit",nl).then(r=>{setD(r);!r.rows.length&&setTab("lib")}).catch(e=>setErr(zqTh(e&&e.message||e)))},[]);
   const setRows=R=>setD(x=>({...x,rows:R}));
   return zqE("div",{className:"space-y-4 max-w-6xl","data-cat":"1"},
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📘 Device Catalog"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"เลือกโปรเจกต์ BOM → จับคู่ Type กับคลัง Content Control → ได้หน้า Content + PDF catalog ของอุปกรณ์ทั้งหมด")),
     err?zqE("div",{className:"zq-em-msg err",role:"alert"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
-      zqE("div",{role:"tablist",style:{display:"flex",gap:8,flexWrap:"wrap"}},[["build","📘 สร้าง Catalog"],["lib","🗂 คลังอุปกรณ์ (Content Control) · "+d.rows.length]].map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
-      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,onAdd:v=>{setAddFor(v);setTab("lib")}}))))};
+      zqE("div",{role:"tablist",style:{display:"flex",gap:8,flexWrap:"wrap"}},[["build","📘 สร้าง Catalog"],["lib","🗂 คลังอุปกรณ์ (Content Control) · "+d.rows.length],["store","🧹 พื้นที่ Drive"]].map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
+      zqE("div",{hidden:tab!=="lib"},zqE(zqCatLib,{d,setRows,addFor,clearAdd:()=>setAddFor(null)})),zqE("div",{hidden:tab!=="build"},zqE(zqCatBuild,{d,onAdd:v=>{setAddFor(v);setTab("lib")}})),tab==="store"?zqE(zqCatStore,{}):null))};

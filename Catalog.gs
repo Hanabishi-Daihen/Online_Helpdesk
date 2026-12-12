@@ -206,39 +206,56 @@ function catMatch_(rows, type, maker, text, code) {
   });
   return best;
 }
-// Item stock description per CODE (only the codes asked for)
-function catStockDesc_(want) {
-  var out = {}; if (!Object.keys(want).length) return out;
-  try { bomStockRows_().forEach(function (pr) { var tb = pr.indexOf('\t'); if (tb < 0) return; var k = ordCodeKey_(pr.substring(0, tb)); if (want[k] && !out[k]) out[k] = String(pr.split('\t')[1] || '').trim(); }); } catch (e) { errLog_(e, 'catStockDesc_'); }
-  return out;
+// one pass over Item stock: the name of each BOM CODE + the project's own CODEs ("CODE Project", ordered for this job only:
+// not 8 digits, carrying the project number + unit letter C, e.g. PP1024D01 → …PP1024C… — the same rule as the By Project form)
+function catStockScan_(want, pre) {
+  var desc = {}, proj = {};
+  try {
+    bomStockRows_().forEach(function (pr) {
+      var tb = pr.indexOf('\t'); if (tb < 0) return;
+      var k = ordCodeKey_(pr.substring(0, tb)); if (!k) return;
+      var f = pr.split('\t'), d = String(f[1] || '').trim();
+      if (want[k] && !desc[k]) desc[k] = d;
+      if (pre && pre.length >= 4 && k.indexOf(pre) >= 0 && !/^\d{8}$/.test(k)) {
+        var o = proj[k] || (proj[k] = { code: k, desc: d, qty: 0 });
+        o.qty = Math.round((o.qty + (Number(String(f[3] || '').replace(/,/g, '')) || 0)) * 1000) / 1000;
+        if (!o.desc) o.desc = d;
+      }
+    });
+  } catch (e) { errLog_(e, 'catStockScan_'); }
+  return { desc: desc, proj: proj };
 }
-// a BOM project → one line per library device it uses (BOM order, quantities added) + the BOM lines nothing matched
+// a BOM project → one line per library device it uses (BOM order, quantities added) + the lines nothing matched.
+// Lines = the BOM (Stock CODEs) + the project's own CODEs in Item stock that the BOM does not list.
 function catBom(token, project) { apiOnly_();
   requireAdmin_(token);
   var key = bomKey_(project), all = bomItems_(), items = all[project] || all[key] || [];
   if (!items.length) Object.keys(all).forEach(function (k) { if (!items.length && bomKey_(k) === key) items = all[k]; });
-  if (!items.length) throw new Error('ไม่พบรายการใน BOM ของ ' + project);
+  var pre = ''; try { pre = bomProjPrefix_(key); } catch (e) {}
   var rows = catRows_(), I = catIdx_(rows), want = {};
   items.forEach(function (it) { want[ordCodeKey_(it.code)] = 1; });
-  var desc = catStockDesc_(want), by = {}, out = [], miss = [], missBy = {};
-  items.forEach(function (it) {
-    var ck = ordCodeKey_(it.code), sd = desc[ck] || '', t = catClean_(it.type, 80);
+  var sc = catStockScan_(want, pre), desc = sc.desc, lines = items.map(function (it) { return { it: it, src: 'bom' }; });
+  Object.keys(sc.proj).sort().forEach(function (k) { if (!want[k]) lines.push({ it: { code: sc.proj[k].code, qty: sc.proj[k].qty, material: sc.proj[k].desc, type: '', rated: '', maker: '' }, src: 'proj' }); });
+  if (!lines.length) throw new Error('ไม่พบรายการใน BOM ของ ' + project + ' และไม่พบ CODE Project (' + pre + ') ใน Item stock');
+  var by = {}, out = [], miss = [], missBy = {}, nProj = 0, RANK = { code: 5, exact: 4, alias: 3, prefix: 2, text: 1, manual: 6 };
+  lines.forEach(function (L) {
+    var it = L.it, ck = ordCodeKey_(it.code), sd = desc[ck] || (L.src === 'proj' ? it.material : ''), t = catClean_(it.type, 80);
+    if (L.src === 'proj') nProj++;
     var m = catMatch_(I, t, it.maker, [it.material, it.type, it.rated, it.maker, sd].join(' '), ck);
-    var name = catClean_(sd || [it.material, it.type, it.rated, it.maker].filter(Boolean).join(' '), 140);
+    var name = catClean_(sd || [it.material, it.type, it.rated, it.maker].filter(Boolean).join(' '), 140), q = Number(it.qty) || 0;
     if (m) {
       var g = by[m.id];
-      if (g) { g.qty += Number(it.qty) || 0; g.codes.push(ck); if (g.types.indexOf(t) < 0 && t) g.types.push(t); if (({ code: 5, exact: 4, alias: 3, prefix: 2, text: 1 })[m.how] > ({ code: 5, exact: 4, alias: 3, prefix: 2, text: 1, manual: 6 })[g.how]) { g.how = m.how; g.makerOk = m.maker; } return; }
-      by[m.id] = { type: t || catClean_(rows.filter(function (r) { return r.id === m.id; })[0].type, 80), types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: Number(it.qty) || 0, codes: [ck], match: m.id, how: m.how, makerOk: m.maker };
+      if (g) { g.qty += q; g.codes.push(ck); if (g.types.indexOf(t) < 0 && t) g.types.push(t); if (g.src.indexOf(L.src) < 0) g.src.push(L.src); if (RANK[m.how] > RANK[g.how]) { g.how = m.how; g.makerOk = m.maker; } return; }
+      by[m.id] = { type: t || catClean_(rows.filter(function (r) { return r.id === m.id; })[0].type, 80), types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: q, codes: [ck], match: m.id, how: m.how, makerOk: m.maker, src: [L.src] };
       out.push(by[m.id]);
     } else {
-      var mk = ck;
-      if (missBy[mk]) { missBy[mk].qty += Number(it.qty) || 0; return; }
-      missBy[mk] = { type: t, types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: Number(it.qty) || 0, codes: [ck], match: '', how: '', makerOk: true };
-      miss.push(missBy[mk]);
+      if (missBy[ck]) { missBy[ck].qty += q; return; }
+      missBy[ck] = { type: t, types: t ? [t] : [], maker: catClean_(it.maker, 60), material: name, qty: q, codes: [ck], match: '', how: '', makerOk: true, src: [L.src] };
+      miss.push(missBy[ck]);
     }
   });
   var cut = function (x) { x.codes = x.codes.slice(0, 8); return x; };
-  return { project: project, items: out.map(cut), miss: miss.map(cut), lines: items.length, stock: Object.keys(desc).length, rows: rows.map(catPub_) };
+  return { project: project, items: out.map(cut), miss: miss.map(cut), lines: items.length, proj: nProj, pre: pre, stock: Object.keys(desc).length, rows: rows.map(catPub_) };
 }
 // remember which library device each CODE was (written at export) → the next BOM with that CODE matches at once
 function catLearn_(map) {
@@ -283,7 +300,7 @@ function catExport(token, req) { apiOnly_();
   var dir = catSub_('Export').createFolder(name + ' ' + stamp), blobs = [], total = cb.length, missing = [], done = {}, n = 0;
   var content = Utilities.newBlob(cb, 'application/pdf', '00 Content.pdf');
   dir.createFile(content); blobs.push(content);
-  list.forEach(function (r, i) {
+  try { list.forEach(function (r, i) {
     var no = ('0' + (i + 1)).slice(-2);
     if (!r.fileId) { missing.push(r.type); return; }
     if (done[r.fileId]) return;                                    // one PDF shared by several types → copied once, named after the first
@@ -292,10 +309,59 @@ function catExport(token, req) { apiOnly_();
     if (mode === 'zip') { total += f.getSize(); if (total > CAT_ZIPB) throw new Error('ไฟล์รวมเกิน 45 MB — ZIP ไม่ได้ ใช้แบบโฟลเดอร์แทน'); var b = f.getBlob().setName(fn); blobs.push(b); }
     else f.makeCopy(fn, dir);
     done[r.fileId] = 1; n++;
-  });
+  }); } catch (e) { try { dir.setTrashed(true); } catch (e2) {} throw e; }   // a refused ZIP leaves no half-made folder
   var url = dir.getUrl(), zipUrl = '';
   if (mode === 'zip') { var z = dir.createFile(Utilities.zip(blobs, name + '.zip')); zipUrl = 'https://drive.google.com/uc?export=download&id=' + z.getId(); url = z.getUrl(); }
   catLog_(project, mode, list.length, n, url);
   audit_([['Admin', 'สร้าง Catalog (' + (mode === 'zip' ? 'ZIP' : 'โฟลเดอร์') + ')', project, list.length + ' รายการ · ' + n + ' ไฟล์' + (missing.length ? ' · ไม่มีไฟล์ ' + missing.length : '')]]);
   return { ok: true, url: url, zip: zipUrl, folder: dir.getUrl(), files: n, missing: missing, log: catLogRows_(project).slice(0, 10) };
+}
+
+// ── Drive space: export folders + library PDFs no row uses ──
+function catKb_(n) { return Math.round((Number(n) || 0) / 1024); }
+function catStore_() {
+  var ex = [], it = catSub_('Export').getFolders(), lib = catRows_(), used = {}, unused = [], libKb = 0, libN = 0;
+  while (it.hasNext() && ex.length < 500) {
+    var f = it.next(), fi = f.getFiles(), n = 0, b = 0;
+    while (fi.hasNext()) { var x = fi.next(); n++; b += x.getSize(); }
+    var d = f.getDateCreated();
+    ex.push({ id: f.getId(), name: f.getName(), url: f.getUrl(), t: d.getTime(), date: Utilities.formatDate(d, 'Asia/Bangkok', 'dd/MM/yyyy HH:mm'), files: n, kb: catKb_(b) });
+  }
+  ex.sort(function (a, b) { return b.t - a.t; });
+  lib.forEach(function (r) { if (r.fileId) used[r.fileId] = 1; });
+  var li = catSub_('Library').getFiles();
+  while (li.hasNext()) { var g = li.next(), kb = catKb_(g.getSize()); libN++; libKb += kb; if (!used[g.getId()]) unused.push({ id: g.getId(), name: g.getName(), kb: kb }); }
+  var exKb = ex.reduce(function (a, x) { return a + x.kb; }, 0);
+  var q = null; try { q = { used: DriveApp.getStorageUsed(), limit: DriveApp.getStorageLimit() }; } catch (e) {}
+  return { exports: ex, exKb: exKb, lib: { files: libN, kb: libKb, unused: unused, unusedKb: unused.reduce(function (a, x) { return a + x.kb; }, 0) }, quota: q };
+}
+function catStore(token) { apiOnly_(); requireAdmin_(token); return catStore_(); }
+// req = { exports: [folder ids], unused: true (library PDFs no row uses), hard: true (delete for good, not to the Drive trash) }
+function catPurge(token, req) { apiOnly_();
+  requireAdmin_(token);
+  req = req || {};
+  return withLock_(function () {
+    var exDir = catSub_('Export').getId(), libDir = catSub_('Library'), hard = !!req.hard, n = 0, kb = 0, bad = [];
+    var gone = function (f) {
+      if (hard) { try { Drive.Files.remove(f.getId(), { supportsAllDrives: true }); return; } catch (e) { errLog_(e, 'catPurge remove'); } }
+      f.setTrashed(true);                                            // a trashed folder takes its files with it
+    };
+    (Array.isArray(req.exports) ? req.exports : []).slice(0, 500).forEach(function (id) {
+      id = String(id || ''); if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) return;
+      var f; try { f = DriveApp.getFolderById(id); } catch (e) { bad.push(id); return; }
+      var ps = f.getParents(), ok = false; while (ps.hasNext()) if (ps.next().getId() === exDir) ok = true;
+      if (!ok) { bad.push(f.getName()); return; }                   // only folders inside DeviceCatalog/Export
+      var fi = f.getFiles(), b = 0; while (fi.hasNext()) b += fi.next().getSize();
+      gone(f); n++; kb += catKb_(b);
+    });
+    if (req.unused) {
+      var used = {}; catRows_().forEach(function (r) { if (r.fileId) used[r.fileId] = 1; });
+      var li = libDir.getFiles(), del = [];
+      while (li.hasNext()) { var g = li.next(); if (!used[g.getId()]) del.push(g); }
+      del.forEach(function (g) { kb += catKb_(g.getSize()); gone(g); n++; });
+    }
+    if (n) audit_([['Admin', 'ลบไฟล์ Catalog ใน Drive', hard ? 'ลบถาวร' : 'ถังขยะ', n + ' รายการ · ' + Math.round(kb / 1024 * 10) / 10 + ' MB']]);
+    var st = catStore_(); st.done = { n: n, kb: kb, hard: hard, bad: bad };
+    return st;
+  });
 }

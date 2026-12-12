@@ -17,12 +17,15 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.goto('http://localhost:8874/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__cat = [];
-    let rows = [], nid = 0, log = []; const FS = {};
+    let rows = [], nid = 0, log = []; const FS = {}, D = 864e5;
+    let EX = [{ id: 'EXP1xxxxxxxxxx', name: 'Catalog PP1002B 20261212_1000', url: 'https://drive.google.com/drive/folders/EXP1', t: Date.now() - D, date: '12/12/2026 10:00', files: 5, kb: 2048 },
+      { id: 'EXP2xxxxxxxxxx', name: 'Catalog PP0900A 20260101_0900', url: 'https://drive.google.com/drive/folders/EXP2', t: Date.now() - 200 * D, date: '01/01/2026 09:00', files: 9, kb: 30720 }], UN = [{ id: 'OLDPDFxxxxxxxx', name: 'old.pdf', kb: 500 }];
     const pub = () => rows.map(r => ({ ...r }));
     const add = o => { rows.push({ id: 'C' + String(++nid).padStart(4, '0'), desc: o.desc, type: o.type, manuf: o.manuf || '', country: o.country || '', alias: o.alias || '', cat: '', fileId: '', fileName: '', kb: 0, fileDate: '', active: true, remark: '', updated: '', by: 'A.Admin' }); };
     const BOM = [{ type: 'MY4N-GS', maker: 'OMRON', material: 'Auxiliary relay', qty: 5, codes: ['A1', 'A2'], k: 'MY4NGS' }, { type: 'PKZM0-1.6', maker: 'EATON', material: 'Motor CB', qty: 1, codes: ['B1'], k: 'PKZM0' },
       { type: 'SW03', maker: 'FUJI ELECTRIC', material: 'Contactor', qty: 2, codes: ['C1'], k: 'SW03' },
-      { type: '', maker: '', material: 'SOCKET OUTLETIEC 16A PANASONIC', qty: 3, codes: ['42046001'], k: '' }, { type: 'XYZ', maker: 'NONE', material: 'Thing', qty: 1, codes: ['D1'], k: '' }];
+      { type: '', maker: '', material: 'SOCKET OUTLETIEC 16A PANASONIC', qty: 3, codes: ['42046001'], k: '' }, { type: 'XYZ', maker: 'NONE', material: 'Thing', qty: 1, codes: ['D1'], k: '' },
+      { type: '', maker: '', material: 'SPECIAL HMI PANEL ACME', qty: 1, codes: ['1234PP1002C00102'], k: '', src: ['proj'] }];
     const key = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {}, bad = () => {};
@@ -40,8 +43,11 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (fn === 'catBom') { const R = BOM.map(x => { const kt = key(x.type); let m = kt && rows.find(r => key(r.type) === kt), how = m ? 'exact' : '';
               if (!m && kt) { m = rows.find(r => key(r.alias).indexOf(kt) >= 0); how = m ? 'alias' : ''; } if (!m && x.k) { m = rows.find(r => kt.indexOf(key(r.type)) === 0); how = m ? 'prefix' : ''; }
               if (!m && !kt) { m = rows.find(r => key(r.type).length >= 3 && key(x.material).indexOf(key(r.type)) >= 0); how = m ? 'text' : ''; }
-              return { ...x, types: kt ? [x.type] : [], match: m ? m.id : '', how, makerOk: true }; });
-            return later(ok, { project: a[0], lines: 6, stock: 5, rows: pub(), items: R.filter(x => x.match), miss: R.filter(x => !x.match) }); }
+              return { src: ['bom'], ...x, types: kt ? [x.type] : [], match: m ? m.id : '', how, makerOk: true }; });
+            return later(ok, { project: a[0], lines: 6, proj: 1, pre: 'PP1002C', stock: 5, rows: pub(), items: R.filter(x => x.match), miss: R.filter(x => !x.match) }); }
+          if (fn === 'catStore' || fn === 'catPurge') { if (fn === 'catPurge') { const q = a[0]; window.__purge = q; EX = EX.filter(x => !(q.exports || []).includes(x.id)); if (q.unused) UN = []; }
+            const r = { exports: EX, exKb: EX.reduce((s, x) => s + x.kb, 0), lib: { files: 3 + UN.length, kb: 9000, unused: UN, unusedKb: UN.reduce((s, x) => s + x.kb, 0) }, quota: { used: 5 * 1024 ** 3, limit: 15 * 1024 ** 3 } };
+            if (fn === 'catPurge') r.done = { n: 1, kb: 2048, hard: !!a[0].hard, bad: [] }; return later(ok, r); }
           if (fn === 'catExport') { log = [{ time: '12/12/2026 10:00:00', who: 'A.Admin', project: a[0].project, mode: a[0].mode, items: a[0].rows.length, files: 2, url: a[0].mode === 'pdf' ? '' : 'https://drive.google.com/drive/folders/EXP' }].concat(log); return later(ok, a[0].mode === 'pdf' ? { ok: true, log } : { ok: true, url: 'https://drive.google.com/drive/folders/EXP', folder: 'https://drive.google.com/drive/folders/EXP', zip: a[0].mode === 'zip' ? 'https://drive.google.com/uc?export=download&id=Z' : '', files: 2, missing: ['PKZM0'], log }); }
           return inner.api(t, fn, a0);
         } };
@@ -92,16 +98,17 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('BOM: one row per matched device, the row with no Type matched from its item name', (await p.locator('[data-cat-item]').evaluateAll(e => e.map(x => x.getAttribute('data-cat-item')))).join() === 'MY4N-GS,PKZM0-1.6,SW03,42046001');
   check('BOM: prefix / text match flagged, status chips + how many BOM lines / Item stock names read', /ต้นชื่อ Type/.test(await p.locator('[data-cat-item="PKZM0-1.6"]').innerText()) && /พบ Type ในชื่อสินค้า/.test(await p.locator('[data-cat-item="42046001"]').innerText())
     && /BOM ไม่ระบุ Type/.test(await p.locator('[data-cat-item="42046001"]').innerText()) && /SOCKET OUTLETIEC/.test(await p.locator('[data-cat-item="42046001"]').innerText())
-    && await p.locator('text=✅ พร้อม 2').count() === 1 && await p.locator('text=⚠️ ยังไม่มี PDF 2').count() === 1 && await p.locator('text=❓ BOM ที่ไม่พบในคลัง 1').count() === 1 && await p.locator('text=BOM 6 แถว · อ่านชื่อสินค้าจาก Item stock 5 CODE').count() === 1);
+    && await p.locator('text=✅ พร้อม 2').count() === 1 && await p.locator('text=⚠️ ยังไม่มี PDF 2').count() === 1 && await p.locator('text=❓ BOM ที่ไม่พบในคลัง 2').count() === 1 && await p.locator('text=BOM 6 แถว · CODE Project 1 (PP1002C) · อ่านชื่อสินค้าจาก Item stock 5 CODE').count() === 1);
   check('BOM: unmatched lines hidden until asked', await p.locator('[data-cat-item="XYZ"]').count() === 0);
-  await p.click('text=▼ แสดง รายการ BOM ที่ไม่พบในคลัง (1)'); await p.waitForTimeout(150);
-  check('BOM: unmatched line shown (not ticked) with ➕ เพิ่มเข้าคลัง', await p.locator('[data-cat-item="XYZ"] >> text=➕ เพิ่มเข้าคลัง').count() === 1 && !(await p.locator('[aria-label="ใช้ XYZ"]').isChecked()));
+  await p.click('text=▼ แสดง รายการ BOM ที่ไม่พบในคลัง (2)'); await p.waitForTimeout(150);
+  check('BOM: unmatched line shown (not ticked) with ➕ เพิ่มเข้าคลัง', await p.locator('[data-cat-item="XYZ"] >> text=➕ เพิ่มเข้าคลัง').count() === 1 && !(await p.locator('[aria-label="ใช้ XYZ"]').isChecked())
+    && /CODE Project \(สั่งเฉพาะโปรเจกต์/.test(await p.locator('[data-cat-item="1234PP1002C00102"]').innerText()));
   check('BOM: alias match (SW03 → SC)', await p.locator('[aria-label="อุปกรณ์ในคลังของ SW03"]').inputValue() === (await p.evaluate(() => window.__cat.find(x => x[0] === 'catBom') && 'C0002')));
   // add XYZ from the build tab → library form prefilled, back keeps the project
   await p.click('[data-cat-item="XYZ"] >> text=➕ เพิ่มเข้าคลัง'); await p.waitForTimeout(250);
   check('add from BOM: library form prefilled', await p.locator('[data-cat-form] [aria-label="Type *"]').inputValue() === 'XYZ' && await p.locator('[data-cat-form] [aria-label="Description *"]').inputValue() === 'Thing');
   await p.click('[data-cat-form] >> text=ยกเลิก'); await p.click('[role=tab] >> text=สร้าง Catalog'); await p.waitForTimeout(150);
-  check('back to build: project still loaded', await p.locator('[data-cat-item]').count() === 5);
+  check('back to build: project still loaded', await p.locator('[data-cat-item]').count() === 6);
   // add a library type not in the BOM, reorder
   await p.selectOption('[aria-label="เพิ่มอุปกรณ์จากคลัง"]', { label: 'Pilot lamp · APW · IDEC' }); await p.click('[data-cat-build] >> button:text-is("เพิ่ม")'); await p.waitForTimeout(150);
   check('extra library type added', await p.locator('[data-cat-item="APW"]').count() === 1);
@@ -134,6 +141,17 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   // many rows → second Content page with the header again
   const n2 = await p.evaluate(async () => { const r = Array.from({ length: 45 }, (_, i) => ({ desc: 'Terminal block', type: 'T' + i, manuf: 'PHOENIX CONTACT', country: 'GERMANY' })); const c = await window.__zqCat.content('OPERATION MANUAL', 'X', r); return [c.doc.getPageCount(), c.T.filter(s => s === 'Country').length]; });
   check('45 rows → 2 Content pages, table head on each', n2[0] === 2 && n2[1] === 2, n2);
+  // Drive space
+  await p.click('[role=tab] >> text=🧹 พื้นที่ Drive'); await p.waitForTimeout(400);
+  check('store: quota, exports with size, unused library PDF', /33\.3%|33%/.test(await p.locator('[data-cat-quota]').innerText()) && await p.locator('[data-cat-ex]').count() === 2 && /32\.0 MB/.test(await p.locator('[data-cat-store]').innerText())
+    && await p.locator('text=🗑 ลบ PDF ในคลังที่ไม่มีรายการใช้ (1 · 500 KB)').count() === 1);
+  await p.fill('[aria-label="จำนวนวัน"]', '90'); await p.click('[data-cat-store] >> button:text-is("เลือก")'); await p.waitForTimeout(100);
+  check('store: select older than 90 days', await p.locator('[aria-label="เลือก Catalog PP0900A 20260101_0900"]').isChecked() && !(await p.locator('[aria-label="เลือก Catalog PP1002B 20261212_1000"]').isChecked()) && await p.locator('text=🗑 ลบ Catalog ที่เลือก (1 · 30.0 MB)').count() === 1);
+  await p.click('text=🗑 ลบ Catalog ที่เลือก'); await p.waitForTimeout(400);
+  check('store: delete sends the folder ids (Drive trash by default) and refreshes', JSON.stringify(await p.evaluate(() => window.__purge)) === '{"exports":["EXP2xxxxxxxxxx"],"hard":false}' && await p.locator('[data-cat-ex]').count() === 1 && /ถังขยะ Drive 30 วัน/.test(await p.locator('[data-cat-store]').innerText()));
+  await p.click('text=ลบถาวร (คืนพื้นที่ทันที'); await p.click('text=🗑 ลบ PDF ในคลังที่ไม่มีรายการใช้'); await p.waitForTimeout(400);
+  check('store: unused library PDFs deleted for good', JSON.stringify(await p.evaluate(() => window.__purge)) === '{"unused":true,"hard":true}' && /ลบถาวร คืนพื้นที่แล้ว/.test(await p.locator('[data-cat-store]').innerText()));
+  await p.screenshot({ path: OUT + 'cat_store.png', fullPage: true });
   check('no page errors', !errs.length, errs);
   srv.close(); await b.close();
   console.log(fails.length ? 'FAILED ' + fails.length : 'ALL OK'); process.exit(fails.length ? 1 : 0);
