@@ -8,7 +8,6 @@ var CAT_HEAD = ['ID', 'DESCRIPTION', 'TYPE', 'MANUF', 'COUNTRY', 'ALIAS', 'CATEG
 var CAT_LOG = 'CatalogLog', CAT_LOG_HEAD = ['TIME', 'WHO', 'PROJECT', 'MODE', 'ITEMS', 'FILES', 'URL'];
 var CAT_TXT = /^[\x20-\x7E]*$/;                 // drawn in the Content PDF with the standard Helvetica font → English only
 var CAT_MAXB = 20 * 1024 * 1024;                // one uploaded PDF (sent by the browser as base64)
-var CAT_ZIPB = 45 * 1024 * 1024;                // Apps Script blobs stop around 50 MB
 
 function catKey_(s) { return String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function catClean_(s, n) { return String(s == null ? '' : s).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim().substring(0, n || 120); }
@@ -298,7 +297,10 @@ function catLogRows_(project) {
 function catLog_(project, mode, items, files, url) {
   try { var s = sheet_(CAT_LOG, CAT_LOG_HEAD); if (s.getLastRow() === 0) s.appendRow(CAT_LOG_HEAD); s.appendRow([nowStr_(), catWho_(), project, mode, items, files, url]); } catch (e) { errLog_(e, 'catLog_'); }
 }
-// req = { project, mode: 'folder' | 'zip' | 'pdf', rows: [library id in Content order], content: base64 of 00 Content.pdf (made in the browser), title }
+// req = { project, mode: 'folder' | 'zip' | 'pdf', rows: [library id in Content order], map: [{ id, codes }] }
+// pdf / zip are built in the browser (no size limit) → only logged here. folder: makes DeviceCatalog/Export/Catalog <project> <time> with
+// "NN Description_Type_Maker.pdf" copies and returns each copy's link, so the browser can make 00 Content.pdf with clickable rows
+// (then sent with catExportContent). An old page may still send content here: it is added at once.
 function catExport(token, req) { apiOnly_();
   requireAdmin_(token);
   req = req || {};
@@ -307,28 +309,43 @@ function catExport(token, req) { apiOnly_();
   var list = (Array.isArray(req.rows) ? req.rows : []).slice(0, 300).map(function (id) { var r = byId[id]; if (!r) throw new Error('ไม่พบรายการ ' + id + ' ใน Content Control — รีเฟรชหน้า'); return r; });
   if (!list.length) throw new Error('ยังไม่ได้เลือกรายการ');
   try { catLearn_(req.map); lib = catRows_(); } catch (e) { errLog_(e, 'catLearn_'); }
-  if (mode === 'pdf') { catLog_(project, 'pdf', list.length, list.filter(function (r) { return r.fileId; }).length, ''); audit_([['Admin', 'สร้าง Catalog (PDF)', project, list.length + ' รายการ']]); return { ok: true, log: catLogRows_(project).slice(0, 10) }; }
+  if (mode !== 'folder') {
+    var nf = list.filter(function (r) { return r.fileId; }).length;
+    catLog_(project, mode, list.length, nf, ''); audit_([['Admin', 'สร้าง Catalog (' + (mode === 'zip' ? 'ZIP' : 'PDF') + ')', project, list.length + ' รายการ · ' + nf + ' ไฟล์']]);
+    return { ok: true, log: catLogRows_(project).slice(0, 10) };
+  }
+  var cb = req.content ? Utilities.base64Decode(String(req.content)) : null;
+  if (cb && (!cb.length || cb.length > 5 * 1024 * 1024)) throw new Error('หน้า Content ไม่ถูกต้อง');
+  var stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm'), name = 'Catalog ' + project;
+  var dir = catSub_('Export').createFolder(name + ' ' + stamp), missing = [], done = {}, out = {}, n = 0;
+  try {
+    if (cb) dir.createFile(Utilities.newBlob(cb, 'application/pdf', '00 Content.pdf'));
+    list.forEach(function (r, i) {
+      var no = ('0' + (i + 1)).slice(-2);
+      if (!r.fileId) { missing.push(r.type); return; }
+      if (done[r.fileId]) { out[r.id] = done[r.fileId]; return; }   // one PDF shared by several types → copied once, named after the first
+      var f; try { f = catFileOk_(r.fileId, lib); } catch (e) { missing.push(r.type); return; }
+      var fn = catFileName_(no + ' ' + [r.desc, r.type, r.manuf].filter(Boolean).join('_')) + '.pdf', c = f.makeCopy(fn, dir);
+      done[r.fileId] = out[r.id] = { name: fn, url: c.getUrl() }; n++;
+    });
+  } catch (e) { try { dir.setTrashed(true); } catch (e2) {} throw e; }
+  catLog_(project, 'folder', list.length, n, dir.getUrl());
+  audit_([['Admin', 'สร้าง Catalog (โฟลเดอร์)', project, list.length + ' รายการ · ' + n + ' ไฟล์' + (missing.length ? ' · ไม่มีไฟล์ ' + missing.length : '')]]);
+  return { ok: true, url: dir.getUrl(), folder: dir.getUrl(), folderId: dir.getId(), files: out, count: n, missing: missing, log: catLogRows_(project).slice(0, 10) };
+}
+// req = { folder: id from catExport, content: base64 of 00 Content.pdf } → put (or replace) the Content page in that export folder
+function catExportContent(token, req) { apiOnly_();
+  requireAdmin_(token);
+  req = req || {};
+  var id = String(req.folder || ''); if (!/^[A-Za-z0-9_-]{10,100}$/.test(id)) throw new Error('โฟลเดอร์ไม่ถูกต้อง');
+  var dir; try { dir = DriveApp.getFolderById(id); } catch (e) { throw new Error('ไม่พบโฟลเดอร์ (อาจถูกลบไปแล้ว)'); }
+  var exDir = catSub_('Export').getId(), ps = dir.getParents(), ok = false; while (ps.hasNext()) if (ps.next().getId() === exDir) ok = true;
+  if (!ok) throw new Error('โฟลเดอร์นี้ไม่ใช่ Catalog ที่ระบบสร้าง');
   var cb = Utilities.base64Decode(String(req.content || ''));
   if (!cb.length || cb.length > 5 * 1024 * 1024) throw new Error('หน้า Content ไม่ถูกต้อง');
-  var stamp = Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMdd_HHmm'), name = 'Catalog ' + project;
-  var dir = catSub_('Export').createFolder(name + ' ' + stamp), blobs = [], total = cb.length, missing = [], done = {}, n = 0;
-  var content = Utilities.newBlob(cb, 'application/pdf', '00 Content.pdf');
-  dir.createFile(content); blobs.push(content);
-  try { list.forEach(function (r, i) {
-    var no = ('0' + (i + 1)).slice(-2);
-    if (!r.fileId) { missing.push(r.type); return; }
-    if (done[r.fileId]) return;                                    // one PDF shared by several types → copied once, named after the first
-    var f; try { f = catFileOk_(r.fileId, lib); } catch (e) { missing.push(r.type); return; }
-    var fn = catFileName_(no + ' ' + [r.desc, r.type, r.manuf].filter(Boolean).join('_')) + '.pdf';
-    if (mode === 'zip') { total += f.getSize(); if (total > CAT_ZIPB) throw new Error('ไฟล์รวมเกิน 45 MB — ZIP ไม่ได้ ใช้แบบโฟลเดอร์แทน'); var b = f.getBlob().setName(fn); blobs.push(b); }
-    else f.makeCopy(fn, dir);
-    done[r.fileId] = 1; n++;
-  }); } catch (e) { try { dir.setTrashed(true); } catch (e2) {} throw e; }   // a refused ZIP leaves no half-made folder
-  var url = dir.getUrl(), zipUrl = '';
-  if (mode === 'zip') { var z = dir.createFile(Utilities.zip(blobs, name + '.zip')); zipUrl = 'https://drive.google.com/uc?export=download&id=' + z.getId(); url = z.getUrl(); }
-  catLog_(project, mode, list.length, n, url);
-  audit_([['Admin', 'สร้าง Catalog (' + (mode === 'zip' ? 'ZIP' : 'โฟลเดอร์') + ')', project, list.length + ' รายการ · ' + n + ' ไฟล์' + (missing.length ? ' · ไม่มีไฟล์ ' + missing.length : '')]]);
-  return { ok: true, url: url, zip: zipUrl, folder: dir.getUrl(), files: n, missing: missing, log: catLogRows_(project).slice(0, 10) };
+  var old = dir.getFilesByName('00 Content.pdf'); while (old.hasNext()) old.next().setTrashed(true);
+  dir.createFile(Utilities.newBlob(cb, 'application/pdf', '00 Content.pdf'));
+  return { ok: true, url: dir.getUrl(), log: catLogRows_('').slice(0, 10) };
 }
 
 // ── Drive space: export folders + library PDFs no row uses ──

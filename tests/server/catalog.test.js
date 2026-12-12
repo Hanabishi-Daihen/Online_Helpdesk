@@ -1,4 +1,4 @@
-// Device Catalog: Content Control library (import, add / edit, PDF per type), BOM matching, export folder / ZIP
+// Device Catalog: Content Control library (import, add / edit, PDF per type), BOM matching, export folder (ZIP / PDF made in the browser)
 const vm=require('vm'),fs=require('fs'),path=require('path');
 const ROOT=path.resolve(__dirname,'../..');
 const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSync(path.join(ROOT,f),'utf8')).join('\n');
@@ -30,7 +30,8 @@ const mkFolder=(name,parent)=>{const id='FOLDER'+(++nid)+'xxxxxxxx',f={id,name,p
   getParents:()=>{const L=parent?[folders[parent]]:[];let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
   getFolders:()=>{const L=Object.values(folders).filter(x=>x.parent===id&&!x.t);let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
   getFiles:()=>{const L=Object.values(files).filter(x=>x.parent===id&&!x.trashed).map(x=>ctx.DriveApp.getFileById(x.id));let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
-  createFolder:n=>mkFolder(n,id),getFoldersByName:n=>{const L=Object.values(folders).filter(x=>x.parent===id&&x.name===n);let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
+  createFolder:n=>mkFolder(n,id),getFilesByName:n=>{const L=Object.values(files).filter(x=>x.parent===id&&x.name===n&&!x.trashed).map(x=>ctx.DriveApp.getFileById(x.id));let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
+  getFoldersByName:n=>{const L=Object.values(folders).filter(x=>x.parent===id&&x.name===n);let i=0;return{hasNext:()=>i<L.length,next:()=>L[i++]}},
   createFile:b=>{const fid='FILE'+(++nid)+'abcdefghij';files[fid]={id:fid,name:b.name,bytes:b.bytes,parent:id,trashed:false,zip:b.zip};return{getId:()=>fid,getUrl:()=>'https://drive/file/'+fid}}};folders[id]=f;return f};
 const TOP=mkFolder('Helpdesk',null);ctx.CONFIG.DRIVE_FOLDER_ID=TOP.id;
 ctx.Drive={Files:{remove:id=>{if(files[id])files[id].gone=files[id].trashed=true;else if(folders[id]){folders[id].gone=folders[id].t=true;Object.values(files).filter(x=>x.parent===id).forEach(x=>x.gone=x.trashed=true)}else throw new Error('404')}}};
@@ -115,19 +116,22 @@ T('BOM: unknown project refused',/ไม่พบ/.test(err(()=>ctx.catBom('t','
 // ── export ──
 const order=[id('MY4N-GS'),id('SC'),id('PKZM0'),id('SW03')];
 R=ctx.catSave('t',{id:id('PKZM0'),desc:'Motor circuit breaker',type:'PKZM0',manuf:'EATON',country:'SERBIA/ROMANIA',fileFrom:id('SC')});
-T('export: needs the Content page',/Content/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order}))));
-const ex=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order,content:PDF('content')});
-const dir=Object.values(folders).find(f=>/^Catalog PP1002B 20261212_0900$/.test(f.name)),inDir=Object.values(files).filter(f=>f.parent===(dir&&dir.id)).map(f=>f.name);
-T('folder: DeviceCatalog/Export/Catalog PP1002B <time>',dir&&folders[dir.parent].name==='Export'&&ex.url===dir.getUrl(),ex);
-T('folder: 00 Content + "NN Description_Type_Maker.pdf", a shared PDF copied once',inDir.join('|')==='00 Content.pdf|01 Auxiliary relay_MY4N-GS_OMRON.pdf|02 Magnetic contactor_SC_FUJI ELECTRIC.pdf|04 Magnetic contactor_SW03_FUJI ELECTRIC.pdf'&&ex.files===3,inDir);
+// folder: copies first (each copy's link comes back), then the browser sends 00 Content.pdf with clickable rows
+const ex=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order});
+const dir=Object.values(folders).find(f=>/^Catalog PP1002B 20261212_0900$/.test(f.name)),inDir=()=>Object.values(files).filter(f=>f.parent===(dir&&dir.id)&&!f.trashed).map(f=>f.name).sort();
+T('folder: DeviceCatalog/Export/Catalog PP1002B <time>',dir&&folders[dir.parent].name==='Export'&&ex.url===dir.getUrl()&&ex.folderId===dir.id,ex);
+T('folder: "NN Description_Type_Maker.pdf", a shared PDF copied once',inDir().join('|')==='01 Auxiliary relay_MY4N-GS_OMRON.pdf|02 Magnetic contactor_SC_FUJI ELECTRIC.pdf|04 Magnetic contactor_SW03_FUJI ELECTRIC.pdf'&&ex.count===3,inDir());
+T('folder: link of each copy per library row (shared PDF → same link), missing listed',/^https:\/\/drive\/file\//.test(ex.files[id('MY4N-GS')].url)&&ex.files[id('PKZM0')].url===ex.files[id('SC')].url&&ex.files[id('SC')].name==='02 Magnetic contactor_SC_FUJI ELECTRIC.pdf'&&!ex.missing.length,ex.files);
+let ec=ctx.catExportContent('t',{folder:ex.folderId,content:PDF('content')});ctx.catExportContent('t',{folder:ex.folderId,content:PDF('content2')});
+T('Content page added to the folder (sent again → replaced)',ec.ok&&inDir().join('|').indexOf('00 Content.pdf|01 ')===0&&inDir().filter(n=>n==='00 Content.pdf').length===1,inDir());
+T('Content page: only into a Catalog folder, valid PDF size',/ไม่ใช่ Catalog/.test(err(()=>ctx.catExportContent('t',{folder:TOP.id,content:PDF('c')})))&&/Content/.test(err(()=>ctx.catExportContent('t',{folder:ex.folderId,content:''}))));
 T('export logged (sheet CatalogLog) + audit',book.CatalogLog.rows.length===2&&book.CatalogLog.rows[1][2]==='PP1002B'&&book.CatalogLog.rows[1][3]==='folder'&&ex.log.length===1&&aud.some(a=>a[1]==='สร้าง Catalog (โฟลเดอร์)'));
 R=ctx.catSave('t',{desc:'Pilot lamp',type:'APW',manuf:'IDEC',country:'JAPAN'});
-const ex2=ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[id('MY4N-GS'),id('APW')],content:PDF('c')});
-const z=Object.values(files).find(f=>f.zip);
-T('ZIP: one zip in the export folder, missing PDF reported',z&&z.zip.join('|')==='00 Content.pdf|01 Auxiliary relay_MY4N-GS_OMRON.pdf'&&/uc\?export=download/.test(ex2.zip)&&ex2.missing.join()==='APW',{z,ex2});
-const big=ctx.catRows_().find(r=>r.type==='MY4N-GS');files[big.fileId].bytes=new Array(46*1024*1024);
-T('ZIP over 45 MB refused (use the folder)',/45 MB/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[big.id],content:PDF('c')}))));
-files[big.fileId].bytes=[1,2];
+const nDir=Object.keys(folders).length,ex2=ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[id('MY4N-GS'),id('APW')]});
+T('ZIP (made in the browser, any size) only logged — nothing in Drive',ex2.ok&&Object.keys(folders).length===nDir&&book.CatalogLog.rows.slice(-1)[0][3]==='zip'&&aud.some(a=>a[1]==='สร้าง Catalog (ZIP)'&&/1 ไฟล์/.test(a[3])),ex2);
+const oldEx=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order,content:PDF('c')});
+T('an old page sending the Content with the folder still works',oldEx.count===3&&Object.values(files).some(f=>f.parent===oldEx.folderId&&f.name==='00 Content.pdf'));
+const big=ctx.catRows_().find(r=>r.type==='MY4N-GS');
 const ex3=ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[big.id]});T('PDF (made in the browser) only logged',ex3.ok&&book.CatalogLog.rows.slice(-1)[0][3]==='pdf');
 ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('SC')],map:[{id:id('SC'),codes:['D1']},{id:id('MY4N-GS'),codes:['E1']}]});
 let B2=ctx.catBom('t','PP1002B');
@@ -147,9 +151,9 @@ ctx.catSave('t',fo(ctx.catRows_().find(r=>r.id===id('PKZM0')),{alias:'46419999'}
 T('a CODE typed in the alias box matches too',ctx.catMatch_(ctx.catRows_(),'','','','46419999').id===id('PKZM0')&&ctx.catMatch_(ctx.catRows_(),'','','','46419999').how==='code');
 T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:['C9999'],content:PDF('c')}))));
 ctx.bomProjects_=()=>[{project:'PP1002B',title:'Gulf',rev:'1',items:5,status:'active'}];
-const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===5,I.projects);
+const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===book.CatalogLog.rows.length-1,I.projects);
 // ── Drive space ──
-T('ZIP refused → its half-made folder is removed',Object.values(folders).filter(f=>f.parent&&folders[f.parent].name==='Export'&&!f.t).length===2);
+T('only the 2 folder exports are in Drive',Object.values(folders).filter(f=>f.parent&&folders[f.parent].name==='Export'&&!f.t).length===2);
 R=ctx.catUpload('t',{id:id('APW'),name:'apw.pdf',b64:PDF('apw')});const apwF=ctx.catRows_().find(r=>r.id===id('APW')).fileId;ctx.catDelete('t',id('APW'));
 let S=ctx.catStore('t');
 T('store: export folders (newest first) with file counts, library + unused PDF, Drive quota',S.exports.length===2&&S.exports.every(x=>/^Catalog PP1002B/.test(x.name)&&x.files>=2&&x.url)&&S.lib.files===4&&S.lib.unused.length===1&&S.lib.unused[0].id===apwF&&S.quota.limit===15*1024**3,S);
@@ -160,5 +164,5 @@ S=ctx.catPurge('t',{unused:true,hard:true});
 T('purge: unused library PDF deleted for good, PDFs in use kept',files[apwF].gone&&S.done.n===1&&S.lib.unused.length===0&&S.lib.files===3&&!files[ctx.catRows_().find(r=>r.type==='SC').fileId].trashed,S.done);
 T('purge audited',aud.filter(a=>a[1]==='ลบไฟล์ Catalog ใน Drive').length===2);
 admin=false;T('Admin only',/Admin only/.test(err(()=>ctx.catInit('t')))&&/Admin only/.test(err(()=>ctx.catExport('t',{}))));admin=true;
-T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport','catStore','catPurge'].every(f=>ctx.API_FNS[f]===1));
+T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport','catStore','catPurge','catExportContent'].every(f=>ctx.API_FNS[f]===1));
 console.log(ok+' passed, '+bad+' failed');

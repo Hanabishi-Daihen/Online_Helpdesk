@@ -48,7 +48,11 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (fn === 'catStore' || fn === 'catPurge') { if (fn === 'catPurge') { const q = a[0]; window.__purge = q; EX = EX.filter(x => !(q.exports || []).includes(x.id)); if (q.unused) UN = []; }
             const r = { exports: EX, exKb: EX.reduce((s, x) => s + x.kb, 0), lib: { files: 3 + UN.length, kb: 9000, unused: UN, unusedKb: UN.reduce((s, x) => s + x.kb, 0) }, quota: { used: 5 * 1024 ** 3, limit: 15 * 1024 ** 3 } };
             if (fn === 'catPurge') r.done = { n: 1, kb: 2048, hard: !!a[0].hard, bad: [] }; return later(ok, r); }
-          if (fn === 'catExport') { log = [{ time: '12/12/2026 10:00:00', who: 'A.Admin', project: a[0].project, mode: a[0].mode, items: a[0].rows.length, files: 2, url: a[0].mode === 'pdf' ? '' : 'https://drive.google.com/drive/folders/EXP' }].concat(log); return later(ok, a[0].mode === 'pdf' ? { ok: true, log } : { ok: true, url: 'https://drive.google.com/drive/folders/EXP', folder: 'https://drive.google.com/drive/folders/EXP', zip: a[0].mode === 'zip' ? 'https://drive.google.com/uc?export=download&id=Z' : '', files: 2, missing: ['PKZM0'], log }); }
+          if (fn === 'catExport') { log = [{ time: '12/12/2026 10:00:00', who: 'A.Admin', project: a[0].project, mode: a[0].mode, items: a[0].rows.length, files: 2, url: a[0].mode === 'folder' ? 'https://drive.google.com/drive/folders/EXP' : '' }].concat(log);
+            if (a[0].mode !== 'folder') return later(ok, { ok: true, log });
+            const F = {}; let n = 0; a[0].rows.forEach((id, i) => { const r = rows.find(x => x.id === id); if (r && r.fileId) F[id] = { name: String(i + 1).padStart(2, '0') + ' ' + r.type + '.pdf', url: 'https://drive.google.com/file/d/COPY' + (++n) + '/view' }; });
+            return later(ok, { ok: true, url: 'https://drive.google.com/drive/folders/EXP', folder: 'https://drive.google.com/drive/folders/EXP', folderId: 'EXPFOLDERxxxxxx', files: F, count: n, missing: ['PKZM0'], log }); }
+          if (fn === 'catExportContent') return later(ok, { ok: true, log });
           return inner.api(t, fn, a0);
         } };
       return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
@@ -123,20 +127,42 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const T = await p.evaluate(() => window.__zqCatTxt || []);
   check('preview: title, table head, rows in order', await p.locator('[data-cat-preview] img').count() === 1 && T[0] === 'OPERATION MANUAL' && T[1] === '2. Control Device Catalog' && T.includes("Manufacturer's Name")
     && T.indexOf('PKZM0') < T.indexOf('MY4N-GS') && T.includes('SERBIA/ROMANIA') && T.includes('APW'), T);
-  // folder export
-  await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
-  const ex = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]));
-  const cpdf = ex[0] && await PL.PDFDocument.load(Buffer.from(ex[0].content, 'base64'));
-  check('folder: server gets the ids in Content order + a 1-page Content PDF', ex.length === 1 && ex[0].mode === 'folder' && ex[0].project === 'PP1002B' && ex[0].rows.join() === 'C0003,C0001,C0002,C0004,C0005' && cpdf && cpdf.getPageCount() === 1, ex[0] && ex[0].rows);
+  check('preview: modern header (project, date, counts, hint) + Catalog column', T.includes('PP1002B') && T.includes('5 devices  ·  2 with catalog PDF  ·  3 without') && T.includes('Catalog') && T.filter(x => x === 'Open ›').length === 2 && T.filter(x => x === 'No PDF').length === 3 && T.includes('Page 1 of 1'), T);
+  // link targets of the clickable rows in a PDF
+  const links = async bytes => { const d = await PL.PDFDocument.load(bytes), N = n => PL.PDFName.of(n), A = d.getPage(0).node.Annots(); if (!A) return [];
+    return A.asArray().map(r => { const o = d.context.lookup(r), a = o.get(N('A')), de = o.get(N('Dest'));
+      if (a) { const ad = d.context.lookup(a), S = ad.get(N('S')).toString().replace('/', ''), u = ad.get(N('URI')) || ad.get(N('F')); return S + ':' + u.decodeText(); }
+      const ar = d.context.lookup(de); return 'page:' + d.getPages().findIndex(pg => pg.ref === ar.get(0)); }); };
+  // folder export: copies first, then 00 Content.pdf whose rows open the copies in Drive
+  await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1500);
+  const ex = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0])), exc = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExportContent').map(x => x[1][0]));
+  const cb = exc[0] && Buffer.from(exc[0].content, 'base64'), cpdf = cb && await PL.PDFDocument.load(cb);
+  check('folder: server gets the ids in Content order, then a 1-page Content PDF for that folder', ex.length === 1 && ex[0].mode === 'folder' && !ex[0].content && ex[0].project === 'PP1002B' && ex[0].rows.join() === 'C0003,C0001,C0002,C0004,C0005' && exc.length === 1 && exc[0].folder === 'EXPFOLDERxxxxxx' && cpdf && cpdf.getPageCount() === 1, ex[0] && ex[0].rows);
+  const lf = cb ? await links(cb) : [];
+  check('folder: rows with a PDF open its copy in Drive', lf.join() === 'URI:https://drive.google.com/file/d/COPY1/view,URI:https://drive.google.com/file/d/COPY2/view', lf);
   check('folder: CODE → device map sent (learnt for the next BOM)', ex[0] && ex[0].map.map(m => m.id + ':' + m.codes.join('+')).join() === 'C0003:B1,C0001:A1+A2,C0002:C1,C0004:42046001', ex[0] && ex[0].map);
   check('folder: link + missing PDF shown + log', await p.locator('[data-cat-res] >> text=📁 เปิดโฟลเดอร์').count() === 1 && /ไม่มี PDF: PKZM0/.test(await p.locator('[data-cat-out]').innerText()) && await p.locator('[data-cat-log]').count() === 1);
   await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
-  // one merged PDF
+  // one merged PDF: page numbers + rows jump to the page
   await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
-  const merged = dl && await PL.PDFDocument.load(fs.readFileSync(await dl.path()));
+  const mb = dl && fs.readFileSync(await dl.path()), merged = mb && await PL.PDFDocument.load(mb);
   check('PDF: Content + MY4N (2) + SC (3, used by SW03 too → once) = 6 pages', merged && merged.getPageCount() === 6 && dl.suggestedFilename() === 'Catalog PP1002B.pdf', merged && merged.getPageCount());
-  check('PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf');
+  const T2 = await p.evaluate(() => window.__zqCatTxt || []), lp = mb ? await links(mb) : [];
+  check('PDF: Catalog column shows the page, the row jumps there', T2.includes('p. 2') && T2.includes('p. 4') && lp.join() === 'page:1,page:3', { lp, T2 });
+  if (mb) fs.writeFileSync(OUT + 'cat_merged.pdf', mb);
+  // ZIP made in the browser: 00 Content.pdf (rows open the PDF next to it) + the PDFs, no 45 MB limit
+  await p.click('[role=radio] >> text=🗜️ ไฟล์ ZIP');
+  const [dz] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
+  const zb = dz && fs.readFileSync(await dz.path()), Z = [];
+  for (let o = 0; zb && zb.readUInt32LE(o) === 0x04034b50;) { const n = zb.readUInt16LE(o + 26), x = zb.readUInt16LE(o + 28), sz = zb.readUInt32LE(o + 18), name = zb.slice(o + 30, o + 30 + n).toString('utf8'), data = zb.slice(o + 30 + n + x, o + 30 + n + x + sz);
+    Z.push({ name, data, crc: zb.readUInt32LE(o + 14) === require('zlib').crc32(data) }); o += 30 + n + x + sz; }
+  let zipOk = false; try { if (zb) { fs.writeFileSync(OUT + 'cat.zip', zb); require('child_process').execFileSync('python3', ['-m', 'zipfile', '-t', OUT + 'cat.zip']); zipOk = true; } } catch (e) {}
+  check('ZIP: downloaded, valid (CRC, python zipfile), Content + 2 PDFs named like the Drive folder', dz && dz.suggestedFilename() === 'Catalog PP1002B.zip' && zipOk && Z.every(z => z.crc)
+    && Z.map(z => z.name).join('|') === '00 Content.pdf|02 Auxiliary relay_MY4N-GS_OMRON.pdf|03 Magnetic contactor_SC_FUJI ELECTRIC.pdf', Z.map(z => z.name));
+  const lz = Z[0] ? await links(Z[0].data) : [], z1 = Z[1] && await PL.PDFDocument.load(Z[1].data);
+  check('ZIP: Content rows open the PDF next to it, PDFs intact', lz.join() === 'GoToR:02 Auxiliary relay_MY4N-GS_OMRON.pdf,GoToR:03 Magnetic contactor_SC_FUJI ELECTRIC.pdf' && z1 && z1.getPageCount() === 2, lz);
+  check('ZIP + PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf,zip');
   // pick a device by hand for the unmatched line → its CODE is sent too
   await p.selectOption('[aria-label="อุปกรณ์ในคลังของ XYZ"]', 'C0005'); await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
   const ex3 = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]).pop());
