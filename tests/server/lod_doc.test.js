@@ -60,8 +60,10 @@ admin=true;
 T('page may call the List of Drawing functions',['lodInit','lodSaveCfg','lodSave','lodHist','lodUpload','lodFile','lodDwg','getLodDwgSource','setLodDwgSource','syncLodDwgNow'].every(f=>ctx.API_FNS[f]===1),ctx.API_FNS&&Object.keys(ctx.API_FNS).length);
 
 // ── history (sheet ListOfDrawing) + files kept in Drive ──
-const rowsS=[];const SH={getLastRow:()=>rowsS.length,appendRow:r=>rowsS.push(r.map(String)),getRange:(r,c,nr,nc)=>{const R={setNumberFormat:()=>R,setValues:v=>{v.forEach((row,i)=>{while(rowsS.length<r+i)rowsS.push([]);row.forEach((x,k)=>rowsS[r+i-1][c+k-1]=String(x))});return R},getDisplayValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,k)=>{const v=(rowsS[r+i-1]||[])[c+k-1];return v==null?'':v}))};return R}};
-ctx.sheet_=(n,h)=>{if(n!=='ListOfDrawing')throw new Error('sheet '+n);return SH};
+const mkSh=rowsS=>({getLastRow:()=>rowsS.length,appendRow:r=>rowsS.push(r.map(String)),getRange:(r,c,nr,nc)=>{const R={setNumberFormat:()=>R,setValues:v=>{v.forEach((row,i)=>{while(rowsS.length<r+i)rowsS.push([]);row.forEach((x,k)=>rowsS[r+i-1][c+k-1]=String(x))});return R},getDisplayValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,k)=>{const v=(rowsS[r+i-1]||[])[c+k-1];return v==null?'':v}))};return R}});
+const rowsS=[],SH=mkSh(rowsS),regS=[],RSH=mkSh(regS);
+ctx.sheet_=(n,h)=>{if(n==='DocRegister')return RSH;if(n!=='ListOfDrawing')throw new Error('sheet '+n);return SH};
+let YY='26';ctx.dregYY_=()=>YY;ctx.withLock_=f=>f();
 let tick=0;ctx.nowStr_=()=>['10/12/2026 09:00:00','11/12/2026 10:30:00','11/12/2026 11:00:00'][tick++]||'12/12/2026 08:00:00';
 const files={},folders={};let nid=0;
 const mkFolder=(name,parent)=>{const id='FOLDER'+(++nid)+'xxxxxxxx',f={id,name,parent,getId:()=>id,isTrashed:()=>false,getName:()=>name,getParents:()=>{let d=false;return{hasNext:()=>!d&&!!parent,next:()=>{d=true;return folders[parent]}}},
@@ -94,7 +96,11 @@ e2='';try{ctx.lodSave('t',{base:'PP1006D',v:{...V,customer:'การไฟฟ�
 T('save: Thai text refused',/ภาษาอังกฤษ/.test(e2),e2);
 e2='';try{ctx.lodSave('t',{base:'PP1006D',v:V,rows:RW,files:[FL[1]],pages:6})}catch(x){e2=x.message}
 T('save: a required part missing refused (named by its label)',/ต้องแนบ แบบ Schematic/.test(e2),e2);
+rowsS.push(['TIME','WHO','PROJECT','SERIAL','REV','REF','DATA','FILES','PAGES'],['01/12/2026 08:00:00','A.Admin','PP0999A','PP0999A01','-','CD-PP0999A-4S',JSON.stringify({v:{lref:'CD-0007/26'},rows:[]}),'[]','3']);   // issued before the register: number typed by hand
 const s1=ctx.lodSave('t',{base:'PP1006D',v:V,rows:RW,files:FL,pages:6});
+T('Ref. No: the hand-typed numbers of earlier issues go into the register once, the next one carries on',regS[0][0]==='REF'&&regS[1][0]==='CD-0007/26'&&regS[1][10]==='นำเข้าจากประวัติเดิม'&&s1.lref==='CD-0008/26'&&regS[2][0]==='CD-0008/26'&&regS[2][3]==='LOD'&&regS[2][4]==='PP1006D'&&regS[2][9]==='ISSUED',regS);
+T('Ref. No: written into the saved issue (data.v.lref) and the audit',JSON.parse(rowsS[2][6]).v.lref==='CD-0008/26'&&s1.hist[0].data.v.lref==='CD-0008/26'&&/CD-0008\/26/.test(aud[aud.length-1][3])&&!s1.reused&&s1.ref.next==='CD-0009/26',s1.ref);
+rowsS.splice(1,1);
 T('save: header + one row (project, serial, Rev, ref)',rowsS[0][0]==='TIME'&&rowsS[1][2]==='PP1006D'&&rowsS[1][3]==='PP1006D01-04'&&rowsS[1][4]==='-'&&rowsS[1][8]==='6',rowsS[1]);
 T('save: history back, overview marked done',s1.hist.length===1&&s1.hist[0].files.length===2&&s1.hist[0].data.rows[1].title==='WIRING DIAGRAM'&&s1.done.PP1006D.rev==='-'&&s1.done.PP1006D.n===1,s1.done);
 const s2=ctx.lodSave('t',{base:'PP1006D',v:{...V,rev:'A'},rows:RW,files:FL,pages:6});
@@ -110,6 +116,33 @@ const o2={events:[]};ctx.lodP360_(o2,'PP9999Z01');T('Project 360: no issue → n
 admin=false;e2='';try{ctx.lodHist('t','PP1006D')}catch(x){e2=x.message}
 T('history / files Admin only',/Admin only/.test(e2));admin=true;
 
+T('Ref. No: every new Rev takes the next number',h[0].data.v.lref==='CD-0009/26'&&s2.lref==='CD-0009/26'&&regS.length===5,regS.map(r=>r[0]));
+const s3=ctx.lodSave('t',{base:'PP1006D',v:{...V,rev:'A',lref:'cd-0009/26'},rows:RW,files:FL,pages:6});
+T('Ref. No: saving the same Rev again keeps its number (no new number)',s3.lref==='CD-0009/26'&&s3.reused&&regS.length===5,s3.lref);
+const s4=ctx.lodSave('t',{base:'PP1006D',v:{...V,rev:'B',lref:'CD-0009/26'},rows:RW,files:FL,pages:6});
+const s5=ctx.lodSave('t',{base:'PP1006D',v:{...V,rev:'B',lref:'CD-0001/26'},rows:RW,files:FL,pages:6});
+T('Ref. No: a number of another Rev / one not in the register cannot be reused → next number',s4.lref==='CD-0011/26'&&s5.lref==='CD-0012/26'&&!s4.reused,[s4.lref,s5.lref]);
+let rf=ctx.lodRefs('t');
+T('register: this year newest first, years, next number',rf.yy==='26'&&rf.rows[0].ref==='CD-0012/26'&&rf.rows.length===6&&rf.years.join()==='26'&&rf.next.next==='CD-0013/26'&&rf.next.used===6,rf);
+rf=ctx.lodRefVoid('t','cd-0012/26','typo in Rev');
+T('void: kept in the register as VOID with the reason, never given again',rf.rows[0].st==='VOID'&&/typo in Rev/.test(rf.rows[0].note)&&/ยกเลิก/.test(rf.rows[0].note)&&rf.next.next==='CD-0013/26',rf.rows[0]);
+const s6=ctx.lodSave('t',{base:'PP1006D',v:{...V,rev:'B',lref:'CD-0012/26'},rows:RW,files:FL,pages:6});
+T('void: saving that Rev again takes a new number',s6.lref==='CD-0013/26'&&!s6.reused,s6.lref);
+const verr=(f,...a)=>{try{ctx[f]('t',...a);return ''}catch(e){return e.message}};
+T('void: needs a reason, a known number, only once',/เหตุผล/.test(verr('lodRefVoid','CD-0013/26',' '))&&/ไม่พบ/.test(verr('lodRefVoid','CD-0999/26','x'))&&/ไปแล้ว/.test(verr('lodRefVoid','CD-0012/26','x')));
+T('start number: cannot go back (no repeats), 1–9999 only',/ย้อนกลับไม่ได้/.test(verr('lodRefStart',5))&&/1–9999/.test(verr('lodRefStart',0))&&/1–9999/.test(verr('lodRefStart',2.5)));
+rf=ctx.lodRefStart('t',120);
+T('start number: carry on from a paper register',rf.next.next==='CD-0120/26'&&rf.next.start===120&&ctx.lodSave('t',{base:'PP2000A',v:{...V,serial:'PP2000A01'},rows:RW,files:FL,pages:6}).lref==='CD-0120/26');
+YY='27';
+const s7=ctx.lodSave('t',{base:'PP2000A',v:{...V,serial:'PP2000A01',rev:'A'},rows:RW,files:FL,pages:6});
+rf=ctx.lodRefs('t');
+T('new year: back to 0001 (old year start number not used)',s7.lref==='CD-0001/27'&&rf.yy==='27'&&rf.years.join()==='27,26'&&rf.rows.length===1&&ctx.lodRefs('t','26').rows.length===8,rf);
+ctx.lodSaveCfg('t',{...base,refPre:'dsd'});
+T('prefix from the settings, same run of numbers',ctx.lodInit('t').ref.next==='DSD-0002/27'&&ctx.lodInit('t').cfg.refPre==='DSD');
+T('prefix: English letters 1–6 only',/ตัวนำหน้า/.test(err({...base,refPre:'C1'}))&&/ตัวนำหน้า/.test(err({...base,refPre:'ABCDEFG'})));
+ctx.lodSaveCfg('t',base);YY='26';
+admin=false;T('register / void / start: Admin only',/Admin only/.test(verr('lodRefs'))&&/Admin only/.test(verr('lodRefVoid','CD-0013/26','x'))&&/Admin only/.test(verr('lodRefStart',500)));admin=true;
+T('page may call the register functions',['lodRefs','lodRefVoid','lodRefStart'].every(f=>ctx.API_FNS[f]===1));
 // ── official Dwg database (CSV from OneDrive) ──
 const dwgRows=[];let dwgCsv='';
 const DSH={getLastRow:()=>dwgRows.length,clearContents:()=>{dwgRows.length=0},getRange:(r,c,nr,nc)=>{const R={setNumberFormat:()=>R,setValues:v=>{v.forEach((row,i)=>{while(dwgRows.length<r+i)dwgRows.push([]);row.forEach((x,k)=>dwgRows[r+i-1][c+k-1]=String(x))});return R},

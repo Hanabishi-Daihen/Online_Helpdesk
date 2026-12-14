@@ -10,6 +10,9 @@
  *  • lodUpload(token,o)  keeps an attached PDF in Drive (folder ListOfDrawing/PP1006D) so a later Rev can reuse it
  *  • lodSave(token,rec)  one row per issued List of Drawing (sheet ListOfDrawing: project, Rev, cover / rows, file ids)
  *  • lodHist(token,base) the issued ones of a project, newest first · lodFile(token,id) one kept PDF back to the browser
+ *  • Ref. No of the List of Drawing page runs by itself: CD-0001/26 = issue 1 of 2026, back to 0001 every new year
+ *    (DocReg.gs, sheet DocRegister) · lodRefs(token,yy) the register of a year · lodRefVoid(token,ref,why) cancel a number
+ *    (never given again) · lodRefStart(token,n) carry on from a paper register (next number pushed forward only)
  *  The PDF itself is built in the browser (pdf-lib). Project 360 shows each issue on its timeline (Admin).
  * ═════════════════════════════════════════════════════════════════════
  */
@@ -23,7 +26,8 @@ var LOD_DEF = {
   groups: [{ id: 'E01', name: 'Fundamental (F)', on: false }, { id: 'E02', name: 'Insulation (I)', on: false }, { id: 'E03', name: 'Wiring (W)', on: false },
     { id: 'E04', name: 'Control (C)', on: true }, { id: 'M01', name: 'Core-Clamper', on: false }],
   main: 'E04',
-  drawingOf: 'CONTROL (C)', form: 'DSd002-004-2-1/2', product: 'POWER TRANSFORMER'
+  drawingOf: 'CONTROL (C)', form: 'DSd002-004-2-1/2', product: 'POWER TRANSFORMER',
+  refPre: 'CD'   // Ref. No of the List of Drawing page: CD-0001/26
 };
 var LOD_TXT = /^[\x20-\x7E]*$/;   // the PDF uses the standard Helvetica font: English letters, digits and symbols only
 var LOD_PID = /^[a-z][a-z0-9]{0,11}$/, LOD_GID = /^[A-Z]{1,3}\d{1,3}$/;
@@ -42,6 +46,7 @@ function lodCfg_() {
   if (Array.isArray(c.groups) && c.groups.length) o.groups = c.groups;
   if (c.main) o.main = c.main;
   if (!o.groups.some(function (g) { return g.id === o.main; })) o.main = o.groups[0].id;
+  if (DREG_PRE.test(String(c.refPre || ''))) o.refPre = c.refPre;
   return o;
 }
 // signer names: the display names of the Admin accounts (ตั้งค่าระบบ → บัญชี Admin) + active users marked Admin
@@ -84,7 +89,7 @@ function lodInit(token) { apiOnly_();
   var pj = []; try { pj = lodProjects_(); } catch (e) { errLog_(e, 'lodProjects_'); }
   try { var om = (getProjectOwners('') || {}).m || {}; pj.forEach(function (p) { var o = om[p.base]; p.owner = o ? String(o[0] || '') : ''; }); } catch (e) { errLog_(e, 'lod owners'); }   // ผู้รับผิดชอบโปรเจกต์ (Control Schedule)
   var dwg = null; try { dwg = lodDwgInit_(pj); } catch (e) { errLog_(e, 'lodDwgInit_'); }
-  return { cfg: lodCfg_(), admins: lodAdmins_(), projects: pj, done: lodDone_(), dwg: dwg };
+  return { cfg: lodCfg_(), admins: lodAdmins_(), projects: pj, done: lodDone_(), dwg: dwg, ref: lodRefInfo_() };
 }
 function lodSaveCfg(token, c) { apiOnly_();
   requireAdmin_(token);
@@ -134,13 +139,16 @@ function lodSaveCfg(token, c) { apiOnly_();
   });
   var main = String(c.main || '').toUpperCase(); if (!gs[main]) main = (groups.filter(function (g) { return g.on; })[0] || groups[0]).id;
   groups.forEach(function (g) { if (g.id === main) g.on = true; });
-  var o = { dist: dist, parts: parts, sign: sign, groups: groups, main: main };
+  var pre = String(c.refPre == null || c.refPre === '' ? 'CD' : c.refPre).trim().toUpperCase();
+  if (!DREG_PRE.test(pre)) throw new Error('ตัวนำหน้า Ref. No ต้องเป็นตัวอักษรอังกฤษ 1–6 ตัว (เช่น CD)');
+  var o = { dist: dist, parts: parts, sign: sign, groups: groups, main: main, refPre: pre };
   if (JSON.stringify(o).length > 8500) throw new Error('การตั้งค่ายาวเกินไป');
   var before = lodCfg_().groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }).join();
   schedProp_('LOD_CFG', JSON.stringify(o));
   audit_([['Admin', 'ตั้งค่า List of Drawing', '', parts.map(function (p) { return p.title + ' ' + p.q.join('/'); }).join(' · ') + ' · กลุ่ม ' + main]]);
   var out = lodCfg_();
   out.regroup = before !== groups.filter(function (g) { return g.on; }).map(function (g) { return g.id; }).join();   // a sync is needed to load the other groups
+  out.refInfo = lodRefInfo_();
   return out;
 }
 
@@ -213,13 +221,20 @@ function lodSave(token, rec) { apiOnly_();
   });
   if (!files.length) throw new Error('ยังไม่ได้แนบแบบ');
   lodCfg_().parts.forEach(function (p) { if (p.req && !files.some(function (f) { return f.part === p.id; })) throw new Error('ต้องแนบ ' + (p.label || p.title)); });
-  var data = JSON.stringify({ v: V, rows: rows }), fj = JSON.stringify(files);
-  if (data.length > 45000 || fj.length > 45000) throw new Error('ข้อมูลยาวเกินไป');
-  var s = lodSheet_(), row = s.getLastRow() + 1, rg = s.getRange(row, 1, 1, LOD_HEAD.length), who = lodWho_();
-  try { rg.setNumberFormat('@'); } catch (e) {}
-  rg.setValues([[nowStr_(), who, base, V.serial, V.rev || '-', V.ref, data, fj, String(Math.round(Number(rec.pages) || 0))]]);
-  audit_([['Admin', 'ออก List of Drawing', base, 'Rev ' + (V.rev || '-') + ' · ' + files.length + ' ไฟล์ · ' + (Number(rec.pages) || 0) + ' หน้า']]);
-  return { hist: lodRows_(base, true).slice(0, 30), done: lodDone_() };
+  var fj = JSON.stringify(files);
+  if (JSON.stringify({ v: V, rows: rows }).length > 44900 || fj.length > 45000) throw new Error('ข้อมูลยาวเกินไป');
+  var who = lodWho_(), rev = V.rev || '-', pre = lodCfg_().refPre;
+  return withLock_(function () {
+    // Ref. No: saving the same Rev again keeps its number · a new Rev (or a number made VOID) takes the next one
+    var now = nowStr_(), R = dregRows_('LOD'), want = String(V.lref || '').trim().toUpperCase();
+    var cur = want ? R.filter(function (x) { return x.ref === want && x.project === base && x.rev === rev && x.st !== 'VOID'; })[0] : null;
+    V.lref = cur ? cur.ref : dregTake_('LOD', pre, { project: base, rev: rev, title: 'List of Drawing ' + V.serial, who: who, time: now }, R);
+    var s = lodSheet_(), row = s.getLastRow() + 1, rg = s.getRange(row, 1, 1, LOD_HEAD.length);
+    try { rg.setNumberFormat('@'); } catch (e) {}
+    rg.setValues([[now, who, base, V.serial, rev, V.ref, JSON.stringify({ v: V, rows: rows }), fj, String(Math.round(Number(rec.pages) || 0))]]);
+    audit_([['Admin', 'ออก List of Drawing', base, V.lref + ' · Rev ' + rev + ' · ' + files.length + ' ไฟล์ · ' + (Number(rec.pages) || 0) + ' หน้า' + (cur ? ' (เลขเดิม)' : '')]]);
+    return { hist: lodRows_(base, true).slice(0, 30), done: lodDone_(), lref: V.lref, reused: !!cur, ref: lodRefInfo_() };
+  });
 }
 function lodHist(token, base) { apiOnly_();
   requireAdmin_(token);
@@ -237,4 +252,60 @@ function lodP360_(out, B) {
     if (hit) { if (hit.label.indexOf(lab) < 0) hit.label += ' · ' + lab; } else ev.push({ date: date, label: lab, kind: 'lod', days: Math.round((t - t0) / 864e5) });
   });
   ev.sort(function (a, b) { return (bomDate_(a.date) || 0) - (bomDate_(b.date) || 0); });
+}
+
+// ── Ref. No register (DocReg.gs) ────────────────────────────────────
+function lodRefInfo_() {
+  try { var x = dregPeek_('LOD', lodCfg_().refPre); x.start = Number((dregStart_().LOD || {})[x.yy]) || 0; return x; } catch (e) { errLog_(e, 'lodRefInfo_'); return null; }
+}
+// numbers typed by hand in earlier issues (ListOfDrawing → data.v.lref) go into the new register once
+function lodRegSeed_(s) {
+  var seen = {}, add = [];
+  lodRows_('', true).reverse().forEach(function (x) {
+    var ref = String((x.data && x.data.v && x.data.v.lref) || '').trim().toUpperCase(), p = dregParse_(ref);
+    if (!p || seen[ref]) return;
+    seen[ref] = 1;
+    add.push([ref, p.yy, String(p.seq), 'LOD', x.project, x.rev || '-', 'List of Drawing ' + (x.serial || x.project), x.time, x.who, 'ISSUED', 'นำเข้าจากประวัติเดิม']);
+  });
+  dregAppend_(s, add);
+}
+// the register of one year (newest first) + the years there are + the next number
+function lodRefs(token, yy) { apiOnly_();
+  requireAdmin_(token);
+  var all = dregRows_('LOD'), info = lodRefInfo_(), Y = {};
+  all.forEach(function (x) { Y[x.yy] = 1; }); if (info) Y[info.yy] = 1;
+  yy = /^\d{2}$/.test(String(yy || '')) ? String(yy) : (info ? info.yy : dregYY_());
+  return { yy: yy, years: Object.keys(Y).sort().reverse(), rows: all.filter(function (x) { return x.yy === yy; }).sort(function (a, b) { return b.seq - a.seq; }), next: info };
+}
+function lodRefVoid(token, ref, why) { apiOnly_();
+  requireAdmin_(token);
+  ref = String(ref || '').trim().toUpperCase(); why = String(why || '').replace(/[\r\n\t]+/g, ' ').trim();
+  if (!why) throw new Error('ใส่เหตุผลที่ยกเลิกเลข');
+  if (why.length > 200) throw new Error('เหตุผลยาวเกิน 200 ตัวอักษร');
+  var who = lodWho_(), yy = withLock_(function () {
+    var x = dregRows_('LOD').filter(function (r) { return r.ref === ref; })[0];
+    if (!x) throw new Error('ไม่พบเลข ' + ref + ' ในทะเบียน');
+    if (x.st === 'VOID') throw new Error(ref + ' ถูกยกเลิกไปแล้ว');
+    var rg = dregSheet_().getRange(x.row, 10, 1, 2);
+    try { rg.setNumberFormat('@'); } catch (e) {}
+    rg.setValues([['VOID', 'ยกเลิก ' + nowStr_() + ' โดย ' + who + ' · ' + why + (x.note ? ' · ' + x.note : '')]]);
+    return x.yy;
+  });
+  audit_([['Admin', 'ยกเลิกเลขที่ List of Drawing', ref, why]]);
+  return lodRefs(token, yy);
+}
+function lodRefStart(token, n) { apiOnly_();
+  requireAdmin_(token);
+  n = Number(n);
+  if (!(n >= 1 && n <= 9999) || Math.round(n) !== n) throw new Error('เลขถัดไปต้องเป็น 1–9999');
+  var yy = withLock_(function () {
+    var nx = dregPeek_('LOD', lodCfg_().refPre);
+    if (n < nx.seq) throw new Error('เลขถัดไปตอนนี้คือ ' + nx.next + ' — ตั้งได้ตั้งแต่ ' + nx.seq + ' ขึ้นไป (ย้อนกลับไม่ได้ เพื่อไม่ให้เลขซ้ำ)');
+    var st = dregStart_(); st.LOD = st.LOD || {}; st.LOD[nx.yy] = n;
+    Object.keys(st.LOD).forEach(function (k) { if (k < nx.yy) delete st.LOD[k]; });   // only this year matters
+    schedProp_('DREG_START', JSON.stringify(st));
+    return nx.yy;
+  });
+  audit_([['Admin', 'ตั้งเลขถัดไป List of Drawing', '', dregFmt_(lodCfg_().refPre, n, yy)]]);
+  return lodRefs(token, yy);
 }

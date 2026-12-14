@@ -71,7 +71,7 @@ zqLodCfg=({d,onSaved})=>{const[c,setC]=Q.useState(()=>JSON.parse(JSON.stringify(
   const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":"ค่าเริ่มต้น "+l,value:c.sign[k]||"",onChange:e=>up(y=>{y.sign[k]=e.target.value})},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
   const mvP=(i,dl)=>up(y=>{const j=i+dl;if(j<0||j>=y.parts.length)return;[y.parts[i],y.parts[j]]=[y.parts[j],y.parts[i]]});
   const box=(t,sub,...k)=>zqE("div",{style:{border:"1px solid #f0ebe3",borderRadius:12,padding:".6rem .8rem",minWidth:0}},zqE("b",{style:{fontSize:13}},t),sub?zqE("small",{className:"zq-muted",style:{display:"block"}},sub):null,...k);
-  const save=()=>{setBusy(!0);setMsg(null);wl("lodSaveCfg",nl,{dist:c.dist.map(x=>({n:x.n})),parts:c.parts.map(p=>({...p,q:p.q.map(Number)})),sign:c.sign,groups:c.groups,main:c.main}).then(r=>{setBusy(!1);onSaved(r);setMsg({k:"ok",t:"✓ บันทึกแล้ว"+(r.regroup?" — เปลี่ยนกลุ่มแบบแล้ว กด ⟳ ซิงค์ฐานข้อมูลแบบ เพื่อโหลดกลุ่มใหม่":"")})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
+  const save=()=>{setBusy(!0);setMsg(null);wl("lodSaveCfg",nl,{dist:c.dist.map(x=>({n:x.n})),parts:c.parts.map(p=>({...p,q:p.q.map(Number)})),sign:c.sign,groups:c.groups,main:c.main,refPre:c.refPre}).then(r=>{setBusy(!1);onSaved(r);setMsg({k:"ok",t:"✓ บันทึกแล้ว"+(r.regroup?" — เปลี่ยนกลุ่มแบบแล้ว กด ⟳ ซิงค์ฐานข้อมูลแบบ เพื่อโหลดกลุ่มใหม่":"")})}).catch(e=>{setBusy(!1);setMsg({k:"err",t:zqTh(e&&e.message||e)})})};
   return zqE("details",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-cfg":"1"},zqE("summary",{style:{cursor:"pointer",fontWeight:600}},"⚙ ตั้งค่า List of Drawing (ค่าเริ่มต้น)"),
     zqE("div",{style:{display:"grid",gridTemplateColumns:"minmax(0,1fr)",gap:14,marginTop:12}},
       box("หน่วยงานที่รับเอกสาร (Distribution)","สูงสุด 8 หน่วยงาน · จำนวนชุดของแต่ละส่วนตั้งในตารางถัดไป",
@@ -91,6 +91,9 @@ zqLodCfg=({d,onSaved})=>{const[c,setC]=Q.useState(()=>JSON.parse(JSON.stringify(
         zqE("small",{className:"zq-muted",style:{display:"block",marginTop:4}},"ส่วนแรก = หัวเรื่องและ Ref. No. ของหน้า Cover · ประวัติที่บันทึกไว้แล้วยังดึงกลับมาได้ (ไฟล์ของส่วนที่ถูกลบจะไปอยู่ในส่วนสุดท้าย)")),
       box("ผู้ลงนาม (ใส่ชื่อให้อัตโนมัติ)","เลือกจากชื่อแสดงของบัญชี Admin · เว้นว่าง = เซ็นมือ",
         zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:6}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))),
+      box("Ref. No ของหน้า List of Drawing (รันอัตโนมัติ)","รูปแบบ ตัวนำหน้า-ลำดับ 4 หลัก/ปี ค.ศ. 2 หลัก เช่น CD-0001/26 = ฉบับที่ 1 ของปี 2026 · ขึ้นปีใหม่เริ่ม 0001 · เปลี่ยนตัวนำหน้าแล้วลำดับของปีนั้นยังต่อเนื่อง · ดู / ยกเลิกเลข ที่แท็บ 📒 ทะเบียนเลขที่",
+        zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64",marginTop:6,maxWidth:220}},"ตัวนำหน้า (อังกฤษ 1–6 ตัว)",inp("ตัวนำหน้า Ref. No",c.refPre==null?"CD":c.refPre,t=>up(y=>{y.refPre=t.toUpperCase().replace(/[^A-Z]/g,"").slice(0,6)}),120,{p:{maxLength:6,placeholder:"CD"}})),
+        zqE("small",{className:"zq-muted",style:{display:"block",marginTop:4}},"ตัวอย่าง: "+(c.refPre||"CD")+"-0001/"+String(new Date().getFullYear()).slice(2))),
       box("กลุ่มแบบในฐานข้อมูล (Dwg)","Category ที่ขึ้นต้นด้วยรหัสกลุ่ม = โปรเจกต์นั้นมี List of Drawing ของกลุ่มนั้นแล้ว · ติ๊ก \"เก็บ\" = ซิงค์เก็บไว้ดู · กลุ่มหลัก = ใช้นับว่าทำแล้ว / ยังไม่ทำ ในภาพรวม · เปลี่ยนกลุ่มแล้วต้องซิงค์ใหม่",
         zqE("table",{"data-lod-groups":"1",style:{fontSize:13,marginTop:6,borderCollapse:"collapse"}},zqE("thead",{},zqE("tr",{},["เก็บ","กลุ่มหลัก","รหัส","ชื่อ",""].map(th))),
           zqE("tbody",{},c.groups.map((g,i)=>zqE("tr",{key:i},td(0,zqE("input",{type:"checkbox","aria-label":"เก็บกลุ่ม "+g.id,checked:!!g.on||c.main===g.id,disabled:c.main===g.id,onChange:e=>up(y=>{y.groups[i].on=e.target.checked})})),
@@ -153,6 +156,38 @@ zqLodDbList=({d,rows})=>{const[g,setG]=Q.useState(d.cfg.main),G=[...new Set(rows
     zqE("div",{style:{overflowX:"auto",maxHeight:320,overflowY:"auto"}},zqE("table",{style:{fontSize:12,borderCollapse:"collapse",width:"100%"}},zqE("thead",{},zqE("tr",{},["Category","DWG No.","Rev","Title","Date"].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"3px 6px",color:"#6c6a64",fontWeight:500,position:"sticky",top:0,background:"#fff"}},h)))),
       zqE("tbody",{},R.map((r,i)=>zqE("tr",{key:i,style:{borderTop:"1px solid #f5f0e8"}},zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.cat),zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.dwg),zqE("td",{style:{padding:"3px 6px"}},r.rev||"-"),zqE("td",{style:{padding:"3px 6px"}},r.title),zqE("td",{style:{padding:"3px 6px",whiteSpace:"nowrap"}},r.date)))))),
     !R.length?zqE("small",{className:"zq-muted"},"ไม่มีแบบในกลุ่มนี้"):null)},
+/* 📒 register of the running Ref. No (sheet DocRegister): one year at a time, VOID with a reason, next number pushed forward, CSV */
+zqLodReg=({d,onRef})=>{const[yy,setYy]=Q.useState(d.ref&&d.ref.yy||""),[r,setR]=Q.useState(null),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[q,setQ]=Q.useState(""),[vo,setVo]=Q.useState(null),[why,setWhy]=Q.useState(""),[st,setSt]=Q.useState("");
+  const fail=e=>{setBusy("");setMsg({k:"err",t:zqTh(e&&e.message||e)})},got=(x,t)=>{setR(x);setBusy("");x.next&&onRef(x.next);t&&setMsg({k:"ok",t})};
+  Q.useEffect(()=>{setBusy("load");wl("lodRefs",nl,yy).then(x=>got(x)).catch(fail)},[yy]);
+  const voidIt=()=>{setBusy("void");setMsg(null);wl("lodRefVoid",nl,vo,why).then(x=>{setVo(null);setWhy("");got(x,"✓ ยกเลิกเลข "+vo+" แล้ว (เลขนี้จะไม่ถูกใช้ซ้ำ)")}).catch(fail)};
+  const start=()=>{setBusy("start");setMsg(null);wl("lodRefStart",nl,Number(st)).then(x=>{setSt("");got(x,"✓ เลขถัดไปคือ "+x.next.next)}).catch(fail)};
+  const R=r?r.rows.filter(x=>!q||(x.ref+" "+x.project+" "+x.who+" "+x.title).toUpperCase().indexOf(q.toUpperCase())>=0):[],N=r&&r.next;
+  const csv=()=>{const L=[["Ref. No","Issued","Project","Rev","Title","By","Status","Note"]].concat(R.map(x=>[x.ref,x.time,x.project,x.rev,x.title,x.who,x.st,x.note])).map(a=>a.map(c=>'"'+String(c==null?"":c).replace(/"/g,'""')+'"').join(",")).join("\r\n");
+    const u=URL.createObjectURL(new Blob(["\ufeff"+L],{type:"text/csv"})),a=document.createElement("a");a.href=u;a.download="DocRegister_ListOfDrawing_20"+r.yy+".csv";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4)};
+  const cell={padding:"6px 8px",verticalAlign:"top"};
+  return zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-reg":"1"},
+    zqE("h3",{className:"font-semibold text-base text-[#141413]"},"📒 ทะเบียนเลขที่เอกสาร · List of Drawing"),
+    N?zqE("p",{className:"text-sm",style:{margin:"6px 0 10px"}},"เลขถัดไป ",zqE("b",{"data-lod-next":"1"},N.next),zqE("span",{className:"zq-muted"}," · ปี 20"+N.yy+" ออกไปแล้ว "+N.used+" เลข · รูปแบบ "+N.pre+"-ลำดับ/ปี ขึ้นปีใหม่เริ่ม 0001 · เลขออกให้ตอนกด 💾 บันทึก เท่านั้น")):null,
+    zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}},(r?r.years:[]).map(y=>zqE("button",{key:y,type:"button",className:"zq-chip","aria-pressed":r.yy===y,style:r.yy===y?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setYy(y)},"ปี 20"+y)),
+      zqE("input",{className:"zq-em-in","aria-label":"ค้นหาในทะเบียน",placeholder:"ค้นหา เลขที่ / โปรเจกต์ / ผู้ออก",value:q,style:{width:220},onChange:e=>setQ(e.target.value)}),
+      zqE("button",{type:"button",className:"zq-chip",disabled:!R.length,onClick:csv,style:{marginLeft:"auto"}},"⬇ CSV")),
+    msg?zqE("div",{className:"zq-em-msg "+msg.k,role:msg.k==="err"?"alert":void 0,style:{marginBottom:8}},msg.t):null,
+    !r?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE("div",{style:{overflowX:"auto"}},zqE("table",{style:{width:"100%",fontSize:13,borderCollapse:"collapse",minWidth:680}},
+      zqE("thead",{},zqE("tr",{},["Ref. No","วันที่ออก","โปรเจกต์","Rev","ผู้ออก","สถานะ",""].map((h,i)=>zqE("th",{key:i,style:{textAlign:"left",padding:"6px 8px",color:"#6c6a64",fontWeight:500,borderBottom:"1px solid #e6dfd8"}},h)))),
+      zqE("tbody",{},R.map(x=>{const V=x.st==="VOID";return zqE(Q.Fragment,{key:x.row},zqE("tr",{"data-lod-ref":x.ref,style:{borderBottom:vo===x.ref?0:"1px solid #f0ebe3",opacity:V?.6:1}},
+        zqE("td",{style:{...cell,whiteSpace:"nowrap"}},zqE("b",{style:V?{textDecoration:"line-through"}:null},x.ref)),zqE("td",{style:{...cell,whiteSpace:"nowrap"}},x.time.split(" ")[0]),
+        zqE("td",{style:cell},x.project,x.title?zqE("div",{className:"zq-muted",style:{fontSize:11}},x.title):null),zqE("td",{style:cell},x.rev||"-"),zqE("td",{style:cell},x.who),
+        zqE("td",{style:cell},V?zqE("span",{style:{color:"#b91c1c"}},"ยกเลิก",zqE("div",{className:"zq-muted",style:{fontSize:11}},x.note)):zqE("span",{style:{color:"#065f46"}},"ออกแล้ว",x.note?zqE("div",{className:"zq-muted",style:{fontSize:11}},x.note):null)),
+        zqE("td",{style:{...cell,textAlign:"right"}},V?null:zqE("button",{type:"button",className:"zq-chip","aria-label":"ยกเลิกเลข "+x.ref,disabled:!!busy,onClick:()=>{setVo(vo===x.ref?null:x.ref);setWhy("")}},"ยกเลิกเลข"))),
+        vo===x.ref?zqE("tr",{style:{borderBottom:"1px solid #f0ebe3"}},zqE("td",{colSpan:7,style:{...cell,background:"#fdf6f6"}},zqE("div",{style:{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}},
+          zqE("span",{style:{fontSize:12}},"ยกเลิก "+x.ref+" — เลขนี้จะไม่ถูกใช้ซ้ำ (ฉบับใหม่ได้เลขถัดไป)"),zqE("input",{className:"zq-em-in","aria-label":"เหตุผลที่ยกเลิก "+x.ref,placeholder:"เหตุผล (จำเป็น)",value:why,maxLength:200,style:{flex:1,minWidth:180},onChange:e=>setWhy(e.target.value)}),
+          zqE("button",{type:"button",className:"zq-em-save",disabled:!why.trim()||!!busy,onClick:voidIt},busy==="void"?"กำลังยกเลิก...":"ยืนยันยกเลิก"),zqE("button",{type:"button",className:"zq-chip",onClick:()=>setVo(null)},"ไม่ยกเลิก")))):null)}))),
+      !R.length?zqE("p",{className:"zq-muted"},q?"ไม่พบตามคำค้น":"ยังไม่มีเลขที่ออกในปีนี้"):null),
+    zqE("details",{style:{marginTop:12,border:"1px solid #f0ebe3",borderRadius:12,padding:".5rem .75rem"}},zqE("summary",{style:{cursor:"pointer",fontSize:13,fontWeight:600}},"ตั้งเลขถัดไปของปีนี้ (ต่อจากทะเบียนกระดาษ / ระบบเดิม)"),
+      zqE("div",{style:{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap",marginTop:8}},zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"เลขถัดไป (ลำดับ)",zqE("input",{className:"zq-em-in",type:"number",min:N?N.seq:1,max:9999,"aria-label":"เลขถัดไปของปีนี้",value:st,placeholder:N?String(N.seq):"",style:{width:120},onChange:e=>setSt(e.target.value)})),
+        zqE("button",{type:"button",className:"zq-em-save",disabled:!st||!!busy,onClick:start},busy==="start"?"กำลังบันทึก...":"ตั้งเลขถัดไป"),
+        zqE("small",{className:"zq-muted"},"เลื่อนไปข้างหน้าได้อย่างเดียว (ย้อนกลับไม่ได้ เพื่อไม่ให้เลขซ้ำ) · มีผลเฉพาะปีนี้"))))},
 zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,setTab]=zqKeep("lod.tab","make"),[pj,setPj]=Q.useState(""),[v,setV]=Q.useState(null),[fl,setFl]=Q.useState({}),[rows,setRows]=Q.useState([]),[busy,setBusy]=Q.useState(""),[msg,setMsg]=Q.useState(null),[pv,setPv]=Q.useState(null),[hist,setHist]=Q.useState(null),[from,setFrom]=Q.useState(null),[db,setDb]=Q.useState(null);
   const load=()=>wl("lodInit",nl).then(setD).catch(e=>setErr(zqTh(e&&e.message||e)));
   Q.useEffect(()=>{load()},[]);
@@ -166,7 +201,7 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
     try{const F={},ids=cfg.parts.map(p=>p.id),last=ids[ids.length-1];let moved=0;
       for(const f of rec.files||[]){const r=await wl("lodFile",nl,f.id),x=await zqLodLoad(r.name||f.name,zqLodUnB64(r.b64),f.id),k=ids.indexOf(f.part)>=0?f.part:(moved++,last);x.part=k;(F[k]=F[k]||[]).push(x)}
       const V={...fresh(rec.project,{serial:rec.serial}),...(rec.data.v||{})};V.sign={...cfg.sign,...((rec.data.v||{}).sign||{})};
-      if(next){V.rev=zqLodNext(V.rev);V.date=zqLodToday();V.issue=zqLodToday()}
+      if(next){V.rev=zqLodNext(V.rev);V.date=zqLodToday();V.issue=zqLodToday();V.lref=""}
       setPj(rec.project);setV(V);setFl(F);setRows(zqLodRows(cfg,rec.project,F,rec.data.rows||[]));setFrom({rev:rec.rev,time:rec.time});
       setMsg({k:"ok",t:(next?"✓ ดึง Rev "+(rec.rev||"-")+" แล้ว — แทนที่ไฟล์ที่มี Rev ใหม่ แก้ Rev ของแถวนั้น แล้วกดบันทึก":"✓ ดึงข้อมูลแล้ว")+(moved?" · "+moved+" ไฟล์มาจากส่วนที่ถูกลบในตั้งค่า (ย้ายไปส่วนสุดท้าย)":"")})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const pick=(b,latest)=>{b=b||base;if(!d||!b)return;const P=d.projects.find(x=>x.base===b)||{base:b,serial:b,purchaser:"",customer:"",rating:""};
@@ -191,15 +226,18 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
   const badMsg=()=>"ใช้ได้เฉพาะภาษาอังกฤษ / ตัวเลข (ฟอนต์ใน PDF ไม่มีภาษาไทย): "+bad.join(", ");
   const check=()=>{if(bad.length){setMsg({k:"err",t:badMsg()});return!1}const miss=cfg.parts.filter(p=>p.req&&!(fl[p.id]||[]).length);if(miss.length){setMsg({k:"err",t:"ยังไม่ได้แนบ: "+miss.map(p=>p.label||p.title).join(", ")});return!1}if(!all().length){setMsg({k:"err",t:"ยังไม่ได้แนบแบบ"});return!1}return!0};
   const preview=()=>{if(bad.length){setMsg({k:"err",t:badMsg()});return}
-    try{const S=zqLodCanS(1.6),T=[];zqLodDraw(S,{...v,rows},cfg,T);window.__zqLodTxt=T;setPv(S.out.map(c=>c.toDataURL("image/png")));setMsg(null)}catch(e){setMsg({k:"err",t:"ดูตัวอย่างไม่ได้: "+(e&&e.message||e)})}};
-  /* save = keep new files in Drive → one history row → build + download */
+    try{const S=zqLodCanS(1.6),T=[];zqLodDraw(S,{...v,lref:v.lref||"DRAFT",rows},cfg,T);window.__zqLodTxt=T;setPv(S.out.map(c=>c.toDataURL("image/png")));setMsg(null)}catch(e){setMsg({k:"err",t:"ดูตัวอย่างไม่ได้: "+(e&&e.message||e)})}};
+  /* save = keep new files in Drive → one history row + the next Ref. No (server, under a lock) → build with that number + download
+     PDF only (not saved) → Ref. No "DRAFT" unless this Rev already has a number */
   const save=async keep=>{if(!check())return;setBusy(keep?"save":"pdf");setMsg(null);
-    try{const files=all();
-      if(keep){const todo=files.filter(f=>!f.drive);for(let i=0;i<todo.length;i++){const f=todo[i];setMsg({k:"ok",t:"เก็บไฟล์ใน Drive "+(i+1)+"/"+todo.length+": "+f.name});const r=await wl("lodUpload",nl,{base,name:f.name,b64:zqLodB64(f.bytes)});f.drive=r.id}}
-      const r=await build(v,rows,files);
-      if(keep){const res=await wl("lodSave",nl,{base,v,rows,files:files.map(f=>({id:f.drive,name:f.name,pages:f.pages,part:f.part})),pages:r.pages});setHist(res.hist);setD(x=>({...x,done:res.done}));
+    try{const files=all();let V={...v,lref:v.lref||"DRAFT"},res=null;
+      if(keep){const todo=files.filter(f=>!f.drive);for(let i=0;i<todo.length;i++){const f=todo[i];setMsg({k:"ok",t:"เก็บไฟล์ใน Drive "+(i+1)+"/"+todo.length+": "+f.name});const r=await wl("lodUpload",nl,{base,name:f.name,b64:zqLodB64(f.bytes)});f.drive=r.id}
+        setMsg({k:"ok",t:"กำลังบันทึกและออกเลขที่เอกสาร..."});
+        res=await wl("lodSave",nl,{base,v,rows,files:files.map(f=>({id:f.drive,name:f.name,pages:f.pages,part:f.part})),pages:nPages});V={...v,lref:res.lref};setV(x=>({...x,lref:res.lref}));
+        setHist(res.hist);setD(x=>({...x,done:res.done,ref:res.ref||x.ref}));
         setFl(F=>{const o={};Object.keys(F).forEach(k=>{o[k]=F[k].map(x=>{const y=files.find(f=>f.id===x.id);return y?{...x,drive:y.drive,old:!0}:x})});return o});setFrom({rev:v.rev,time:"เพิ่งบันทึก"})}
-      zqLodDl(r.bytes,fname(v));setMsg({k:"ok",t:"✓ สร้าง PDF แล้ว "+r.pages+" หน้า"+(keep?" · บันทึกประวัติ Rev "+(v.rev||"-")+" แล้ว":" (ไม่ได้บันทึกประวัติ)")})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
+      const r=await build(V,rows,files);
+      zqLodDl(r.bytes,fname(V));setMsg({k:"ok",t:"✓ สร้าง PDF แล้ว "+r.pages+" หน้า"+(keep?" · บันทึกประวัติ Rev "+(v.rev||"-")+" แล้ว · Ref. No "+res.lref+(res.reused?" (เลขเดิมของ Rev นี้)":""):" (ไม่ได้บันทึกประวัติ · Ref. No: "+V.lref+")")})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const redl=async rec=>{setBusy("load");setMsg({k:"ok",t:"กำลังดึงไฟล์จาก Drive..."});try{const F=[];for(const f of rec.files||[]){const x=await wl("lodFile",nl,f.id);F.push({bytes:zqLodUnB64(x.b64)})}
     const V={...rec.data.v,rows:void 0},r=await build(V,rec.data.rows||[],F);zqLodDl(r.bytes,fname(V));setMsg({k:"ok",t:"✓ ดาวน์โหลด Rev "+(rec.rev||"-")+" อีกครั้ง ("+r.pages+" หน้า)"})}catch(e){setMsg({k:"err",t:zqTh(e&&e.message||e)})}setBusy("")};
   const card=(n,t,...k)=>zqE("section",{className:"bg-white border border-[#e6dfd8] rounded-3xl p-4 sm:p-6 shadow-xs","data-lod-step":n},zqE("h3",{className:"font-semibold text-base text-[#141413]",style:{marginBottom:10}},n+". "+t),...k);
@@ -214,16 +252,16 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
     p.multi||!F.length?zqE("label",{className:"zq-chip",style:{cursor:"pointer",justifySelf:"start",opacity:busy==="file"?.5:1}},F.length?"＋ เพิ่มไฟล์ PDF":p.multi?"📎 เลือกไฟล์ PDF (เลือกได้หลายไฟล์)":"📎 เลือกไฟล์ PDF",
       zqE("input",{type:"file",multiple:!!p.multi,accept:"application/pdf,.pdf","aria-label":"แนบ ส่วนที่ "+(i+1),disabled:busy==="file",style:{display:"none"},onChange:e=>{add(e.target.files,p);e.target.value=""}})):null)};
   const sel=(k,l)=>zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},l,zqE("select",{className:"zq-em-in","aria-label":l,value:v.sign[k]||"",onChange:e=>setV(x=>({...x,sign:{...x.sign,[k]:e.target.value}}))},zqE("option",{value:""},"— เว้นว่าง (เซ็นมือ) —"),d.admins.map(n=>zqE("option",{key:n,value:n},n))));
-  const T=[["make","📝 ทำเอกสาร"],["over","📋 ภาพรวมโปรเจกต์ (ตารางการผลิต)"]],dis=!!busy,order=cfg?cfg.parts.filter(p=>(fl[p.id]||[]).length).map(p=>p.title+((fl[p.id]||[]).length>1?" ("+fl[p.id].length+" ไฟล์)":"")):[];
+  const T=[["make","📝 ทำเอกสาร"],["over","📋 ภาพรวมโปรเจกต์ (ตารางการผลิต)"],["reg","📒 ทะเบียนเลขที่"]],dis=!!busy,order=cfg?cfg.parts.filter(p=>(fl[p.id]||[]).length).map(p=>p.title+((fl[p.id]||[]).length>1?" ("+fl[p.id].length+" ไฟล์)":"")):[];
   return zqE("div",{className:"space-y-4 "+(tab==="over"?"max-w-6xl":"max-w-4xl"),"data-lod":"1"},
     zqE("div",{},zqE("h2",{className:"text-2xl font-semibold text-[#141413]"},"📑 List of Drawing"),zqE("p",{className:"text-sm text-[#6c6a64] mt-1"},"ทำหน้า Cover · Contents · List of Drawing แล้วรวมกับแบบที่แนบเป็น PDF ไฟล์เดียว (A4 แนวตั้ง · แบบที่แนบคงขนาดเดิม) · บันทึกประวัติแต่ละ Rev และเก็บไฟล์แบบไว้ใน Drive (โฟลเดอร์ ListOfDrawing) เพื่อทำ Rev ถัดไป · Admin เท่านั้น")),
     err?zqE("div",{className:"zq-em-msg err"},err):!d?zqE("p",{className:"zq-muted"},"กำลังโหลด..."):zqE(Q.Fragment,{},
     zqE("div",{role:"tablist",style:{display:"flex",gap:6,flexWrap:"wrap"}},T.map(([k,l])=>zqE("button",{key:k,type:"button",role:"tab","aria-selected":tab===k,className:"zq-chip",style:tab===k?{background:"#141413",color:"#fff",borderColor:"#141413"}:null,onClick:()=>setTab(k)},l))),
-    tab==="over"?zqE(zqLodOver,{d,onOpen:(b,latest)=>{setTab("make");pick(b,latest)},onSynced:load}):zqE(Q.Fragment,{},
+    tab==="reg"?zqE(zqLodReg,{d,onRef:n=>setD(x=>({...x,ref:n}))}):tab==="over"?zqE(zqLodOver,{d,onOpen:(b,latest)=>{setTab("make");pick(b,latest)},onSynced:load}):zqE(Q.Fragment,{},
     card(1,"เลือกโปรเจกต์ → หน้า Cover",zqE("div",{style:{display:"flex",gap:8,alignItems:"end",flexWrap:"wrap"}},zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"เลขโปรเจกต์",zqE("input",{className:"zq-em-in","aria-label":"เลขโปรเจกต์ List of Drawing",list:"zq-lod-pj",value:pj,placeholder:"PP1006D",style:{width:200},onChange:e=>setPj(e.target.value),onKeyDown:e=>{e.key==="Enter"&&pick()}}),zqE("datalist",{id:"zq-lod-pj"},d.projects.map(x=>zqE("option",{key:x.base,value:x.base},x.serial+" · "+(x.customer||x.purchaser))))),
         zqE("button",{type:"button",className:"zq-em-save",disabled:!base||dis,onClick:()=>pick()},v?"↻ เริ่มใหม่":"ใช้โปรเจกต์นี้"),from?zqE("small",{className:"zq-muted"},"แก้จาก Rev "+(from.rev||"-")+" ("+from.time+")"):null),
       hist&&hist.length?zqE("div",{"data-lod-hist":"1",style:{marginTop:12,border:"1px solid #f0ebe3",borderRadius:12,padding:".5rem .75rem"}},zqE("b",{style:{fontSize:13}},"🕘 ประวัติ List of Drawing ของ "+base),
-        hist.map(h=>zqE("div",{key:h.row,style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:13,padding:"5px 0",borderTop:"1px solid #f5f0e8"}},zqE("b",{},"Rev "+(h.rev||"-")),zqE("span",{className:"zq-muted",style:{flex:1}},h.time+" · "+h.who+" · "+(h.files||[]).length+" ไฟล์ · "+h.pages+" หน้า"),
+        hist.map(h=>zqE("div",{key:h.row,style:{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:13,padding:"5px 0",borderTop:"1px solid #f5f0e8"}},zqE("b",{},"Rev "+(h.rev||"-")),zqE("span",{className:"zq-muted",style:{flex:1}},(h.data&&h.data.v&&h.data.v.lref?h.data.v.lref+" · ":"")+h.time+" · "+h.who+" · "+(h.files||[]).length+" ไฟล์ · "+h.pages+" หน้า"),
           zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"Rev ใหม่จาก Rev "+(h.rev||"-")+" "+h.row,onClick:()=>loadRec(h,!0)},"↻ ทำ Rev ใหม่จากฉบับนี้"),zqE("button",{type:"button",className:"zq-chip",disabled:dis,"aria-label":"ดาวน์โหลด Rev "+(h.rev||"-")+" "+h.row,onClick:()=>redl(h)},"📄 ดาวน์โหลดอีกครั้ง")))):hist?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:8}},"ยังไม่เคยออก List of Drawing ของโปรเจกต์นี้จากหน้านี้"):null,
       db&&db.length?zqE(zqLodDbList,{d,rows:db}):db?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:6}},"ไม่พบโปรเจกต์นี้ในฐานข้อมูล Dwg (กลุ่มที่เก็บ)"):null,
       v?zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))",gap:10,marginTop:12}},zqLodIn("Ref. No.",v.ref,sv("ref")),zqLodIn("Rev. No.",v.rev,sv("rev")),zqLodIn("Serial No.",v.serial,sv("serial")),zqLodIn("Date",v.date,sv("date")),
@@ -240,7 +278,7 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
           zqE("td",{style:{padding:"3px 6px",fontWeight:600}},r.dist.reduce((a,q)=>a+(Number(q)||0),0)))})))),
       !rows.length?zqE("small",{className:"zq-muted"},"แถวจะขึ้นเมื่อแนบแบบในข้อ 2"):null,
       from?zqE("small",{className:"zq-muted",style:{display:"block",marginTop:6}},"แบบไหนมี Rev ใหม่ → แก้ช่อง Rev ของแถวนั้น (Rev. No. ที่หน้า Cover ขึ้นให้แล้ว)"):null,
-      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:12}},zqLodIn("Project",v.project,sv("project")),zqLodIn("Date of issue",v.issue,sv("issue")),zqLodIn("Ref. No (List of Drawing)",v.lref,sv("lref")),
+      zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:12}},zqLodIn("Project",v.project,sv("project")),zqLodIn("Date of issue",v.issue,sv("issue")),zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"Ref. No (List of Drawing) · รันอัตโนมัติ",zqE("input",{className:"zq-em-in",readOnly:!0,"data-lod-lref":"1","aria-label":"Ref. No (List of Drawing)",title:"ออกให้อัตโนมัติตอนกด 💾 บันทึก · PDF ที่ไม่บันทึกจะเป็น DRAFT",value:v.lref||(d.ref&&d.ref.next?d.ref.next+" (ได้ตอนบันทึก)":"ได้ตอนบันทึก"),style:{fontSize:13,background:"#f5f0e8",fontWeight:v.lref?600:400,color:v.lref?"#141413":"#6c6a64"}})),
         zqE("label",{style:{display:"grid",gap:3,fontSize:12,color:"#6c6a64"}},"Drawing of",zqE("input",{className:"zq-em-in",value:cfg.drawingOf,readOnly:!0,style:{fontSize:13,background:"#f5f0e8"}}))),
       zqE("div",{style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginTop:10}},sel("approved","Approved by"),sel("checked","Checked by"),sel("designed","Designed by"))):null,
     v?card(4,"สร้าง PDF",zqE("p",{className:"zq-muted",style:{marginTop:0}},"ลำดับ: Cover → Contents → List of Drawing"+(order.length?" → "+order.join(" → "):"")+" · รวม "+nPages+" หน้า · Rev "+(v.rev||"-")),
@@ -249,4 +287,4 @@ zqLodPage=()=>{const[d,setD]=Q.useState(null),[err,setErr]=Q.useState(""),[tab,s
         zqE("button",{type:"button",className:"zq-chip",disabled:dis,onClick:()=>save(!1)},busy==="pdf"?"กำลังรวม PDF...":"📄 สร้าง PDF อย่างเดียว (ไม่บันทึก)")),
       msg?zqE("div",{className:"zq-em-msg "+msg.k,role:msg.k==="err"?"alert":void 0,style:{marginTop:10}},msg.t):null,
       pv?zqE("div",{"data-lod-preview":"1",style:{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(240px,1fr))",gap:10,marginTop:12}},pv.map((u,i)=>zqE("img",{key:i,src:u,alt:["Cover","Contents","List of Drawing"][i],style:{width:"100%",border:"1px solid #e6dfd8",borderRadius:8,background:"#fff",boxShadow:"0 1px 3px rgba(0,0,0,.08)"}}))):null):msg?zqE("div",{className:"zq-em-msg "+msg.k},msg.t):null,
-    zqE(zqLodCfg,{key:JSON.stringify(cfg),d,onSaved:c=>setD(x=>({...x,cfg:c}))}))))};
+    zqE(zqLodCfg,{key:JSON.stringify(cfg),d,onSaved:({refInfo,...c})=>setD(x=>({...x,cfg:c,ref:refInfo||x.ref}))}))))};

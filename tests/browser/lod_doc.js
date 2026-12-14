@@ -24,9 +24,12 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
     const dd = n => { const x = new Date(Date.now() + n * 864e5), q = v => String(v).padStart(2, '0'); return q(x.getDate()) + '/' + q(x.getMonth() + 1) + '/' + x.getFullYear(); };
     const DB = { PP1006D: [{ id: 5, grp: 'E04', cat: 'E04-02-01', dwg: 'CD-PP1006D-4S', rev: 'B', title: 'CONTROL SCHEMATIC DIAGRAM', date: '12/11/2024' }, { id: 6, grp: 'E04', cat: 'E04-02-04', dwg: 'CD-PP1006D-4M', rev: '', title: 'WIRING DIAGRAM', date: '' }] };
     const dwg = { has: true, n: 2, last: { time: '11/12/2026 08:00:00', ok: true, msg: 'อัปเดต 8 แบบ' }, sum: { PP1006D: { g: { E04: [2, '12/11/2024', 6] }, s: ['CD-PP1006D-4S', 'B'] }, PP2000A: { g: { E04: [6, '01/10/2026', 9], E01: [3, '', 2] }, s: ['CD-PP2000A-4S', '-'] } } };
-    const H = [], FS = {}; let nid = 0;
+    const H = [], FS = {}; let nid = 0, start = 0;
+    const REG = [1, 2, 3, 4].map(n => ({ row: n + 1, ref: 'CD-000' + n + '/26', yy: '26', seq: n, type: 'LOD', project: 'PP0999A', rev: '-', title: 'List of Drawing PP0999A01', time: '0' + n + '/12/2026 08:00:00', who: 'A.Admin', st: 'ISSUED', note: n === 1 ? 'นำเข้าจากประวัติเดิม' : '' }));
+    const info = () => { const mx = Math.max(0, ...REG.filter(x => x.yy === '26').map(x => x.seq)), seq = Math.max(mx + 1, start); return { yy: '26', seq, next: 'CD-' + String(seq).padStart(4, '0') + '/26', used: REG.length, pre: 'CD', start }; };
+    const refs = yy => ({ yy: yy || '26', years: ['26', '25'], rows: REG.filter(x => x.yy === (yy || '26')).slice().sort((a, b) => b.seq - a.seq), next: info() });
     const done = () => { const m = {}; H.forEach(x => { const d = m[x.project]; if (!d) m[x.project] = { n: 1, rev: x.rev, time: x.time, who: x.who }; else d.n++; }); return m; };
-    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], done: done(), dwg, projects: [{ base: 'PP3000C', serial: 'PP3000C01', units: 1, purchaser: 'Example Buyer', customer: 'Example Utility', rating: '20MVA 33/11kV', delivery: dd(10), owner: 'Somchai' },{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV', delivery: '20/01/2099', owner: 'Anan' },
+    const init = () => ({ cfg, admins: ['A.Admin', 'C.Admin'], done: done(), dwg, ref: info(), projects: [{ base: 'PP3000C', serial: 'PP3000C01', units: 1, purchaser: 'Example Buyer', customer: 'Example Utility', rating: '20MVA 33/11kV', delivery: dd(10), owner: 'Somchai' },{ base: 'PP1006D', serial: 'PP1006D01-04', units: 4, purchaser: 'VISAYAN ELECTRIC CO.,INC.', customer: 'VISAYAN ELECTRIC(VECO)', rating: '50/66MVA 67/23kV', delivery: '20/01/2099', owner: 'Anan' },
       { base: 'PP2000A', serial: 'PP2000A01', units: 1, purchaser: 'Example Co.', customer: 'Example Grid', rating: '30MVA 115/22kV', delivery: '05/01/2099', owner: '' }] });
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {}, bad = () => {};
@@ -43,7 +46,13 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (fn === 'lodHist') return later(ok, H.filter(x => x.project === a[0]));
           if (fn === 'lodUpload') { const id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; return later(ok, { id, name: a[0].name }); }
           if (fn === 'lodFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์ใน Drive'));
-          if (fn === 'lodSave') { const r = a[0]; H.unshift({ row: H.length + 2, time: '11/12/2026 1' + H.length + ':00:00', who: 'A.Admin', project: r.base, serial: r.v.serial, rev: r.v.rev, files: r.files, pages: r.pages, data: { v: r.v, rows: r.rows } }); return later(ok, { hist: H.filter(x => x.project === r.base), done: done() }); }
+          if (fn === 'lodRefs') return later(ok, refs(a[0]));
+          if (fn === 'lodRefVoid') { const x = REG.find(y => y.ref === a[0]); x.st = 'VOID'; x.note = 'ยกเลิก 11/12/2026 โดย A.Admin · ' + a[1]; return later(ok, refs('26')); }
+          if (fn === 'lodRefStart') { if (a[0] < info().seq) return later(bad, new Error('ย้อนกลับไม่ได้')); start = a[0]; return later(ok, refs('26')); }
+          if (fn === 'lodSave') { const r = a[0], cur = REG.find(x => x.ref === r.v.lref && x.project === r.base && x.rev === r.v.rev && x.st !== 'VOID');
+            if (!cur) { const nx = info(); REG.push({ row: REG.length + 2, ref: nx.next, yy: '26', seq: nx.seq, type: 'LOD', project: r.base, rev: r.v.rev, title: 'List of Drawing ' + r.v.serial, time: '11/12/2026 10:00:00', who: 'A.Admin', st: 'ISSUED', note: '' }); }
+            const v2 = { ...r.v, lref: cur ? cur.ref : REG[REG.length - 1].ref };
+            H.unshift({ row: H.length + 2, time: '11/12/2026 1' + H.length + ':00:00', who: 'A.Admin', project: r.base, serial: v2.serial, rev: v2.rev, files: r.files, pages: r.pages, data: { v: v2, rows: r.rows } }); return later(ok, { hist: H.filter(x => x.project === r.base), done: done(), lref: v2.lref, reused: !!cur, ref: info() }); }
           return inner.api(t, fn, a0);
         } };
       return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
@@ -62,6 +71,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.locator('button', { hasText: 'ใช้โปรเจกต์นี้' }).click(); await p.waitForTimeout(300);
   const val = l => p.locator(`[data-lod-step="1"] input[aria-label="${l}"]`).inputValue();
   check('cover: Ref. No. CD-PP1006D-4S, serial, rating, purchaser, customer from the schedule', await val('Ref. No.') === 'CD-PP1006D-4S' && await val('Serial No.') === 'PP1006D01-04' && await val('Rating') === '50/66MVA 67/23kV' && await val('ผู้ซื้อ (Purchaser)') === 'VISAYAN ELECTRIC CO.,INC.' && await val('ลูกค้า (Customer)') === 'VISAYAN ELECTRIC(VECO)' && /^\d\d\/\d\d\/\d{4}$/.test(await val('Date')));
+  const lref = () => p.locator('input[data-lod-lref]');
+  check('Ref. No (List of Drawing): read only, shows the next number until saved', await lref().getAttribute('readonly') !== null && await lref().inputValue() === 'CD-0005/26 (ได้ตอนบันทึก)', await lref().inputValue());
   check('no row before any file is attached', await p.locator('[data-lod-rows] tbody tr').count() === 0);
   check('2 parts from the settings (schematic: 1 file, required · wiring: many files)', await p.locator('[data-lod-part]').count() === 2 && /ส่วนที่ 1 · Schematic[\s\S]*1 ไฟล์[\s\S]*ต้องแนบ[\s\S]*ส่วนที่ 2 · Wiring[\s\S]*กี่ไฟล์ก็ได้/.test(await p.locator('[data-lod-step="2"]').innerText()));
   await p.waitForTimeout(300);
@@ -96,6 +107,7 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('list of drawing: rows numbered 1, 2 before their titles', L3[L3.indexOf('CONTROL SCHEMATIC DIAGRAM') - 1] === '1' && L3[L3.indexOf('WIRING DIAGRAM') - 1] === '2', L3);
   check('summary total 10 copies', T.indexOf('10') >= 0, T);
   check('blank signers stay blank (sign by hand)', T.indexOf('C.Admin') < 0);
+  check('preview before saving: Ref. No DRAFT (the number is given only when saved)', T.indexOf('Ref. No: DRAFT') >= 0, T.filter(x => /Ref/.test(x)));
   check('no history yet', /ยังไม่เคยออก/.test(await p.locator('[data-lod-step="1"]').innerText()));
   const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'บันทึก Rev - + สร้าง PDF รวม' }).click()]);
   fs.copyFileSync(await dl.path(), OUT + 'lod_doc.pdf'); const out = await PL.PDFDocument.load(fs.readFileSync(await dl.path())), sz = out.getPages().map(x => x.getSize()).map(s => Math.round(s.width) + 'x' + Math.round(s.height));
@@ -106,10 +118,12 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const calls = await p.evaluate(() => window.__lod.map(x => x[0]));
   const sv1 = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').pop());
   check('save: 3 files kept in Drive, then one history row (Rev -, file ids, 7 pages)', calls.filter(x => x === 'lodUpload').length === 3 && sv1 && sv1[1][0].v.rev === '-' && sv1[1][0].files.length === 3 && sv1[1][0].files.every(f => /^DRIVEFILE/.test(f.id)) && sv1[1][0].files[0].part === 'sch' && sv1[1][0].pages === 7, sv1 && sv1[1][0].files);
+  check('saved: Ref. No CD-0005/26 given by the server, printed on the List of Drawing page, shown in the field + message + history', await lref().inputValue() === 'CD-0005/26' && (await p.evaluate(() => window.__zqLodTxt)).indexOf('Ref. No: CD-0005/26') >= 0 && /Ref\. No CD-0005\/26/.test(await p.locator('[data-lod-step="4"]').innerText()) && /CD-0005\/26/.test(await p.locator('[data-lod-hist]').innerText()) && sv1[1][0].v.lref === '', await lref().inputValue());
   check('history shows Rev -, files marked as kept', /Rev -/.test(await p.locator('[data-lod-hist]').innerText()) && await p.locator('[data-lod-step="2"]', { hasText: 'จาก Rev ก่อน' }).count() === 1);
   // new Rev from the saved one: files come back from Drive, replace one, save again
   await p.locator('button', { hasText: 'ทำ Rev ใหม่จากฉบับนี้' }).click(); await p.waitForTimeout(1500);
   check('new Rev: cover Rev - → A, 3 files back from Drive', await val('Rev. No.') === 'A' && (await p.locator('[data-lod-step="2"] li').count()) === 3 && /แก้จาก Rev -/.test(await p.locator('[data-lod-step="1"]').innerText()));
+  check('new Rev: Ref. No cleared → the next number comes at saving', await lref().inputValue() === 'CD-0006/26 (ได้ตอนบันทึก)', await lref().inputValue());
   await p.locator('input[aria-label="แทนที่ LCC.pdf"]').setInputFiles({ name: 'LCC_revA.pdf', mimeType: 'application/pdf', buffer: W3 }); await p.waitForTimeout(500);
   const st3 = await p.locator('[data-lod-step="2"]').innerText();
   check('replace: LCC → LCC_revA (new), others still from the last Rev', /LCC_revA\.pdf[\s\S]*ใหม่/.test(st3) && !/📄 LCC\.pdf/.test(st3) && /RCC\.pdf/.test(st3), st3);
@@ -127,15 +141,40 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const nSave = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').length);
   await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'สร้าง PDF อย่างเดียว' }).click()]); await p.waitForTimeout(300);
   check('PDF only: no history row', await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').length) === nSave);
+  check('PDF only of a Rev already saved: its own number (CD-0006/26), not DRAFT', (await p.evaluate(() => window.__zqLodTxt)).indexOf('Ref. No: CD-0006/26') >= 0);
+  await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('button', { hasText: 'บันทึก Rev A + สร้าง PDF รวม' }).click()]); await p.waitForTimeout(300);
+  const sv3 = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSave').pop());
+  check('saving the same Rev again sends its number → kept (เลขเดิม)', sv3[1][0].v.lref === 'CD-0006/26' && await lref().inputValue() === 'CD-0006/26' && /เลขเดิม/.test(await p.locator('[data-lod-step="4"]').innerText()));
   await p.locator('input[aria-label="แนบ ส่วนที่ 2"]').setInputFiles({ name: 'bad.pdf', mimeType: 'application/pdf', buffer: Buffer.from('not a pdf') }); await p.waitForTimeout(400);
   check('broken / locked PDF → message, file not added', /bad\.pdf: เปิดไม่ได้/.test(await p.locator('[data-lod]').innerText()) && !/📄 bad\.pdf/.test(await p.locator('[data-lod-step="2"]').innerText()));
   await p.locator('button[aria-label="ลบ RCC.pdf"]').click(); await p.locator('button[aria-label="ลบ LCC_revA.pdf"]').click(); await p.waitForTimeout(200);
   check('no wiring files → back to one row', await p.locator('[data-lod-rows] tbody tr').count() === 1);
   await p.screenshot({ path: OUT + 'lod_doc.png', fullPage: true });
+  // register of the running numbers
+  await p.locator('[role=tab]', { hasText: 'ทะเบียนเลขที่' }).click(); await p.waitForTimeout(400);
+  const rg = await p.locator('[data-lod-reg]').innerText(), refsT = await p.locator('tr[data-lod-ref]').evaluateAll(L => L.map(x => x.dataset.lodRef));
+  check('register: this year newest first, next number, the year chips', refsT.join() === 'CD-0006/26,CD-0005/26,CD-0004/26,CD-0003/26,CD-0002/26,CD-0001/26' && await p.locator('[data-lod-next]').innerText() === 'CD-0007/26' && /ปี 2026/.test(rg) && /ปี 2025/.test(rg) && /นำเข้าจากประวัติเดิม/.test(rg), [refsT, rg]);
+  await p.locator('button[aria-label="ยกเลิกเลข CD-0006/26"]').click();
+  const conf = p.locator('button', { hasText: 'ยืนยันยกเลิก' });
+  check('void: a reason is needed', await conf.isDisabled());
+  await p.locator('input[aria-label="เหตุผลที่ยกเลิก CD-0006/26"]').fill('wrong drawing attached'); await conf.click(); await p.waitForTimeout(300);
+  const vr = await p.locator('tr[data-lod-ref="CD-0006/26"]').innerText(), vc = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodRefVoid').pop());
+  check('void: sent with the reason, row shows ยกเลิก + reason, crossed out, next number unchanged', vc[1][0] === 'CD-0006/26' && vc[1][1] === 'wrong drawing attached' && /ยกเลิก[\s\S]*wrong drawing attached/.test(vr) && await p.locator('tr[data-lod-ref="CD-0006/26"] b').evaluate(e => getComputedStyle(e).textDecorationLine) === 'line-through' && await p.locator('[data-lod-next]').innerText() === 'CD-0007/26' && await p.locator('button[aria-label="ยกเลิกเลข CD-0006/26"]').count() === 0, vr);
+  await p.locator('[data-lod-reg] summary').click();
+  await p.locator('input[aria-label="เลขถัดไปของปีนี้"]').fill('3'); await p.locator('button', { hasText: 'ตั้งเลขถัดไป' }).click(); await p.waitForTimeout(300);
+  check('start number: going back refused with a message', /ย้อนกลับไม่ได้/.test(await p.locator('[data-lod-reg] [role=alert]').innerText()));
+  await p.locator('input[aria-label="เลขถัดไปของปีนี้"]').fill('120'); await p.locator('button', { hasText: 'ตั้งเลขถัดไป' }).click(); await p.waitForTimeout(300);
+  check('start number: next becomes CD-0120/26 (also in the make tab)', await p.locator('[data-lod-next]').innerText() === 'CD-0120/26');
+  await p.locator('input[aria-label="ค้นหาในทะเบียน"]').fill('pp0999');
+  check('register search', await p.locator('tr[data-lod-ref]').count() === 4);
+  const [csv] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }), p.locator('[data-lod-reg] button', { hasText: 'CSV' }).click()]);
+  const csvT = fs.readFileSync(await csv.path(), 'utf8');
+  check('CSV of what is shown (BOM for Excel, header + 4 rows)', csv.suggestedFilename() === 'DocRegister_ListOfDrawing_2026.csv' && csvT.charCodeAt(0) === 0xfeff && csvT.split('\r\n').length === 5 && /"Ref\. No","Issued"/.test(csvT), csvT.slice(0, 200));
+  await p.locator('[data-lod-reg]').screenshot({ path: OUT + 'lod_reg.png' });
   // overview: projects from the schedule with their List of Drawing state
   await p.locator('[role=tab]', { hasText: 'ภาพรวมโปรเจกต์' }).click(); await p.waitForTimeout(300);
   const o1 = await p.locator('tr[data-lod-proj="PP1006D"]').innerText(), o2 = await p.locator('tr[data-lod-proj="PP2000A"]').innerText(), o3 = await p.locator('tr[data-lod-proj="PP3000C"]').innerText();
-  check('overview: Dwg database (E04 count + schematic Rev) and the issues made here (Rev A, 2 times)', /✓ 2 แบบ · 4S Rev B/.test(o1) && /Rev A/.test(o1) && /ออก 2 ครั้ง/.test(o1), o1);
+  check('overview: Dwg database (E04 count + schematic Rev) and the issues made here (Rev A, 2 times)', /✓ 2 แบบ · 4S Rev B/.test(o1) && /Rev A/.test(o1) && /ออก 3 ครั้ง/.test(o1), o1);
   check('overview: in the database only → done, other kept groups as chips', /✓ 6 แบบ · 4S Rev -/.test(o2) && /E01 ✓3/.test(o2) && /05\/01\/2099/.test(o2) && await p.locator('button[aria-label="ทำ PP2000A"]').getAttribute('class') === 'zq-chip', o2);
   check('overview: nothing anywhere → "ยังไม่มี", red when delivery is within 30 days', /ยังไม่มี/.test(o3) && /อีก 10 วัน/.test(o3) && await p.locator('tr[data-lod-proj="PP3000C"] [data-lod-db] span').evaluate(e => getComputedStyle(e).color) === 'rgb(185, 28, 28)', o3);
   check('overview: Dwg sync card on the tab', await p.locator('[data-lod-over]').count() === 1 && await p.locator('[data-lod-dwgsync]').count() === 1 && /ซิงค์ฐานข้อมูลแบบ/.test(await p.locator('[data-lod-dwgsync]').innerText()));
@@ -182,10 +221,13 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.locator('button[aria-label="เลื่อนขึ้น ส่วนที่ 3"]').click();
   await p.locator('input[aria-label="เก็บกลุ่ม E02"]').check();
   await p.locator('select[aria-label="ค่าเริ่มต้น Checked by"]').selectOption('C.Admin');
+  await p.locator('input[aria-label="ตัวนำหน้า Ref. No"]').fill('cd-x9');
+  check('prefix field keeps English capitals only', await p.locator('input[aria-label="ตัวนำหน้า Ref. No"]').inputValue() === 'CDX');
+  await p.locator('input[aria-label="ตัวนำหน้า Ref. No"]').fill('CD');
   await p.locator('[data-lod-cfg]').screenshot({ path: OUT + 'lod_cfg.png' });
   await p.locator('[data-lod-cfg] button', { hasText: 'บันทึกค่าเริ่มต้น' }).click(); await p.waitForTimeout(400);
   const sv = await p.evaluate(() => window.__lod.filter(x => x[0] === 'lodSaveCfg').pop()), sp = sv && sv[1][0];
-  check('settings saved: new department + copies, 3 parts in the new order, group E02 kept, default signer', sp && sp.dist.length === 6 && sp.dist[5].n === 'cPE' && sp.parts.map(x => x.title).join() === 'CONTROL SCHEMATIC DIAGRAM,NAME PLATE LIST,WIRING DIAGRAM' && sp.parts[0].q[5] === 1 && sp.parts[1].q.join() === '0,0,0,0,2,0' && sp.parts[1].multi && !sp.parts[1].req && sp.parts[1].label === 'Nameplate (แผ่นป้าย)' && sp.groups[1].on && sp.sign.checked === 'C.Admin', sp);
+  check('settings saved: new department + copies, 3 parts in the new order, group E02 kept, default signer', sp && sp.dist.length === 6 && sp.dist[5].n === 'cPE' && sp.parts.map(x => x.title).join() === 'CONTROL SCHEMATIC DIAGRAM,NAME PLATE LIST,WIRING DIAGRAM' && sp.parts[0].q[5] === 1 && sp.parts[1].q.join() === '0,0,0,0,2,0' && sp.parts[1].multi && !sp.parts[1].req && sp.parts[1].label === 'Nameplate (แผ่นป้าย)' && sp.groups[1].on && sp.sign.checked === 'C.Admin' && sp.refPre === 'CD', sp);
   await p.waitForTimeout(300);
   const st5 = await p.locator('[data-lod-step="2"]').innerText();
   check('attach card follows the settings: 3 parts, Nameplate 2nd', await p.locator('[data-lod-part]').count() === 3 && /ส่วนที่ 2 · Nameplate \(แผ่นป้าย\)/.test(st5), st5);
