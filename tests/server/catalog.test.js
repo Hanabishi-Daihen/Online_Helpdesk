@@ -122,21 +122,15 @@ T('BOM: unknown project refused',/ไม่พบ/.test(err(()=>ctx.catBom('t','
 // ── export ──
 const order=[id('MY4N-GS'),id('SC'),id('PKZM0'),id('SW03')];
 R=ctx.catSave('t',{id:id('PKZM0'),desc:'Motor circuit breaker',type:'PKZM0',manuf:'EATON',country:'SERBIA/ROMANIA',fileFrom:id('SC')});
-// folder: copies first (each copy's link comes back), then the browser sends 00 Content.pdf with clickable rows
-const ex=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order});
-const dir=Object.values(folders).find(f=>/^Catalog PP1002B 20261212_0900$/.test(f.name)),inDir=()=>Object.values(files).filter(f=>f.parent===(dir&&dir.id)&&!f.trashed).map(f=>f.name).sort();
-T('folder: DeviceCatalog/Export/Catalog PP1002B <time>',dir&&folders[dir.parent].name==='Export'&&ex.url===dir.getUrl()&&ex.folderId===dir.id,ex);
-T('folder: "NN Description_Type_Maker.pdf", a shared PDF copied once',inDir().join('|')==='01 Auxiliary relay_MY4N-GS_OMRON.pdf|02 Magnetic contactor_SC_FUJI ELECTRIC.pdf|04 Magnetic contactor_SW03_FUJI ELECTRIC.pdf'&&ex.count===3,inDir());
-T('folder: link of each copy per library row (shared PDF → same link), missing listed',/^https:\/\/drive\/file\//.test(ex.files[id('MY4N-GS')].url)&&ex.files[id('PKZM0')].url===ex.files[id('SC')].url&&ex.files[id('SC')].name==='02 Magnetic contactor_SC_FUJI ELECTRIC.pdf'&&!ex.missing.length,ex.files);
-let ec=ctx.catExportContent('t',{folder:ex.folderId,content:PDF('content')});ctx.catExportContent('t',{folder:ex.folderId,content:PDF('content2')});
-T('Content page added to the folder (sent again → replaced)',ec.ok&&inDir().join('|').indexOf('00 Content.pdf|01 ')===0&&inDir().filter(n=>n==='00 Content.pdf').length===1,inDir());
-T('Content page: only into a Catalog folder, valid PDF size',/ไม่ใช่ Catalog/.test(err(()=>ctx.catExportContent('t',{folder:TOP.id,content:PDF('c')})))&&/Content/.test(err(()=>ctx.catExportContent('t',{folder:ex.folderId,content:''}))));
-T('export logged (sheet CatalogLog) + audit',book.CatalogLog.rows.length===2&&book.CatalogLog.rows[1][2]==='PP1002B'&&book.CatalogLog.rows[1][3]==='folder'&&ex.log.length===1&&aud.some(a=>a[1]==='สร้าง Catalog (โฟลเดอร์)'));
+// the "folder in Drive" export was removed: ZIP / PDF only (an old page asking for a folder is told to reload)
+T('folder export refused (removed), no mode refused too',/ยกเลิกแล้ว/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order})))&&/ยกเลิกแล้ว/.test(err(()=>ctx.catExport('t',{project:'PP1002B',rows:order})))&&!Object.values(folders).some(f=>/^Catalog /.test(f.name)));
+T('catExportContent gone',typeof ctx.catExportContent==='undefined'&&!ctx.API_FNS.catExportContent);
+// two Catalog folders made by an earlier version (still listed / removable at "Drive space")
+const mkOld=st=>{const d=ctx.catSub_('Export').createFolder('Catalog PP1002B '+st);d.createFile({name:'00 Content.pdf',bytes:[1]});d.createFile({name:'01 Relay.pdf',bytes:[1,2]});ctx.catLog_('PP1002B','folder',4,2,d.getUrl());return d};
+mkOld('20261201_0900');mkOld('20261205_0900');
 R=ctx.catSave('t',{desc:'Pilot lamp',type:'APW',manuf:'IDEC',country:'JAPAN'});
 const nDir=Object.keys(folders).length,ex2=ctx.catExport('t',{project:'PP1002B',mode:'zip',rows:[id('MY4N-GS'),id('APW')]});
 T('ZIP (made in the browser, any size) only logged — nothing in Drive',ex2.ok&&Object.keys(folders).length===nDir&&book.CatalogLog.rows.slice(-1)[0][3]==='zip'&&aud.some(a=>a[1]==='สร้าง Catalog (ZIP)'&&/1 ไฟล์/.test(a[3])),ex2);
-const oldEx=ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:order,content:PDF('c')});
-T('an old page sending the Content with the folder still works',oldEx.count===3&&Object.values(files).some(f=>f.parent===oldEx.folderId&&f.name==='00 Content.pdf'));
 const big=ctx.catRows_().find(r=>r.type==='MY4N-GS');
 const ex3=ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[big.id]});T('PDF (made in the browser) only logged',ex3.ok&&book.CatalogLog.rows.slice(-1)[0][3]==='pdf');
 ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('SC')],map:[{id:id('SC'),codes:['D1']},{id:id('MY4N-GS'),codes:['E1']}]});
@@ -155,7 +149,7 @@ ctx.catSave('t',fo(scR(),{remark:'x'}));T('form CODEs: a save without the field 
 T('form CODEs: BOM line with that CODE matches at once',ctx.catMatch_(ctx.catRows_(),'','','','46410001').id===id('SC')&&ctx.catPub_(scR()).codes==='46410001,D1,E1'&&ctx.catPub_(scR()).nCodes===3);
 ctx.catSave('t',fo(ctx.catRows_().find(r=>r.id===id('PKZM0')),{alias:'46419999'}));
 T('a CODE typed in the alias box matches too',ctx.catMatch_(ctx.catRows_(),'','','','46419999').id===id('PKZM0')&&ctx.catMatch_(ctx.catRows_(),'','','','46419999').how==='code');
-T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'folder',rows:['C9999'],content:PDF('c')}))));
+T('export: unknown id refused',/ไม่พบรายการ/.test(err(()=>ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:['C9999']}))));
 ctx.bomProjects_=()=>[{project:'PP1002B',title:'Gulf',rev:'1',items:5,status:'active'}];
 const I=ctx.catInit('t');T('catInit: rows, BOM projects, folder link, log',I.rows.length===ctx.catRows_().length&&I.projects[0].project==='PP1002B'&&/drive/.test(I.folder)&&I.log.length===book.CatalogLog.rows.length-1,I.projects);
 // ── Drive space ──
@@ -173,5 +167,5 @@ T('purge logged: one row per folder (project, files, trash or permanent) + unuse
 T('purge logged: the export row of the removed folder shows it is gone (no link), the other keeps its link',ex.filter(x=>x.del).length===1&&ex.find(x=>x.del).url===''&&!ex.find(x=>x.del).delHard&&ex.filter(x=>!x.del&&x.url).length===1,ex);}
 T('purge audited',aud.filter(a=>a[1]==='ลบไฟล์ Catalog ใน Drive').length===2);
 admin=false;T('Admin only',/Admin only/.test(err(()=>ctx.catInit('t')))&&/Admin only/.test(err(()=>ctx.catExport('t',{}))));admin=true;
-T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport','catStore','catPurge','catExportContent'].every(f=>ctx.API_FNS[f]===1));
+T('page may call the catalog functions',['catInit','catSave','catDelete','catImport','catUpload','catFile','catBom','catExport','catStore','catPurge'].every(f=>ctx.API_FNS[f]===1));
 console.log(ok+' passed, '+bad+' failed');

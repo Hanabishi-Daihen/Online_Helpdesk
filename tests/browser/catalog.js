@@ -1,5 +1,5 @@
 // Device Catalog (Admin): import the Content Control library, add a type, attach a PDF, match a BOM project,
-// preview the Content page, export as a Drive folder (00 Content.pdf made in the browser) and as one merged PDF
+// preview the Content page, export as one merged PDF and as a ZIP (both made in the browser)
 const OUT = __dirname + '/../out/', fs = require('fs'), path = require('path');
 const { chromium } = require('playwright');
 const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..')] }));
@@ -131,23 +131,14 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const T = await p.evaluate(() => window.__zqCatTxt || []);
   check('preview: title, table head, rows in order', await p.locator('[data-cat-preview] img').count() === 1 && T[0] === 'OPERATION MANUAL' && T[1] === '2. Control Device Catalog' && T.includes("Manufacturer's Name")
     && T.indexOf('PKZM0') < T.indexOf('MY4N-GS') && T.includes('SERBIA/ROMANIA') && T.includes('APW'), T);
-  check('preview: modern header (project, date, counts, hint) + Catalog column', T.includes('PP1002B') && T.includes('5 devices  ·  2 with catalog PDF  ·  3 without') && T.includes('Catalog') && T.filter(x => x === 'Open ›').length === 2 && T.filter(x => x === 'No PDF').length === 3 && T.includes('Page 1 of 1'), T);
+  check('preview: modern header (project, date, counts, hint) + Catalog column', T.includes('PP1002B') && T.includes('5 devices  ·  2 with catalog PDF  ·  3 without') && T.includes('Catalog') && T.filter(x => x === 'p. –').length === 2 && T.filter(x => x === 'No PDF').length === 3 && T.includes('Page 1 of 1'), T);
   // link targets of the clickable rows in a PDF
   const links = async bytes => { const d = await PL.PDFDocument.load(bytes), N = n => PL.PDFName.of(n), A = d.getPage(0).node.Annots(); if (!A) return [];
     return A.asArray().map(r => { const o = d.context.lookup(r), a = o.get(N('A')), de = o.get(N('Dest'));
       if (a) { const ad = d.context.lookup(a), S = ad.get(N('S')).toString().replace('/', ''), u = ad.get(N('URI')) || ad.get(N('F')); return S + ':' + u.decodeText(); }
       const ar = d.context.lookup(de); return 'page:' + d.getPages().findIndex(pg => pg.ref === ar.get(0)); }); };
-  // folder export: copies first, then 00 Content.pdf whose rows open the copies in Drive
-  await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1500);
-  const ex = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0])), exc = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExportContent').map(x => x[1][0]));
-  const cb = exc[0] && Buffer.from(exc[0].content, 'base64'), cpdf = cb && await PL.PDFDocument.load(cb);
-  check('folder: server gets the ids in Content order, then a 1-page Content PDF for that folder', ex.length === 1 && ex[0].mode === 'folder' && !ex[0].content && ex[0].project === 'PP1002B' && ex[0].rows.join() === 'C0003,C0001,C0002,C0004,C0005' && exc.length === 1 && exc[0].folder === 'EXPFOLDERxxxxxx' && cpdf && cpdf.getPageCount() === 1, ex[0] && ex[0].rows);
-  const lf = cb ? await links(cb) : [];
-  check('folder: rows with a PDF open its copy in Drive', lf.join() === 'URI:https://drive.google.com/file/d/COPY1/view,URI:https://drive.google.com/file/d/COPY2/view', lf);
-  check('folder: CODE → device map sent (learnt for the next BOM)', ex[0] && ex[0].map.map(m => m.id + ':' + m.codes.join('+')).join() === 'C0003:B1,C0001:A1+A2,C0002:C1,C0004:42046001', ex[0] && ex[0].map);
-  check('folder: link + missing PDF shown + log', await p.locator('[data-cat-res] >> text=📁 เปิดโฟลเดอร์').count() === 1 && /ไม่มี PDF: PKZM0/.test(await p.locator('[data-cat-out]').innerText()) && await p.locator('[data-cat-log]').count() === 1);
-  check('progress bar: full and green with the result when done', await p.locator('[data-cat-prog] [role=progressbar]').getAttribute('aria-valuenow') === '100' && /✓ เสร็จ · 3 ไฟล์ในโฟลเดอร์/.test(await p.locator('[data-cat-prog]').innerText()));
-  await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
+  // two modes only (the Drive folder export was removed): PDF first and chosen by default
+  check('modes: PDF ไฟล์เดียว (default) + ZIP, no Drive folder', (await p.locator('[data-cat-out] [role=radio]').allInnerTexts()).join('|') === '📄 PDF ไฟล์เดียว|🗜️ ไฟล์ ZIP' && await p.locator('[role=radio][aria-checked=true]', { hasText: 'PDF ไฟล์เดียว' }).count() === 1, await p.locator('[data-cat-out] [role=radio]').allInnerTexts());
   const nFile = () => p.evaluate(() => window.__cat.filter(x => x[0] === 'catFile').length);
   // one merged PDF: page numbers + rows jump to the page
   await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
@@ -157,6 +148,13 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const T2 = await p.evaluate(() => window.__zqCatTxt || []), lp = mb ? await links(mb) : [];
   check('PDF: Catalog column shows the page, the row jumps there', T2.includes('p. 2') && T2.includes('p. 4') && lp.join() === 'page:1,page:3', { lp, T2 });
   if (mb) fs.writeFileSync(OUT + 'cat_merged.pdf', mb);
+  await p.waitForTimeout(400);
+  const ex = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]));
+  check('PDF: server gets the ids in Content order + the CODE → device map (learnt for the next BOM)', ex.length === 1 && ex[0].mode === 'pdf' && ex[0].project === 'PP1002B' && ex[0].rows.join() === 'C0003,C0001,C0002,C0004,C0005'
+    && ex[0].map.map(m => m.id + ':' + m.codes.join('+')).join() === 'C0003:B1,C0001:A1+A2,C0002:C1,C0004:42046001', ex[0]);
+  check('PDF: missing PDF shown + log', /ไม่มี PDF: PKZM0/.test(await p.locator('[data-cat-out]').innerText()) && await p.locator('[data-cat-log]').count() === 1);
+  check('progress bar: full and green with the result when done', await p.locator('[data-cat-prog] [role=progressbar]').getAttribute('aria-valuenow') === '100' && /✓ เสร็จ · 6 หน้า/.test(await p.locator('[data-cat-prog]').innerText()));
+  await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
   const nf1 = await nFile();
   check('PDF: each PDF pulled from Drive once', nf1 === 2, nf1);
   // ZIP made in the browser: 00 Content.pdf (rows open the PDF next to it) + the PDFs, no 45 MB limit
@@ -186,11 +184,11 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1500);
   check('PDF: a file neither can open → error names the device, no bar left', /SC \(.*\): เปิดไม่ได้/.test(await p.locator('[data-cat-out] [role=alert]').innerText()) && await p.locator('[data-cat-prog]').count() === 0);
   await p.evaluate(() => { window.PDFLib.PDFDocument.prototype.copyPages = window.__cp; });
-  check('ZIP + PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'folder,pdf,zip,pdf');
+  check('ZIP + PDF: logged on the server', (await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0].mode))).join() === 'pdf,zip,pdf');
   // pick a device by hand for the unmatched line → its CODE is sent too
-  await p.selectOption('[aria-label="อุปกรณ์ในคลังของ XYZ"]', 'C0005'); await p.click('[role=radio] >> text=📁 โฟลเดอร์ใน Drive'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1200);
+  await p.selectOption('[aria-label="อุปกรณ์ในคลังของ XYZ"]', 'C0005'); await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว'); await p.click('text=▶ สร้าง Catalog'); await p.waitForTimeout(1500);
   const ex3 = await p.evaluate(() => window.__cat.filter(x => x[0] === 'catExport').map(x => x[1][0]).pop());
-  check('manual pick: ticked + CODE sent with the device', ex3.mode === 'folder' && ex3.map.some(m => m.id === 'C0005' && m.codes.join() === 'D1'), ex3.map);
+  check('manual pick: ticked + CODE sent with the device', ex3.mode === 'pdf' && ex3.map.some(m => m.id === 'C0005' && m.codes.join() === 'D1'), ex3.map);
   // 🔄 re-match: hand-picked device + rows added by hand stay
   const nBom = () => p.evaluate(() => window.__cat.filter(x => x[0] === 'catBom').length), nb0 = await nBom();
   await p.click('[data-cat-build] >> button:text-is("⟳ จับคู่ใหม่")'); await p.waitForTimeout(400);

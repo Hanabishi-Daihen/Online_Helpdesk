@@ -44,9 +44,11 @@ function lodCfg_() {
   if (!o.groups.some(function (g) { return g.id === o.main; })) o.main = o.groups[0].id;
   return o;
 }
+// signer names: the display names of the Admin accounts (ตั้งค่าระบบ → บัญชี Admin) + active users marked Admin
 function lodAdmins_() {
-  var seen = {}, out = [];
-  try { usrAll_().forEach(function (u) { var n = String(u.n || '').trim(); if (u.admin && u.st === 'active' && n && !seen[n]) { seen[n] = 1; out.push(n); } }); } catch (e) { errLog_(e, 'lodAdmins_'); }
+  var seen = {}, out = [], add = function (n) { n = String(n || '').trim(); if (n && !seen[n]) { seen[n] = 1; out.push(n); } };
+  try { admUsers_().forEach(function (a) { add(a.n); }); } catch (e) { errLog_(e, 'lodAdmins_ adm'); }
+  try { usrAll_().forEach(function (u) { if (u.admin && u.st === 'active') add(u.n); }); } catch (e) { errLog_(e, 'lodAdmins_'); }
   return out.sort();
 }
 // "50/66" + "67/23" → "50/66MVA 67/23kV" (a field that already carries its unit keeps it)
