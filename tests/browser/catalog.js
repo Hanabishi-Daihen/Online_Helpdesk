@@ -39,6 +39,7 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
           if (fn === 'catSave') { const o = a[0]; if (o.id) { const r = rows.find(x => x.id === o.id); Object.assign(r, { desc: o.desc, type: o.type, manuf: o.manuf, country: o.country, alias: o.alias }); if (o.codes !== undefined) { r.codes = String(o.codes).toUpperCase().split(/[,\s]+/).filter(Boolean).join(','); r.nCodes = r.codes ? r.codes.split(',').length : 0; } if (o.fileFrom) { const s = rows.find(x => x.id === o.fileFrom); r.fileId = s.fileId; r.fileName = s.fileName; r.kb = s.kb; } } else add(o); return later(ok, pub()); }
           if (fn === 'catDelete') { rows = rows.filter(r => r.id !== a[0]); return later(ok, pub()); }
           if (fn === 'catUpload') { const r = rows.find(x => x.id === a[0].id), id = 'DRIVEFILE' + (++nid) + 'xxxxxx'; FS[id] = a[0]; Object.assign(r, { fileId: id, fileName: a[0].name, kb: Math.round(a[0].b64.length * 3 / 4 / 1024) || 1 }); return later(ok, pub()); }
+          if (fn === 'catFile' && window.__catBusy > 0) { window.__catBusy--; window.__catBusyHit = (window.__catBusyHit || 0) + 1; window.__cat.pop(); return later(bad, new Error('Too many simultaneous invocations: Spreadsheets')); }
           if (fn === 'catFile') return FS[a[0]] ? later(ok, { id: a[0], name: FS[a[0]].name, b64: FS[a[0]].b64 }) : later(bad, new Error('ไม่พบไฟล์'));
           if (fn === 'catBom') { const R = BOM.map(x => { const kt = key(x.type); let m = rows.find(r => String(r.codes || '').split(',').includes(x.codes[0])), how = m ? 'code' : '';
               if (!m) { m = kt && rows.find(r => key(r.type) === kt); how = m ? 'exact' : ''; }
@@ -142,7 +143,8 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   const nFile = () => p.evaluate(() => window.__cat.filter(x => x[0] === 'catFile').length);
   // one merged PDF: page numbers + rows jump to the page
   await p.click('[role=radio] >> text=📄 PDF ไฟล์เดียว');
-  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
+  await p.evaluate(() => { window.__catBusy = 2; });   // several people exporting at once: Google refuses the first two file calls
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }).catch(() => null), p.click('text=▶ สร้าง Catalog')]);
   const mb = dl && fs.readFileSync(await dl.path()), merged = mb && await PL.PDFDocument.load(mb);
   check('PDF: Content + MY4N (2) + SC (3, used by SW03 too → once) = 6 pages', merged && merged.getPageCount() === 6 && dl.suggestedFilename() === 'Catalog PP1002B.pdf', merged && merged.getPageCount());
   const T2 = await p.evaluate(() => window.__zqCatTxt || []), lp = mb ? await links(mb) : [];
@@ -156,6 +158,7 @@ const PL = require(require.resolve('pdf-lib', { paths: [path.join(__dirname, '..
   check('progress bar: full and green with the result when done', await p.locator('[data-cat-prog] [role=progressbar]').getAttribute('aria-valuenow') === '100' && /✓ เสร็จ · 6 หน้า/.test(await p.locator('[data-cat-prog]').innerText()));
   await p.screenshot({ path: OUT + 'cat_build.png', fullPage: true });
   const nf1 = await nFile();
+  check('busy server (too many calls at once): the file is fetched again by itself, the export still finishes', await p.evaluate(() => window.__catBusyHit) === 2 && await p.evaluate(() => window.__catBusy) === 0 && merged && merged.getPageCount() === 6);
   check('PDF: each PDF pulled from Drive once', nf1 === 2, nf1);
   // ZIP made in the browser: 00 Content.pdf (rows open the PDF next to it) + the PDFs, no 45 MB limit
   await p.click('[role=radio] >> text=🗜️ ไฟล์ ZIP');

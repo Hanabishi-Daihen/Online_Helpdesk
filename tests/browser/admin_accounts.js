@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
   await p.goto('http://localhost:8855/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__unit = [];
-    window.__adm = []; let A = { me: 'a.admin', min: 8, sharedOff: false, passcodeSet: true, passcodeWeak: true, users: [{ user: 'a.admin', name: 'A.Admin', hasPass: true, last: '' }, { user: 'somchai', name: 'S.Somchai', hasPass: false, last: '', setupExp: '' }] };
+    window.__adm = []; let A = { me: 'a.admin', min: 8, sharedOff: false, passcodeSet: true, passcodeWeak: true, sharedUsable: false, users: [{ user: 'a.admin', name: 'A.Admin', hasPass: true, last: '' }, { user: 'somchai', name: 'S.Somchai', hasPass: false, last: '', setupExp: '' }] };
     Object.defineProperty(G, 'run', { configurable: true, get() {
       const inner = d.get.call(G); let ok = () => {};
       const w = { withSuccessHandler(f) { ok = f; inner.withSuccessHandler(f); return w; }, withFailureHandler(f) { inner.withFailureHandler(f); return w; },
@@ -36,7 +36,7 @@ const { chromium } = require('playwright');
   const card = p.locator('section.zq-ss', { hasText: '👤 บัญชี Admin' });
   p.on('dialog', d => d.accept());
   let t = await card.innerText();
-  check('warning while the shared passcode still opens accounts, account without a password says so', /รหัสเริ่มต้นร่วม \(ADMIN_PASSCODE = "control"\)/.test(t) && /ยังไม่ตั้ง \(ใช้รหัสเริ่มต้นร่วมได้\)/.test(t) && await card.locator('button:has-text("ออกรหัสตั้งค่า")').count() === 1, t);
+  check('"control" is never accepted: banner says the shared passcode cannot open accounts, the account without a password needs a setup code', await card.locator('[data-adm-shared="unusable"]').count() === 1 && /"control" เป็นรหัสที่เปิดเผยในโค้ด/.test(t) && /ยังไม่ตั้งรหัสผ่าน: S\.Somchai/.test(t) && /ยังไม่ตั้ง · ต้องออกรหัสตั้งค่า/.test(t) && await card.locator('button:has-text("ออกรหัสตั้งค่า")').count() === 1, t);
   await card.locator('button:has-text("ออกรหัสตั้งค่า")').click(); await p.waitForTimeout(400);
   t = await card.innerText();
   check('setup code shown once in a box, with user name and expiry; row shows the expiry', /K7QM-2XPA/.test(t) && /ชื่อผู้ใช้ somchai/.test(t) && /ถึง 02\/12\/2026 10:00/.test(t) && /มีรหัสตั้งค่าถึง 02\/12\/2026 10:00/.test(t), t);

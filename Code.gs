@@ -1,7 +1,7 @@
 /**
  * Online Helpdesk & Schedule Portal — Google Apps Script backend
  * Deploy: Web app → Execute as: Me → Who has access: Anyone
- * Script properties (Project Settings): ADMIN_PASSCODE = รหัสเริ่มต้นสำหรับตั้งรหัสผ่านส่วนตัวของ Admin ครั้งแรก · STOCK_COST_CODE = รหัสดูราคา Item stock (ไม่มีค่าเริ่มต้นในโค้ด)
+ * Script properties (Project Settings): ADMIN_PASSCODE = รหัสเริ่มต้นสำหรับตั้งรหัสผ่านส่วนตัวของ Admin ครั้งแรก (ค่า "control" ใช้ไม่ได้ · ปิดเองเมื่อ Admin ทุกบัญชีตั้งรหัสแล้ว) · STOCK_COST_CODE = รหัสดูราคา Item stock (ไม่มีค่าเริ่มต้นในโค้ด)
  */
 var CONFIG = {
   SPREADSHEET_ID: '1zJwAM1Cpfpz8-vaMBkjxEhkr2cu2gW6XzpD-en7Kqns',
@@ -1022,7 +1022,7 @@ function getSystemHealth(token) { apiOnly_();
   h.errDays = EL.d || {}; h.errors = (EL.l || []).slice(0, 20);
   if ((h.errDays[today] || 0) >= 10) h.warn.push('มีข้อผิดพลาดเบื้องหลัง ' + h.errDays[today] + ' ครั้งวันนี้ — ดูรายการด้านล่าง');
   try { if (!admSharedOff_()) { var nop = admUsers_().filter(function (a) { return !(a.h || a.p); }).length; nop && h.warn.push('บัญชี Admin ยังไม่ตั้งรหัสผ่าน ' + nop + ' บัญชี — ใครรู้รหัสเริ่มต้นร่วมก็ใช้บัญชีนั้นได้ · ตั้งค่าระบบ → บัญชี Admin → ออกรหัสตั้งค่าครั้งแรก หรือปิดรหัสร่วม'); } } catch (e) {}
-  try { if (!admSharedOff_() && String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '') === 'control') h.warn.push('รหัสเริ่มต้น ADMIN_PASSCODE ยังเป็นค่าเดิม "control" — เปลี่ยนใน Project Settings → Script properties (หรือลบเมื่อ Admin ทุกคนตั้งรหัสส่วนตัวแล้ว)'); } catch (e) { errLog_(e, 'health passcode'); }
+  try { if (admSharedPass_()) h.warn.push('รหัสเริ่มต้นร่วม ADMIN_PASSCODE ยังเปิดอยู่ — ใครรู้รหัสนี้ยึดบัญชี Admin ที่ยังไม่ตั้งรหัสผ่านได้ · ปิดที่ ตั้งค่าระบบ → 👤 บัญชี Admin (ระบบปิดให้เองเมื่อ Admin ทุกคนตั้งรหัสส่วนตัวแล้ว)'); } catch (e) { errLog_(e, 'health passcode'); }
   h.audit = getAuditLog(token, 30);
   return h;
 }

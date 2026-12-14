@@ -10,6 +10,7 @@
 name: deploy
 on:
   push:
+    paths-ignore: ['docs/**', '**/*.md']   # the manual is not part of the web app
   workflow_dispatch:
     inputs:
       note:
@@ -21,9 +22,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    # a push deploys only from the default branch and only when AUTO_DEPLOY is on (test.yml already tests every push)
+    # a push deploys only from the default branch and only when AUTO_DEPLOY is on (those pushes are tested here, once)
     if: github.event_name == 'workflow_dispatch' || (vars.AUTO_DEPLOY == 'true' && github.ref_name == github.event.repository.default_branch)
     uses: ./.github/workflows/test.yml
+    with:
+      from_deploy: true
   deploy:
     needs: test
     runs-on: ubuntu-latest

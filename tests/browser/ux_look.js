@@ -24,13 +24,28 @@ await ta.evaluate(t=>{const a=t.value.indexOf('VOLT');t.focus();t.setSelectionRa
 console.log('text → picture: 3rd label',await px(80,100),'| 4th label',await px(80,122),'| 2nd back to white',await px(80,78));
 await K.screenshot({path:OUT+'ux_helper_link.png'});
 await K.locator('button[aria-label="ปิด"]').click();
+// one small round button bottom-right: its menu holds feedback, dark mode and the colour legend; the page leaves room under it
+const bad=[];const ck=(n,c,x)=>{console.log((c?'PASS ':'FAIL ')+n+(c?'':' → '+JSON.stringify(x)));c||bad.push(n)};
+const look=p.locator('.zq-look-b'),menu=async t=>{await look.click();await p.waitForTimeout(200);await p.locator('.zq-look-m [role=menuitem]',{hasText:t}).click();await p.waitForTimeout(300)};
+ck('one floating button only (no separate dark / legend / feedback buttons)',await look.count()===1&&await p.locator('.zq-fb-btn').count()===0&&await p.locator('.zq-look button').count()===1,await p.locator('.zq-look button').count());
+await look.click();await p.waitForTimeout(200);
+ck('menu: feedback · dark mode · colour legend',(await p.locator('.zq-look-m [role=menuitem]').allInnerTexts()).map(x=>x.replace(/\s+/g,' ').trim()).join('|')==='💬 ส่งข้อเสนอแนะ / แจ้งปัญหาการใช้งาน|🌙 เปลี่ยนเป็นโหมดมืด (ถนอมสายตา)|🎨 ความหมายของสีสถานะ'&&await look.getAttribute('aria-expanded')==='true',await p.locator('.zq-look-m').innerText().catch(()=>''));
+await p.keyboard.press('Escape');await p.waitForTimeout(200);
+ck('Escape closes the menu',await p.locator('.zq-look-m').count()===0);
+await menu('ส่งข้อเสนอแนะ');
+ck('feedback opens from the menu',await p.locator('[role=dialog][aria-label="ส่งข้อเสนอแนะ"]').count()===1);
+await p.locator('[role=dialog][aria-label="ส่งข้อเสนอแนะ"] button[aria-label="ปิด"]').click();await p.waitForTimeout(200);
+await p.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));await p.waitForTimeout(300);
+const gap=await p.evaluate(()=>{const m=document.querySelector('main'),b=document.querySelector('.zq-look-b').getBoundingClientRect();let last=0;m.querySelectorAll('*').forEach(e=>{const r=e.getBoundingClientRect();if(r.width&&r.height&&!e.closest('.zq-look')&&getComputedStyle(e).position!=='fixed')last=Math.max(last,r.bottom)});return{last:Math.round(last),btn:Math.round(b.top)}});
+ck('scrolled to the end: the page content ends above the button',gap.last<=gap.btn,gap);
 // status colour legend + dark mode
-await p.locator('.zq-look button[aria-label="ความหมายของสีสถานะ"]').click();await p.waitForTimeout(300);
+await menu('ความหมายของสีสถานะ');
 console.log('legend rows',await p.locator('.zq-lg-r').count());await p.locator('.zq-lg').screenshot({path:OUT+'ux_legend.png'});await p.locator('.zq-lg button:has-text("ปิด")').click();
-await p.locator('.zq-look button').first().click();await p.waitForTimeout(400);
+await menu('โหมดมืด');
+ck('dark mode from the menu',await p.evaluate(()=>document.documentElement.classList.contains('zq-dark')));
 console.log('dark class',await p.evaluate(()=>document.documentElement.classList.contains('zq-dark')),'| saved',await p.evaluate(()=>localStorage.getItem('zqDark')));
 await p.screenshot({path:OUT+'ux_dark_order.png'});
 await p.locator('aside nav button',{hasText:'Project 360'}).first().click().catch(()=>{});await p.waitForTimeout(1500);await p.screenshot({path:OUT+'ux_dark_projects.png'});
 await p.reload();await p.waitForTimeout(1500);console.log('dark after reload',await p.evaluate(()=>document.documentElement.classList.contains('zq-dark')));
-await p.locator('.zq-look button').first().click();console.log('light again',!(await p.evaluate(()=>document.documentElement.classList.contains('zq-dark'))));
-console.log('errors:',errs);srv.close();await b.close();process.exit(errs.length?1:0)})();
+await menu('โหมดสว่าง');ck('light again from the menu',!(await p.evaluate(()=>document.documentElement.classList.contains('zq-dark'))));console.log('light again',!(await p.evaluate(()=>document.documentElement.classList.contains('zq-dark'))));
+console.log('errors:',errs);srv.close();await b.close();process.exit(errs.length||bad.length?1:0)})();

@@ -70,10 +70,13 @@ zqCatHas=r=>!!(r&&r.fileId),
 zqCatCache={m:new Map(),b:0},
 zqCatPut=(id,u)=>{const C=zqCatCache;if(C.m.has(id))return;C.m.set(id,u);C.b+=u.length;for(const[k,v]of C.m){if(C.b<=4e8||k===id)break;C.m.delete(k);C.b-=v.length}},
 /* the PDFs of rows → {fileId: Uint8Array (.nm = file name)}, 4 downloads at a time, on(done kb, total kb, row) after each */
+/* Google's per-account limit on calls running at once (several people exporting together) or a short network drop
+   → wait and try the same file again (2 more tries) before giving up */
+zqCatRetry=async(f,n=3)=>{for(let i=1;;i++){try{return await f()}catch(e){const m=String(e&&e.message||e);if(i>=n||!/simultaneous|too many|quota|rate|try again|timed? ?out|network|failed to fetch|disconnect|unavailable|internal error|server error/i.test(m))throw e;await new Promise(r=>setTimeout(r,1500*i+Math.random()*1500))}}},
 zqCatFetch=async(rows,on)=>{const todo=[],seen=new Set(),got={};rows.forEach(r=>{if(r.fileId&&!seen.has(r.fileId)){seen.add(r.fileId);todo.push(r)}});
   const tot=todo.reduce((a,r)=>a+(r.kb||100),0)||1;let i=0,kb=0,n=0;
   const one=async()=>{while(i<todo.length){const r=todo[i++];let u=zqCatCache.m.get(r.fileId);
-    if(!u){const x=await wl("catFile",nl,r.fileId);u=new Uint8Array(zqLodUnB64(x.b64));u.nm=x.name;zqCatPut(r.fileId,u)}
+    if(!u){const x=await zqCatRetry(()=>wl("catFile",nl,r.fileId));u=new Uint8Array(zqLodUnB64(x.b64));u.nm=x.name;zqCatPut(r.fileId,u)}
     got[r.fileId]=u;kb+=r.kb||100;n++;on&&on(kb/tot,n,todo.length,r)}};
   await Promise.all(Array.from({length:Math.min(4,todo.length)},one));return got},
 /* a PDF that pdf-lib cannot copy (broken / unusual structure) → its pages drawn by pdf.js as images (150 dpi JPEG) */

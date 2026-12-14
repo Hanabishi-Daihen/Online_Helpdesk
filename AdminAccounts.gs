@@ -69,6 +69,20 @@ function admSetupNew_(u) {
 function admSetupOk_(u, code) { var x = admSetupAll_()[u], c = admSetupNorm_(code); return !!(x && x.exp > Date.now() && c.length === 8 && admHash_('setup|' + u, c) === x.h); }
 function admSetupDrop_(u) { var m = admSetupAll_(); if (m[u]) { delete m[u]; admSetupPut_(m); } }
 function admSharedOff_() { return PropertiesService.getScriptProperties().getProperty('ADM_SHARED_OFF') === '1'; }
+// "control" is written in the code and the tests (anyone who has seen them knows it) → never accepted as the shared passcode
+var ADM_WEAK = ['control'];
+function admWeak_(p) { return ADM_WEAK.indexOf(String(p || '').trim().toLowerCase()) >= 0; }
+// the shared passcode that still opens a first sign-in ('' = none: switched off, not set, or the published default)
+function admSharedPass_() { if (admSharedOff_()) return ''; var p = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || ''); return admWeak_(p) ? '' : p; }
+// every Admin account has its own password → the shared passcode is switched off for good (stays on only when an Admin
+// switched it back on by hand: ADM_SHARED_OFF = '0'). New / reset accounts get their own one-time setup code anyway.
+function admSharedAuto_(list) {
+  var P = PropertiesService.getScriptProperties(), v = P.getProperty('ADM_SHARED_OFF');
+  if (v === '1' || v === '0' || !list.length || !list.every(function (a) { return a.h || a.p; })) return false;
+  P.setProperty('ADM_SHARED_OFF', '1');
+  audit_([['System', 'ปิดรหัสเริ่มต้นร่วม (ADMIN_PASSCODE) อัตโนมัติ', '', 'Admin ทุกบัญชีตั้งรหัสผ่านส่วนตัวแล้ว']]);
+  return true;
+}
 // → { token, user, name, names } · { first: true, name } (must send newPass too) · { err }
 function adminLogin(user, pass, newPass) { apiOnly_();
   if (pass === undefined) return '';                  // page from before accounts existed → ask to reload
@@ -83,7 +97,7 @@ function adminLogin(user, pass, newPass) { apiOnly_();
   else if (first) {
     if (!admSetupOk_(u, pass)) {                                    // own one-time code first; the shared passcode only while it is still allowed
       if (admSharedOff_()) return fail();
-      var real = String(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSCODE') || '');
+      var real = admSharedPass_();
       if (!real) throw new Error('บัญชีนี้ยังไม่มีรหัสผ่าน — ขอ "รหัสตั้งค่าครั้งแรก" จาก Admin คนอื่น');
       if (String(pass) !== real) return fail();
     }
@@ -96,6 +110,7 @@ function adminLogin(user, pass, newPass) { apiOnly_();
     if (typed) { if (a.p !== String(pass)) return null; admSetPass_(a, String(pass)); }
     else if (first) { if (a.h || a.p) return null; admSetPass_(a, String(newPass)); admSetupDrop_(u); }
     a.t = nowStr_(); admSave_(list);
+    try { admSharedAuto_(list); } catch (e) { errLog_(e, 'admSharedAuto_'); }
     return { user: a.u, name: a.n, names: list.map(function (x) { return x.n; }) };
   });
   if (!out) return fail();
@@ -142,7 +157,8 @@ function admMe_(token) { try { return JSON.parse(CacheService.getScriptCache().g
 function getAdminUsers(token) { apiOnly_();
   requireAdmin_(token);
   var S = admSetupAll_(), P = PropertiesService.getScriptProperties(), pc = String(P.getProperty('ADMIN_PASSCODE') || ''), now = Date.now();
-  return { me: admMe_(token).u || '', min: ADM_PASS_MIN, sharedOff: admSharedOff_(), passcodeSet: !!pc, passcodeWeak: pc === 'control',
+  try { admSharedAuto_(admUsers_()); } catch (e) { errLog_(e, 'admSharedAuto_'); }
+  return { me: admMe_(token).u || '', min: ADM_PASS_MIN, sharedOff: admSharedOff_(), passcodeSet: !!pc, passcodeWeak: admWeak_(pc), sharedUsable: !!admSharedPass_(),
     users: admUsers_().map(function (a) { var x = S[a.u]; return { user: a.u, name: a.n, hasPass: !!(a.h || a.p), last: a.t || '',
       setupExp: x && x.exp > now && !(a.h || a.p) ? Utilities.formatDate(new Date(x.exp), 'Asia/Bangkok', 'dd/MM/yyyy HH:mm') : '' }; }) };
 }

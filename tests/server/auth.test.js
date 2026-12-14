@@ -146,7 +146,9 @@ T('every function the page names is on API_FNS',!miss.length,miss);
   T('source panels: hours follow the triggers',out[0].v.hours===24&&out[4].v.hours===24&&out[1].v.hours===0,out.map(x=>x.v&&x.v.hours)); }
 // ── Admin: own one-time setup code instead of the shared ADMIN_PASSCODE ──
 {const a=mk();a.__trusted=true;a.isAdmin_=()=>true;a.admUsers_();
- T('admin: shared passcode still opens a first sign-in while allowed',!!(a.adminLogin('premwit','control')||{}).first);
+ T('admin: the published default "control" never opens a first sign-in',/ยังไม่มีรหัสผ่าน/.test(E(()=>a.adminLogin('premwit','control')))&&a.getAdminUsers('').passcodeWeak===true&&a.getAdminUsers('').sharedUsable===false);
+ props.ADMIN_PASSCODE='Shared#Code9';
+ T('admin: another shared passcode still opens a first sign-in while allowed',!!(a.adminLogin('premwit','Shared#Code9')||{}).first&&a.getAdminUsers('').sharedUsable===true);
  const r=a.newAdminSetupCode('','panudech'),code=r.setup&&r.setup.code;
  T('admin: setup code issued (XXXX-XXXX, shown once, expiry)',/^[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(code)&&!!r.setup.exp&&!!r.users.find(x=>x.user==='panudech').setupExp&&!JSON.stringify(props.ADM_SETUP).includes(code.replace('-','')),r.setup);
  T('admin: code of one account does not open another',!!a.adminLogin('thutchanon',code).err);
@@ -156,10 +158,19 @@ T('every function the page names is on API_FNS',!miss.length,miss);
  T('admin: account with a password cannot get a setup code (reset instead)',/รีเซ็ตรหัส/.test(E(()=>a.newAdminSetupCode('','panudech'))));
  const rs=a.resetAdminPassword('','panudech');T('admin: reset issues a fresh setup code',!!(rs.setup&&rs.setup.code)&&rs.setup.code!==code);
  a.setAdminSharedOff('',true);
- T('admin: shared passcode off → refused for accounts without a password',!!a.adminLogin('thutchanon','control').err&&a.getAdminUsers('').sharedOff===true);
+ T('admin: shared passcode off → refused for accounts without a password',!!a.adminLogin('thutchanon','Shared#Code9').err&&a.getAdminUsers('').sharedOff===true);
  T('admin: …the setup code still works',!!(a.adminLogin('panudech',rs.setup.code)||{}).first);
  const m=JSON.parse(props.ADM_SETUP);m.panudech.exp=Date.now()-1;props.ADM_SETUP=JSON.stringify(m);
  T('admin: expired code refused',!!a.adminLogin('panudech',rs.setup.code).err);
  T('admin: page may call the new functions',!!a.API_FNS.newAdminSetupCode&&!!a.API_FNS.setAdminSharedOff);
- a.setAdminSharedOff('',false);}
+ a.setAdminSharedOff('',false);
+ // every account has its own password → switched off by itself (once); an Admin who switched it back on by hand is respected
+ delete props.ADM_SHARED_OFF;
+ T('admin: still on while an account has no password',a.getAdminUsers('').sharedOff===false&&!props.ADM_SHARED_OFF);
+ a.admUsers_().forEach(x=>{if(!x.h&&!x.p)a.setAdminPassword_(x.u,'Strong#Pass'+x.u)});
+ const g=a.getAdminUsers('');
+ T('admin: all accounts have a password → shared passcode switched off automatically',g.sharedOff===true&&props.ADM_SHARED_OFF==='1'&&g.sharedUsable===false,g);
+ a.setAdminSharedOff('',false);
+ T('admin: switched back on by hand → not switched off again',a.getAdminUsers('').sharedOff===false&&props.ADM_SHARED_OFF==='0');
+ a.setAdminSharedOff('',false);props.ADMIN_PASSCODE='control';}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

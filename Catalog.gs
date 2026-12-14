@@ -322,7 +322,7 @@ function catExport(token, req) { apiOnly_();
   var lib = catRows_(), byId = {}; lib.forEach(function (r) { byId[r.id] = r; });
   var list = (Array.isArray(req.rows) ? req.rows : []).slice(0, 300).map(function (id) { var r = byId[id]; if (!r) throw new Error('ไม่พบรายการ ' + id + ' ใน Content Control — รีเฟรชหน้า'); return r; });
   if (!list.length) throw new Error('ยังไม่ได้เลือกรายการ');
-  try { catLearn_(req.map); } catch (e) { errLog_(e, 'catLearn_'); }
+  try { withLock_(function () { catLearn_(req.map); }); } catch (e) { errLog_(e, 'catLearn_'); }   // locked: several exports / a library edit at once never write over each other
   var nf = list.filter(function (r) { return r.fileId; }).length;
   catLog_(project, mode, list.length, nf, ''); audit_([['Admin', 'สร้าง Catalog (' + (mode === 'zip' ? 'ZIP' : 'PDF') + ')', project, list.length + ' รายการ · ' + nf + ' ไฟล์']]);
   return { ok: true, log: catLogRows_('').slice(0, 20) };

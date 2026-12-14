@@ -136,7 +136,9 @@ const ex3=ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[big.id]});T('PDF
 ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('SC')],map:[{id:id('SC'),codes:['D1']},{id:id('MY4N-GS'),codes:['E1']}]});
 let B2=ctx.catBom('t','PP1002B');
 T('learn: CODEs chosen at export saved (CODES column) → next BOM matches by CODE',book.ContentControl.rows[0][15]==='CODES'&&ctx.catRows_().find(r=>r.id===id('SC')).codes==='D1'&&B2.miss.length===0&&B2.items.find(x=>x.match===id('SC')).how==='code'&&B2.items[0].codes.join()==='A1,A2,E1',B2);
+{const wl0=ctx.withLock_;let inLock=0,learnIn=false;const ln0=ctx.catLearn_;ctx.withLock_=f=>{inLock++;try{return f()}finally{inLock--}};ctx.catLearn_=m=>{learnIn=inLock>0;return ln0(m)};
 ctx.catExport('t',{project:'PP1002B',mode:'pdf',rows:[id('APW')],map:[{id:id('APW'),codes:['D1']}]});
+T('learn runs under the script lock (several exports / a library edit at once)',learnIn);ctx.withLock_=wl0;ctx.catLearn_=ln0;}
 T('learn: a CODE moves to the device picked last',ctx.catRows_().find(r=>r.id===id('SC')).codes===''&&ctx.catRows_().find(r=>r.id===id('APW')).codes==='D1');
 // CODEs typed in the edit form
 const scR=()=>ctx.catRows_().find(r=>r.id===id('SC')),myR=()=>ctx.catRows_().find(r=>r.id===id('MY4N-GS'));
