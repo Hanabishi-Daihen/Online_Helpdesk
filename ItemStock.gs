@@ -74,7 +74,7 @@ function stockRow_(f, ix) {
   return r;
 }
 
-function syncStockRun_(why, force) { return syncMutex_('STOCK_SYNC_LAST', why, function () { return syncStockInner_(why, force); }); }
+function syncStockRun_(why, force) { return syncMutex_('STOCK_SYNC_LAST', why, function () { return syncStockInner_(why, force); }, force); }
 function syncStockInner_(why, force) {
   var url = schedProp_('STOCK_SRC_URL'), info = { time: nowStr_(), why: why }, t0 = Date.now();
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive ของ Item stock');
@@ -361,7 +361,7 @@ function stockPost_(why) {
   return info;
 }
 // Admin / editor: run the second stage now (e.g. after a sync that stopped at the time limit)
-function stockPostNow(token) { trustEntry_(); requireAdmin_(token); return syncMutex_('STOCK_POST_LAST', 'สั่งโดย Admin', function () { schedProp_('STOCK_POST', null); return stockPost_('สั่งโดย Admin'); }); }
+function stockPostNow(token) { trustEntry_(); requireAdmin_(token); schedProp_('STOCK_POST', JSON.stringify({ why: 'สั่งโดย Admin', at: Date.now() })); return syncMutex_('STOCK_POST_LAST', 'สั่งโดย Admin', function () { schedProp_('STOCK_POST', null); return stockPost_('สั่งโดย Admin'); }); }
 function getStockSource(token) { apiOnly_();
   requireAdmin_(token);
   var hrs = trigHas_('stockAutoSync') ? Number(schedProp_('STOCK_SYNC_HOURS') || 8) : 0;

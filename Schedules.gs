@@ -5,7 +5,7 @@
 // ══ Schedules auto-sync from a OneDrive / SharePoint "Anyone with the link" CSV ══
 var SCHED_HEADER = ['ProjectNo', 'MVA', 'RatingVolt', 'Purchaser', 'Customer', 'DeliveryByPO', 'NewDelivery', 'ActualPlanDelivery', 'Process', 'Start-date', 'Finish-date'];
 
-function syncSchedulesRun_(why, force) { return syncMutex_('SCHED_SYNC_LAST', why, function () { return syncSchedulesInner_(why, force); }); }
+function syncSchedulesRun_(why, force) { return syncMutex_('SCHED_SYNC_LAST', why, function () { return syncSchedulesInner_(why, force); }, force); }
 function syncSchedulesInner_(why, force) {
   var url = schedProp_('SCHED_SRC_URL'), info = { time: nowStr_(), why: why };
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive');

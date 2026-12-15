@@ -904,29 +904,75 @@ function syncLabel_(code) {
   return code >= 24 ? 'วันละครั้ง' : 'ทุก ' + code + ' ชม.';
 }
 // ── one data sync at a time ─────────────────────────────────────────────────
-// Triggers for Stock / PendingOrder / Readtime / Schedules can fire at the same moment. A sync waits
-// (up to ~4 min) for another one to finish instead of running alongside it. The flag expires after
-// 15 min in case a run was killed. The script lock is held only for a moment, so users are not blocked.
-function syncMutex_(lastKey, why, fn) {
-  var P = PropertiesService.getScriptProperties(), L = LockService.getScriptLock(), until = Date.now() + 240000, me = Utilities.getUuid();
+// Triggers for Stock / PendingOrder / Readtime / Schedules … can fire at the same moment, and only one sync may write at a time.
+// A sync that finds another one running waits at most SYNC_WAIT_MS, then goes into a queue (SYNC_QUEUE) and gives its time
+// back: the queue runs it in a NEW execution right after the running one ends (each run gets Google's full 6 minutes).
+// Before: it waited up to 4 min inside its own run, so a heavy sync (Item stock) started with ~2 min left, was cut off at the
+// 6-min limit, and its busy flag then blocked every other sync for 15 min. The flag now counts as stale after SYNC_STALE_MS
+// (a run of a Gmail-owned script can never last longer than 6 min).
+var SYNC_WAIT_MS = 45000, SYNC_STALE_MS = 7 * 60000, SYNC_TRIES = 8, SYNC_WAITING = '⏳ รอคิว: มีการซิงค์อื่นทำงานอยู่ — จะซิงค์ให้อัตโนมัติทันทีที่งานนั้นเสร็จ';
+// queue key → what to run again (names, so the queue survives between executions)
+var SYNC_RUN = { STOCK_SYNC_LAST: 'syncStockRun_', PO_SYNC_LAST: 'syncPendingRun_', SCHED_SYNC_LAST: 'syncSchedulesRun_', RT_SYNC_LAST: 'syncRtRun_',
+  DOC_SYNC_LAST: 'syncDocsRun_', SHIP_SYNC_LAST: 'syncShipRun_', LODDWG_SYNC_LAST: 'syncLodDwgRun_',
+  STOCK_POST_LAST: 'stockAfterSync', PO_POST_LAST: 'pendingAfterSync', SHIP_POST_LAST: 'shipAfterSync' };
+function syncQueue_(q) {
+  if (q === undefined) { try { return JSON.parse(schedProp_('SYNC_QUEUE') || '{}') || {}; } catch (e) { return {}; } }
+  schedProp_('SYNC_QUEUE', Object.keys(q).length ? JSON.stringify(q) : null);
+}
+function syncQueueTrig_(ms) {                      // one pending queue trigger at most
+  try {
+    var T = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'syncQueueRun'; });
+    if (T.length) return;
+    ScriptApp.newTrigger('syncQueueRun').timeBased().after(ms).create();
+  } catch (e) { errLog_(e, 'syncQueueTrig_'); }
+}
+function syncMutex_(lastKey, why, fn, force) {
+  var P = PropertiesService.getScriptProperties(), L = LockService.getScriptLock(), until = Date.now() + SYNC_WAIT_MS, me = Utilities.getUuid();
   while (true) {
     var got = false;
     if (L.tryLock(5000)) {
       try {
         var cur = String(P.getProperty('SYNC_BUSY') || ''), at = Number(cur.split('|')[0]) || 0;
-        if (!cur || Date.now() - at > 15 * 60000) { P.setProperty('SYNC_BUSY', Date.now() + '|' + me + '|' + lastKey); got = true; }
+        if (!cur || Date.now() - at > SYNC_STALE_MS) { P.setProperty('SYNC_BUSY', Date.now() + '|' + me + '|' + lastKey); got = true; }
       } finally { L.releaseLock(); }
     }
     if (got) break;
-    if (Date.now() > until) {
-      var info = { time: nowStr_(), why: why, ok: false, msg: 'ข้าม: มีการซิงค์ข้อมูลอื่นทำงานอยู่นานเกินไป — จะลองใหม่รอบถัดไป' };
-      schedProp_(lastKey, JSON.stringify(info));
-      return info;
-    }
-    Utilities.sleep(10000);
+    if (Date.now() > until) return syncWait_(lastKey, why, force);
+    Utilities.sleep(5000);
   }
-  try { var res = fn(); syncAlert_(lastKey, res); return res; }
-  finally { if (String(P.getProperty('SYNC_BUSY') || '').indexOf('|' + me + '|') > 0) P.deleteProperty('SYNC_BUSY'); }
+  try {
+    var q = syncQueue_(); if (q[lastKey]) { delete q[lastKey]; syncQueue_(q); }   // running now → no longer waiting
+    var res = fn(); syncAlert_(lastKey, res); return res;
+  } finally {
+    if (String(P.getProperty('SYNC_BUSY') || '').indexOf('|' + me + '|') > 0) P.deleteProperty('SYNC_BUSY');
+    try { if (Object.keys(syncQueue_()).length) syncQueueTrig_(15000); } catch (e) { errLog_(e, 'syncMutex_ queue'); }
+  }
+}
+// another sync is busy → queue this one (once per source), keep the last result on its card with a "waiting" note
+function syncWait_(lastKey, why, force) {
+  var q = syncQueue_(), x = q[lastKey] || { at: Date.now(), n: 0 };
+  x.why = why; x.force = !!(force || x.force); x.n = (x.n || 0) + 1;
+  var prev = null; try { prev = JSON.parse(schedProp_(lastKey) || 'null'); } catch (e) {}
+  if (x.n > SYNC_TRIES || !SYNC_RUN[lastKey]) {     // waited a long time (or nothing to run again) → give up and say so
+    delete q[lastKey]; syncQueue_(q);
+    var info = { time: nowStr_(), why: why, ok: false, msg: 'ข้าม: มีการซิงค์ข้อมูลอื่นทำงานอยู่นานเกินไป — จะลองใหม่รอบถัดไป' };
+    if (prev) { prev.msg = String(prev.msg || '').split(' · ' + SYNC_WAITING)[0]; }
+    schedProp_(lastKey, JSON.stringify(info));
+    return info;
+  }
+  q[lastKey] = x; syncQueue_(q);
+  if (prev) { prev.msg = String(prev.msg || '').split(' · ' + SYNC_WAITING)[0] + ' · ' + SYNC_WAITING; prev.queued = nowStr_(); schedProp_(lastKey, JSON.stringify(prev)); }
+  syncQueueTrig_(120000);                          // safety net: the running sync also starts the queue when it ends
+  return { time: nowStr_(), why: why, ok: true, queued: true, msg: SYNC_WAITING + ' (ไม่ต้องกดซ้ำ)' };
+}
+// trigger handler (one-off): run the oldest waiting sync, one per execution
+function syncQueueRun() { trustEntry_();
+  try { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'syncQueueRun') ScriptApp.deleteTrigger(t); }); } catch (e) {}
+  var q = syncQueue_(), k = Object.keys(q).sort(function (a, b) { return (q[a].at || 0) - (q[b].at || 0); })[0];
+  if (!k) return;
+  var fn = null; try { fn = globalThis[SYNC_RUN[k]]; } catch (e) {}
+  if (typeof fn !== 'function') { delete q[k]; syncQueue_(q); return; }
+  if (/AfterSync$/.test(SYNC_RUN[k])) fn(); else fn(q[k].why || 'อัตโนมัติ', !!q[k].force);
 }
 // ── sync failure alert: the same source failing twice in a row → one e-mail to Admin, and one more when it works again ──
 // SYNC_FAIL = { KEY: { n, first, msg, mailed } } · SYNC_ALERT_TO = recipients (blank = Settings → อีเมล Admin, '-' = off)

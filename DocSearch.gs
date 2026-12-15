@@ -51,7 +51,7 @@ function docXlsx_(blob) {
   finally { try { DriveApp.getFileById(f.id).setTrashed(true); } catch (e) {} }
 }
 
-function syncDocsRun_(why, force) { return syncMutex_('DOC_SYNC_LAST', why, function () { return syncDocsInner_(why, force); }); }
+function syncDocsRun_(why, force) { return syncMutex_('DOC_SYNC_LAST', why, function () { return syncDocsInner_(why, force); }, force); }
 function syncDocsInner_(why, force) {
   var url = schedProp_('DOC_SRC_URL'), info = { time: nowStr_(), why: why }, t0 = Date.now();
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive ของรายการเอกสาร (FileList)');

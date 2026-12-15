@@ -35,7 +35,7 @@ function poDate_(v, order) {
   return (d < 10 ? '0' : '') + d + '/' + (mo < 10 ? '0' : '') + mo + '/' + y;
 }
 
-function syncPendingRun_(why, force) { return syncMutex_('PO_SYNC_LAST', why, function () { return syncPendingInner_(why, force); }); }
+function syncPendingRun_(why, force) { return syncMutex_('PO_SYNC_LAST', why, function () { return syncPendingInner_(why, force); }, force); }
 function syncPendingInner_(why, force) {
   var url = schedProp_('PO_SRC_URL'), info = { time: nowStr_(), why: why }, t0 = Date.now();
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive ของ Pending Order');

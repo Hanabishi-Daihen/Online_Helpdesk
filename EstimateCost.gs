@@ -105,7 +105,7 @@ function shipBytes_(s, enc) {
 }
 
 // ── sync ─────────────────────────────────────────────────────────────────
-function syncShipRun_(why, force) { return syncMutex_('SHIP_SYNC_LAST', why, function () { return syncShipInner_(why, force); }); }
+function syncShipRun_(why, force) { return syncMutex_('SHIP_SYNC_LAST', why, function () { return syncShipInner_(why, force); }, force); }
 function syncShipInner_(why, force) {
   var url = schedProp_('SHIP_SRC_URL'), info = { time: nowStr_(), why: why }, t0 = Date.now();
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive ของข้อมูล Shipment');

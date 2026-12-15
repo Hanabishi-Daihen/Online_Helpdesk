@@ -18,7 +18,7 @@ const mk=()=>{const ctx={console:{log(){},warn(){}},JSON,Math,Date,String,Number
   if(!ranged||!m){return{getResponseCode:()=>200,getAllHeaders:()=>({ETag:ETAG}),getBlob:()=>blob(FILE)}}
   const a=+m[1],z=Math.min(+m[2],FILE.length-1);return{getResponseCode:()=>206,getAllHeaders:()=>({'Content-Range':'bytes '+a+'-'+z+'/'+FILE.length,ETag:ETAG}),getBlob:()=>blob(FILE.subarray(a,z+1))}}},
  SpreadsheetApp:{openById:()=>SS,create:()=>{book.sheets['Sheet1']=mkSheet('Sheet1');return SS},flush(){}},DriveApp:{getFileById:()=>({moveTo(){}}),getFolderById:()=>({})},
- ScriptApp:{getProjectTriggers:()=>trig.slice(),deleteTrigger:t=>trig.splice(trig.indexOf(t),1),newTrigger:h=>{const b={timeBased:()=>b,everyDays:()=>b,everyHours:()=>b,atHour:()=>b,nearMinute:()=>b,create:()=>{const t={getHandlerFunction:()=>h};trig.push(t);return t}};return b}},
+ ScriptApp:{getProjectTriggers:()=>trig.slice(),deleteTrigger:t=>trig.splice(trig.indexOf(t),1),newTrigger:h=>{const b={timeBased:()=>b,after:ms=>{b.ms=ms;return b},everyDays:()=>b,everyHours:()=>b,atHour:()=>b,nearMinute:()=>b,create:()=>{const t={getHandlerFunction:()=>h,ms:b.ms};trig.push(t);return t}};return b}},
  LockService:{getScriptLock:()=>({waitLock(){},releaseLock(){},tryLock:()=>true})},
  CacheService:{getScriptCache:()=>({get:k=>k in cache?cache[k]:null,put:(k,v)=>{cache[k]=String(v)},putAll:o=>Object.assign(cache,o),getAll:ks=>{const o={};ks.forEach(k=>{if(k in cache)o[k]=cache[k]});return o},remove:k=>{delete cache[k]}})}};
  ctx.globalThis=ctx;vm.createContext(ctx);vm.runInContext(src,ctx);ctx.audit_=()=>{};ctx.__trusted=true;ctx.__user={e:'admin:a',n:'A.Admin',a:1};return ctx};
@@ -79,6 +79,28 @@ T('unit: users read, only Admin saves',!!u3.getUnitCfg('').cfg&&/Admin only/.tes
  run({ok:false,msg:'x'});run({ok:true});T('sync alert: one failure then OK → no mail at all',M.length===2);
  x.isAdmin_=()=>true;x.audit_=()=>{};x.saveSyncAlertTo('','-');run({ok:false,msg:'a'});run({ok:false,msg:'b'});T('sync alert: switched off ("-") → no mail',M.length===2&&x.syncAlertInfo_().off);
  x.saveSyncAlertTo('','store@example.co.th, bad');T('sync alert: own recipients, bad addresses dropped',JSON.stringify(x.syncAlertTo_())==='["store@example.co.th"]');}
+// one sync at a time: a busy sync is queued (not waited for 4 min inside its own 6-min run) and runs right after the other ends
+{const x=mk();x.SYNC_WAIT_MS=0;x.syncAlert_=()=>{};x.errLog_=()=>{};const ran=[];trig.length=0;const SP=(k,v)=>x.schedProp_(k,v),J=k=>JSON.parse(SP(k)||'null');SP('SYNC_QUEUE',null);
+ SP('STOCK_SYNC_LAST',JSON.stringify({time:'15/12/2026 07:00:00',ok:true,rows:5,hash:'H1',msg:'อัปเดต 5 แถว'}));
+ props.SYNC_BUSY=Date.now()+'|other|SCHED_SYNC_LAST';
+ const r=x.syncMutex_('STOCK_SYNC_LAST','สั่งโดย Admin',()=>{ran.push('stock');return{ok:true}},true);
+ const q=(J('SYNC_QUEUE')||{}),last=J('STOCK_SYNC_LAST');
+ T('busy: not run, queued once with its "force", answer says it will run by itself',!ran.length&&r.ok&&r.queued&&/รอคิว/.test(r.msg)&&q.STOCK_SYNC_LAST&&q.STOCK_SYNC_LAST.force===true,[r,q]);
+ T('busy: the card keeps the last good sync (✓, hash kept) with a "waiting" note — not a red ✗',last.ok===true&&last.hash==='H1'&&/^อัปเดต 5 แถว · ⏳ รอคิว/.test(last.msg),last);
+ T('busy: a queue trigger is armed (safety net)',trig.filter(t=>t.getHandlerFunction()==='syncQueueRun').length===1);
+ x.syncMutex_('STOCK_SYNC_LAST','อัตโนมัติ',()=>{ran.push('stock2');return{ok:true}});
+ T('busy again: still one queue entry, one note, one trigger',Object.keys(J('SYNC_QUEUE')).length===1&&J('STOCK_SYNC_LAST').msg.split('รอคิว').length===2&&trig.filter(t=>t.getHandlerFunction()==='syncQueueRun').length===1);
+ props.SYNC_BUSY=(Date.now()-8*60000)+'|dead|SHIP_SYNC_LAST';trig.length=0;
+ x.syncStockRun_=(w,f)=>x.syncMutex_('STOCK_SYNC_LAST',w,()=>{ran.push('stock:'+w+':'+f);return{ok:true}},f);
+ x.syncQueueRun();
+ T('a run cut off by the time limit (flag older than 7 min) no longer blocks: the queue runs the waiting sync with its force',ran.join()==='stock:อัตโนมัติ:true'&&!SP('SYNC_QUEUE')&&!props.SYNC_BUSY,[ran,SP('SYNC_QUEUE'),props.SYNC_BUSY]);
+ props.SYNC_BUSY=Date.now()+'|other|X';x.syncMutex_('PO_SYNC_LAST','อัตโนมัติ',()=>({ok:true}));delete props.SYNC_BUSY;trig.length=0;
+ x.syncMutex_('SCHED_SYNC_LAST','อัตโนมัติ',()=>({ok:true}));
+ T('a sync that ends with others waiting starts the queue at once (15 s)',trig.length===1&&trig[0].getHandlerFunction()==='syncQueueRun'&&trig[0].ms===15000,trig.map(t=>[t.getHandlerFunction(),t.ms]));
+ props.SYNC_BUSY=Date.now()+'|other|X';const qq=J('SYNC_QUEUE');qq.PO_SYNC_LAST.n=8;SP('SYNC_QUEUE',JSON.stringify(qq));
+ const g=x.syncMutex_('PO_SYNC_LAST','อัตโนมัติ',()=>({ok:true}));
+ T('waited too many rounds → gives up with the "skipped" message (not counted as a failure), queue emptied',!g.ok&&/^ข้าม:/.test(g.msg)&&!SP('SYNC_QUEUE'),g);
+ delete props.SYNC_BUSY;trig.length=0;}
 // the page in parts: uiPage_() joins index.html + ui_*.html exactly like the tests' page.js (no templating)
 {const x=mk();const raw=n=>fs.readFileSync(path.join(ROOT,n+'.html'),'utf8');
  // like Apps Script: createHtmlOutputFromFile checks the file as HTML (a script fragment fails); the raw template read does not

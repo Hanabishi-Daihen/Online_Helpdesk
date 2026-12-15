@@ -28,7 +28,7 @@ function lodDwgDate_(v) {
 function lodDwgNo_(v) { return /^(false|0|no|n)$/i.test(String(v == null ? '' : v).trim()); }
 
 // ── sync ───────────────────────────────────────────────────────────────
-function syncLodDwgRun_(why, force) { return syncMutex_('LODDWG_SYNC_LAST', why, function () { return syncLodDwgInner_(why, force); }); }
+function syncLodDwgRun_(why, force) { return syncMutex_('LODDWG_SYNC_LAST', why, function () { return syncLodDwgInner_(why, force); }, force); }
 function syncLodDwgInner_(why, force) {
   var url = schedProp_('LODDWG_SRC_URL'), info = { time: nowStr_(), why: why }, t0 = Date.now();
   if (!url) throw new Error('ยังไม่ได้ตั้งค่าลิงก์ OneDrive ของฐานข้อมูลแบบ (Dwg)');
