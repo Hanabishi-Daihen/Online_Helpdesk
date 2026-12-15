@@ -69,9 +69,12 @@ var EMAIL_VARS = [
 
 var __emailStore = null;
 // Overrides live in Settings!B1 (kept apart from A1 so a big logo can never push them out). Falls back to the legacy A1 key.
-var EMAIL_ROSTER_DEFAULT = ['premwit@daihen.co.th', 'thutchanon@daihen.co.th', 'panudech@daihen.co.th', 'panuwat@daihen.co.th', 'teerapol@daihen.co.th', 'nuttapol@daihen.co.th'];
+// The recipient roster (the list in every To / Cc picker) lives only in the sheet (Settings!B1 → roster) — no addresses in the code.
+// Never saved yet → it starts from the addresses already chosen in Settings (Admin + CC e-mails) and is saved there once.
 function rosterDefault_() {
-  return EMAIL_ROSTER_DEFAULT.map(function (e) { var n = e.split('@')[0]; return { email: e, name: n.charAt(0).toUpperCase() + n.slice(1) }; });
+  var seen = {}, out = [];
+  try { emails_('adminEmails').concat(emails_('ccEmails')).forEach(function (e) { e = String(e).trim().toLowerCase(); if (e && !seen[e]) { seen[e] = 1; out.push({ email: e, name: '' }); } }); } catch (e) { console.warn(e); }
+  return cleanRoster_(out).map(function (r) { var n = r.email.split('@')[0]; r.name = n.charAt(0).toUpperCase() + n.slice(1); return r; });
 }
 function cleanRoster_(arr) {
   var seen = {}, out = [];
@@ -91,7 +94,13 @@ function emailStore_() {
     if (raw) { var o = JSON.parse(raw); out.templates = o.templates || {}; out.brand = o.brand || {}; if (Array.isArray(o.roster)) out.roster = cleanRoster_(o.roster); }
     else out.templates = settings_().emailTemplates || {};
   } catch (e) { console.warn(e); }
-  if (!out.roster) out.roster = rosterDefault_();
+  if (!out.roster) {
+    out.roster = rosterDefault_();
+    try {                                          // keep it in the sheet from now on (edited at แม่แบบอีเมล → รายชื่ออีเมล)
+      var js = JSON.stringify({ templates: out.templates, brand: out.brand, roster: out.roster });
+      if (js.length <= 45000) sheet_(CONFIG.SETTINGS).getRange('B1').setNumberFormat('@').setValue(js);
+    } catch (e) { console.warn(e); }
+  }
   return (__emailStore = out);
 }
 function emailList_(s) { return String(s || '').split(/[,;\s]+/).filter(function (e) { return /^[^@\s]+@[^@\s]+$/.test(e); }); }
