@@ -44,6 +44,21 @@ const { chromium } = require('playwright');
   const body = () => p.evaluate(() => Array.from(document.querySelectorAll('.zq-sett > :not(.zq-sett-hd):not(style)')).map(e => e.innerText).join('\n'));
   const menuTxt = await body();
   check('เมนู: who sees which menu (from the theme card, without the colours), menu layout, extra menus', v.some(x => /จัดหมวดและลำดับเมนู/.test(x)) && v.some(x => /เมนูเพิ่มเติม/.test(x)) && /สิทธิ์การแสดงผลฟังก์ชั่น/.test(menuTxt) && !/ชุดสี|ฟอนต์/.test(menuTxt), v);
+  // every menu has its card: 17 ผู้ช่วย AI and 18 Estimate Cost start hidden for users; link menus have cards too
+  const card = t => p.locator('.zq-sett div.p-4.rounded-2xl', { has: p.locator('h5', { hasText: t }) });
+  check('cards 17 ผู้ช่วย AI and 18 Estimate Cost, hidden for users until turned on', await card('17. ผู้ช่วย AI').count() === 1 && await card('18. Estimate Cost').count() === 1 && /ปิดการแสดงผล/.test(await card('17. ผู้ช่วย AI').innerText()) && /ปิดการแสดงผล/.test(await card('18. Estimate Cost').innerText()) && /สิทธิ์ดูราคา/.test(await card('18. Estimate Cost').innerText()));
+  check('Admin-only menus named under the cards', /เฉพาะ Admin เสมอ[\s\S]*List of Drawing[\s\S]*Device Catalog/.test(menuTxt));
+  await card('17. ผู้ช่วย AI').locator('button').click(); await p.waitForTimeout(300);
+  check('turn on ผู้ช่วย AI for users → saved with the settings', /เปิดแสดงผล/.test(await card('17. ผู้ช่วย AI').innerText()) && await p.evaluate(() => (JSON.parse(localStorage.getItem('helpdesk_ui_settings_v2') || '{}').userMenuVisibility || {}).ai === true));
+  await card('17. ผู้ช่วย AI').locator('button').click(); await p.waitForTimeout(300);
+  check('turn it off again', await p.evaluate(() => (JSON.parse(localStorage.getItem('helpdesk_ui_settings_v2') || '{}').userMenuVisibility || {}).ai === false));
+  const lk = p.locator('[data-vis-link]');
+  if (await lk.count()) {
+    const id = await lk.first().getAttribute('data-vis-link'), on0 = /เปิดแสดงผล/.test(await lk.first().innerText());
+    await lk.first().locator('button').click(); await p.waitForTimeout(300);
+    check('link menu card: switches its "show to User"', await p.evaluate(([i, o]) => { const m = (JSON.parse(localStorage.getItem('helpdesk_ui_settings_v2') || '{}').customMenus || []).find(x => x.id === i); return m && (m.show !== false) === !o; }, [id, on0]));
+    await lk.first().locator('button').click(); await p.waitForTimeout(300);
+  } else console.log('  (no link menus on this test page)');
   v = await tab('ธีมและหน้าตา');
   const lookTxt = await body();
   check('ธีมและหน้าตา: theme card without the menu visibility block', v.length === 1 && /Theme/.test(v[0]) && !/สิทธิ์การแสดงผลฟังก์ชั่น/.test(lookTxt), v);
