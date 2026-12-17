@@ -66,11 +66,15 @@ var VIEWER_DENY = { saveOrder: 1, exportOrder: 1, saveOrderKitPdf: 1, saveKitTem
 var AUTH_FNS = { authLogout: 1, authChangePassword: 1, authProfile: 1, authUsers: 1, authUserAction: 1, authUserMenus: 1, authSaveCfg: 1 };
 
 // ── settings ──
-var AUTH_DEF = { on: true, domains: '', approve: true, days: 30 };
+// Sign-up: no e-mail code any more — every new account waits for an Admin to approve it (saves the daily mail quota),
+// and the Admin(s) in `notify` (blank = อีเมล Admin in Settings) get one e-mail per new sign-up.
+var AUTH_DEF = { on: true, domains: '', approve: true, days: 30, notify: '' };
 function authCfg_() {
   var c = {}; try { c = JSON.parse(schedProp_('AUTH_CFG') || '{}') || {}; } catch (e) {}
-  return { on: c.on !== false, domains: String(c.domains == null ? AUTH_DEF.domains : c.domains), approve: c.approve !== false, days: Math.min(90, Math.max(1, Number(c.days) || AUTH_DEF.days)) };
+  return { on: c.on !== false, domains: String(c.domains == null ? AUTH_DEF.domains : c.domains), approve: true, days: Math.min(90, Math.max(1, Number(c.days) || AUTH_DEF.days)),
+    notify: String(c.notify || '') };
 }
+function authNotifyTo_() { var L = emailList_(authCfg_().notify); return L.length ? L : emails_('adminEmails'); }
 function authDomains_() { return authCfg_().domains.toLowerCase().split(/[\s,;]+/).map(function (d) { return d.replace(/^@/, ''); }).filter(Boolean); }
 function authDomainOk_(email) { var d = String(email).split('@')[1] || '', L = authDomains_(); return L.indexOf(d) >= 0; }
 
@@ -110,11 +114,7 @@ function authEmail_(e) { e = String(e || '').trim().toLowerCase(); return /^[^@\
 function authName_(n) { return String(n || '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().substring(0, 40); }
 function authPassCheck_(pw, email, name) {
   pw = String(pw == null ? '' : pw);
-  if (pw.length < 8 || pw.length > 64) throw new Error('รหัสผ่านต้องยาว 8–64 ตัวอักษร');
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) throw new Error('รหัสผ่านต้องมีทั้งตัวอักษรและตัวเลข');
-  var low = pw.toLowerCase();
-  if (low === String(email).split('@')[0] || (name && low === String(name).toLowerCase())) throw new Error('รหัสผ่านต้องไม่ซ้ำกับอีเมลหรือชื่อ');
-  if (/^(password|12345678|qwerty12|daihen12|daihen123|abcd1234)/i.test(pw)) throw new Error('รหัสผ่านนี้เดาง่ายเกินไป');
+  if (pw.length < 8 || pw.length > 64) throw new Error('รหัสผ่านต้องยาว 8–64 ตัวอักษร (ตัวเลขล้วนก็ได้)');   // length is the only rule
   return pw;
 }
 function authPub_(u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, admin: !!u.admin, role: u.role || 'user', menus: u.admin ? {} : u.m || {}, price: u.admin ? priceAll_() : u.p || {} }; }
@@ -206,7 +206,7 @@ function otpCheck_(kind, email, code) {
 }
 
 // ── public: before signing in ──
-function authInfo() { var c = authCfg_(); return { on: c.on, approve: c.approve, domains: authDomains_(), days: c.days }; }
+function authInfo() { var c = authCfg_(); return { on: c.on, approve: true, domains: [], days: c.days }; }
 function authAdminUser_(u) {
   var a = admUsers_().filter(function (x) { return x.u === String(u).toLowerCase(); })[0];
   return a ? { e: 'admin:' + a.u, n: a.n, d: 'Admin', st: 'active', admin: true } : null;
@@ -235,22 +235,49 @@ function authLogin(id, pass, remember, device, newPass) {
   var ses = sesNew_(u, !!remember, device);
   return { token: ses.token, expires: ses.expires, user: authPub_(u), admin: u.admin ? authAdminInfo_(u.n) : null, boot: authBoot_(u, !!u.admin) };
 }
+// → { pending: true, name, email } — the account is made at once with status "pending"; an Admin approves it
+// (ตั้งค่าระบบ → 👤 บัญชีผู้ใช้งาน) and the Admin e-mail gets a note. No e-mail goes to the applicant.
+var REG_PER_HOUR = 20;
 function authRegisterStart(email, name, dept, pass) {
   email = authEmail_(email); name = authName_(name); dept = String(dept || '').replace(/[^\w .-]/g, '').substring(0, 20);
   if (!email) return { err: 'รูปแบบอีเมลไม่ถูกต้อง' };
   if (!name) return { err: 'กรอกชื่อที่ใช้ในระบบ เช่น S.Somchai' };
   try { authPassCheck_(pass, email, name); } catch (e) { return { err: e.message }; }
-  var cfg = authCfg_(), ex = usrFind_(email);
-  if (ex && ex.st !== 'rejected') return { err: ex.st === 'pending' ? 'อีเมลนี้สมัครไว้แล้ว รอ Admin อนุมัติ' : 'อีเมลนี้มีบัญชีอยู่แล้ว — ใช้ "ลืมรหัสผ่าน" ถ้าจำรหัสไม่ได้' };
-  if (cfg.domains && !authDomainOk_(email) && !cfg.approve) return { err: 'สมัครได้เฉพาะอีเมล @' + authDomains_().join(', @') };
-  var salt = Utilities.getUuid().replace(/-/g, '');
-  try { otpSend_('reg', email, name, { n: name, d: dept, s: salt, h: admHash_(salt, pass) }); } catch (e) { return { err: e.message }; }
-  return { sent: true, email: email, minutes: OTP_MIN };
+  var C = CacheService.getScriptCache(), hk = 'reg_n_' + Utilities.formatDate(new Date(), 'Asia/Bangkok', 'yyyyMMddHH'), nh = Number(C.get(hk) || 0);
+  if (nh >= REG_PER_HOUR) return { err: 'มีผู้สมัครจำนวนมากในชั่วโมงนี้ กรุณาลองใหม่ภายหลัง' };
+  var salt = Utilities.getUuid().replace(/-/g, ''), hash = admHash_(salt, pass), why = '';
+  var u = withLock_(function () {
+    var ex = usrFind_(email);
+    if (ex && ex.st !== 'rejected') { why = ex.st === 'pending' ? 'อีเมลนี้สมัครไว้แล้ว รอ Admin อนุมัติ' : 'อีเมลนี้มีบัญชีอยู่แล้ว — ใช้ "ลืมรหัสผ่าน" ถ้าจำรหัสไม่ได้'; return null; }
+    return usrWrite_({ row: ex ? ex.row : 0, e: email, n: name, d: dept, st: 'pending', s: salt, h: hash, c: nowStr_(), t: '' });
+  });
+  if (!u) return { err: why };
+  C.put(hk, String(nh + 1), 3700);
+  audit_([['User', 'สมัครใช้งาน', '', u.n + ' <' + u.e + '> — รอ Admin อนุมัติ']]);
+  try { authNotifyReg_(u); } catch (e) { errLog_(e, 'authNotifyReg_'); }
+  return { pending: true, name: u.n, email: u.e };
 }
+// one short e-mail to the Admin(s) per new sign-up
+function authNotifyReg_(u) {
+  var to = authNotifyTo_(); if (!to.length) return;
+  var url = ''; try { url = ScriptApp.getService().getUrl(); } catch (e) {}
+  var pend = 0; try { pend = usrAll_().filter(function (x) { return x.st === 'pending'; }).length; } catch (e) {}
+  var subject = '[DAIHEN Helpdesk] ผู้สมัครใหม่รออนุมัติ: ' + u.n + ' (' + (u.d || '-') + ')';
+  var body = 'มีผู้สมัครใช้งานใหม่ รอ Admin อนุมัติ\nชื่อ: ' + u.n + '\nอีเมล: ' + u.e + '\nหน่วยงาน: ' + (u.d || '-') + '\nเวลา: ' + u.c +
+    '\nรออนุมัติทั้งหมด: ' + pend + ' คน\n\nอนุมัติที่ ตั้งค่าระบบ → 👤 บัญชีและสิทธิ์ → บัญชีผู้ใช้งาน' + (url ? '\n' + url : '');
+  var html = '<div style="font-family:Tahoma,Arial,sans-serif;max-width:480px;margin:auto;color:#141413"><div style="background:#0093d8;color:#fff;padding:14px 18px;border-radius:10px 10px 0 0;font-weight:700">DAIHEN ELECTRIC · Online Helpdesk</div>' +
+    '<div style="border:1px solid #d9e2ea;border-top:0;border-radius:0 0 10px 10px;padding:18px"><p style="margin-top:0"><b>มีผู้สมัครใช้งานใหม่ รอ Admin อนุมัติ</b></p>' +
+    '<table style="font-size:14px;border-collapse:collapse">' + [['ชื่อ', u.n], ['อีเมล', u.e], ['หน่วยงาน', u.d || '-'], ['เวลา', u.c], ['รออนุมัติทั้งหมด', pend + ' คน']].map(function (r) { return '<tr><td style="padding:3px 12px 3px 0;color:#5b6876">' + r[0] + '</td><td style="padding:3px 0"><b>' + esc_(r[1]) + '</b></td></tr>'; }).join('') + '</table>' +
+    '<p style="color:#5b6876;font-size:13px">อนุมัติ / ปฏิเสธ ที่ ตั้งค่าระบบ → 👤 บัญชีและสิทธิ์ → บัญชีผู้ใช้งาน</p>' + (url ? '<p><a href="' + esc_(url) + '" style="display:inline-block;background:#cc785c;color:#fff;padding:9px 16px;border-radius:8px;text-decoration:none">เปิดระบบ</a></p>' : '') + '</div></div>';
+  var res = 'ส่งแล้ว';
+  try { MailApp.sendEmail({ to: to.join(','), subject: subject, name: 'DAIHEN Online Helpdesk', body: body, htmlBody: html }); } catch (e) { res = 'ส่งไม่สำเร็จ: ' + e.message; }
+  try { logMail_('register', u.e, to.join(','), subject, res, ''); } catch (e) {}
+}
+// pages from before this version (a code was already e-mailed): the account still only waits for an Admin
 function authRegisterVerify(email, code, remember, device) {
   email = authEmail_(email); if (!email) return { err: 'รูปแบบอีเมลไม่ถูกต้อง' };
   var x; try { x = otpCheck_('reg', email, code); } catch (e) { return { err: e.message }; }
-  var auto = !authCfg_().approve || authDomainOk_(email);
+  var auto = false;                                              // every account waits for an Admin now
   var u = withLock_(function () {
     var ex = usrFind_(email); if (ex && ex.st !== 'rejected') return null;
     return usrWrite_({ row: ex ? ex.row : 0, e: email, n: x.n, d: x.d, st: auto ? 'active' : 'pending', s: x.s, h: x.h, c: nowStr_(), t: auto ? nowStr_() : '' });
@@ -323,7 +350,7 @@ function authProfile(tok, name, dept) {
 // ── Admin ──
 function authUsers(token) {
   requireAdmin_(token);
-  return { cfg: authCfg_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t, menus: u.m || {}, price: u.p || {} }; }) };
+  return { cfg: authCfg_(), notifyTo: authNotifyTo_(), users: usrAll_().map(function (u) { return { email: u.e, name: u.n, dept: u.d, status: u.st, role: u.role, created: u.c, last: u.t, menus: u.m || {}, price: u.p || {} }; }) };
 }
 // act: approve | disable | enable | reject | delete | reset (→ temporary password) | signout | admin | user | viewer (role)
 function authUserAction(token, email, act) {
@@ -361,7 +388,9 @@ function authUserMenus(token, email, menus, price) {
 }
 function authSaveCfg(token, c) {
   requireAdmin_(token); c = c || {};
-  var v = { on: c.on !== false, domains: String(c.domains || '').toLowerCase().replace(/[^a-z0-9.,; @-]/g, '').substring(0, 300), approve: c.approve !== false, days: Math.min(90, Math.max(1, Number(c.days) || 30)) };
+  var nt = emailList_(String(c.notify || '').toLowerCase()).filter(function (e) { return !!authEmail_(e); });
+  if (String(c.notify || '').trim() && !nt.length) throw new Error('อีเมลแจ้งผู้สมัครใหม่ไม่ถูกต้อง');
+  var v = { on: c.on !== false, domains: '', approve: true, days: Math.min(90, Math.max(1, Number(c.days) || 30)), notify: nt.slice(0, 10).join(', ') };
   schedProp_('AUTH_CFG', JSON.stringify(v));
   audit_([['Admin', 'ตั้งค่าการเข้าสู่ระบบ', '', JSON.stringify(v)]]);
   return authUsers(token);

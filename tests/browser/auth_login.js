@@ -60,15 +60,15 @@ const cdn = r => { const u = r.request().url(); for (const [re, p] of MAP) { con
   check('wrong password: the line trips, step 1 red, the reason on screen', /ไม่ถูกต้อง/.test(await p.locator('.za-trav-hd').innerText()) && await p.locator('.za-trav-st span.bad').count() === 1);
   await p.waitForTimeout(1700);
   check('wrong password message', /ไม่ถูกต้อง/.test(await p.locator('.za-msg').innerText()));
-  await p.click('.za-tabs button:nth-child(2)'); await p.fill('#za-name', 'New User'); await p.fill('#za-email', 'new@example.co.th'); await p.fill('#za-pw', 'Abcdef12'); await p.fill('#za-pw2', 'Abcdef12');
-  check('password rules all green', (await p.locator('.za-rules span.ok').count()) === 3);
-  await p.click('.za-card .za-btn[type=submit]'); await p.waitForSelector('.za-otp input', { timeout: 10000 }).catch(() => {});
-  await p.locator('.za-otp input').first().fill('111111'); await p.click('.za-card .za-btn[type=submit]');
-  await p.waitForFunction(() => /ไม่ถูกต้อง/.test((document.querySelector('.za-msg') || {}).innerText || ''), null, { timeout: 10000 }).catch(() => {});   // the answer comes back after a fake server delay
-  check('wrong code message', /ไม่ถูกต้อง/.test(await p.locator('.za-msg').innerText()));
-  await p.locator('.za-otp input').first().fill('123456'); await p.click('.za-card .za-btn[type=submit]');
-  await p.waitForFunction(() => /รอ Admin อนุมัติ/.test((document.querySelector('.za-card') || {}).innerText || ''), null, { timeout: 4000 }).catch(() => {});
-  check('waits for Admin approval', /รอ Admin อนุมัติ/.test(await p.locator('.za-card').innerText()));
+  await p.click('.za-tabs button:nth-child(2)'); await p.fill('#za-name', 'New User'); await p.fill('#za-email', 'new@example.co.th'); await p.fill('#za-pw', '1234567'); await p.fill('#za-pw2', '1234567');
+  check('7 digits: length rule not met', (await p.locator('.za-rules span.ok').count()) === 1 && (await p.locator('.za-rules span').count()) === 2);
+  await p.fill('#za-pw', '20262026'); await p.fill('#za-pw2', '20262026');
+  check('digits only, 8 long: password rules all green (only length + confirm)', (await p.locator('.za-rules span.ok').count()) === 2 && /ตัวเลขล้วนก็ได้/.test(await p.locator('.za-rules').innerText()));
+  check('register form: no e-mail code, Admin approves', /ส่งคำขอสมัครใช้งาน/.test(await p.locator('.za-card .za-btn[type=submit]').innerText()) && /ไม่ต้องยืนยันทางอีเมล/.test(await p.locator('.za-card').innerText()));
+  await p.click('.za-card .za-btn[type=submit]');
+  await p.waitForFunction(() => /รอ Admin อนุมัติ/.test((document.querySelector('.za-card') || {}).innerText || ''), null, { timeout: 6000 }).catch(() => {});
+  const rg = await p.evaluate(() => (window.__apiLog || []).filter(x => /^authRegister/.test(x[0])).map(x => x[0]));
+  check('waits for Admin approval straight away (no code step), Admin told by e-mail', /ส่งคำขอสมัครแล้ว/.test(await p.locator('.za-card').innerText()) && /แจ้ง Admin ทางอีเมลแล้ว/.test(await p.locator('.za-card').innerText()) && await p.locator('.za-otp').count() === 0 && rg.join() === 'authRegisterStart', [await p.locator('.za-card').innerText(), rg]);
   await p.click('.za-card .za-btn.ghost'); await p.click('.za-card >> text=ลืมรหัสผ่าน?'); await p.fill('#za-email', 'somchai@example.co.th'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(300);
   await p.locator('.za-otp input').first().fill('654321'); await p.fill('#za-pw', 'Newpass77'); await p.fill('#za-pw2', 'Newpass77'); await p.click('.za-card .za-btn[type=submit]');
   await p.waitForSelector('.za-trav-st span.done', { timeout: 3000 }).catch(() => {}); check('a session from forgot-password rides too: step 1 done', await p.locator('.za-trav-st span.done').count() >= 1);

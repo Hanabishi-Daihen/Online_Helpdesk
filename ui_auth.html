@@ -535,10 +535,10 @@
     return h("div", { class: "za-f" }, [h("label", { for: id }, [label, extra || null]), box, caps]);
   }
   function rules(pwName, cfName) {
-    var meter = h("div", { class: "za-meter" }, [h("i")]), list = h("div", { class: "za-rules" }, [h("span", { "data-r": "len", text: "8 ตัวอักษรขึ้นไป" }), h("span", { "data-r": "mix", text: "มีตัวอักษรและตัวเลข" }), h("span", { "data-r": "same", text: "ยืนยันรหัสตรงกัน" })]);
+    var meter = h("div", { class: "za-meter" }, [h("i")]), list = h("div", { class: "za-rules" }, [h("span", { "data-r": "len", text: "8 ตัวขึ้นไป (ตัวเลขล้วนก็ได้)" }), h("span", { "data-r": "same", text: "ยืนยันรหัสตรงกัน" })]);
     var upd = function () {
       var f = st.card, p = (f.querySelector('[name="' + pwName + '"]') || {}).value || "", c = (f.querySelector('[name="' + cfName + '"]') || {}).value || "";
-      var ok = { len: p.length >= 8, mix: /[A-Za-z]/.test(p) && /\d/.test(p), same: !!p && p === c };
+      var ok = { len: p.length >= 8, same: !!p && p === c };
       Object.keys(ok).forEach(function (k) { list.querySelector('[data-r="' + k + '"]').classList.toggle("ok", ok[k]); });
       var sc = (p.length >= 8) + (p.length >= 12) + (/[A-Z]/.test(p) && /[a-z]/.test(p)) + /\d/.test(p) + /[^A-Za-z0-9]/.test(p), bar = meter.firstChild;
       bar.style.width = (p ? Math.max(12, sc / 5 * 100) : 0) + "%"; bar.style.background = sc <= 2 ? "#e11d48" : sc === 3 ? "#d97706" : "#059669";
@@ -593,9 +593,9 @@
         field("อีเมลบริษัท", { name: "email", type: "email", autocomplete: "email", placeholder: "อีเมลบริษัทของคุณ", required: true }),
         field("รหัสผ่าน", { name: "pw", type: "password", autocomplete: "new-password", required: true }),
         field("ยืนยันรหัสผ่าน", { name: "pw2", type: "password", autocomplete: "new-password", required: true }), rules("pw", "pw2"), m,
-        h("button", { type: "submit", class: "za-btn", text: "ส่งรหัสยืนยันไปที่อีเมล" }),
-        h("p", { class: "za-note", text: st.info && st.info.approve ? "หลังยืนยันอีเมล บัญชีจะรอ Admin อนุมัติก่อนใช้งาน" + (st.info.domains && st.info.domains.length ? " (อีเมล @" + st.info.domains.join(", @") + " ใช้งานได้ทันที)" : "") : "ยืนยันอีเมลแล้วใช้งานได้ทันที" })]);
-      c.appendChild(h("h2", { html: "สมัครใช้งาน<small>ใช้อีเมลของคุณเพื่อยืนยันตัวตน และใช้เมื่อลืมรหัสผ่าน</small>" }));
+        h("button", { type: "submit", class: "za-btn", text: "ส่งคำขอสมัครใช้งาน" }),
+        h("p", { class: "za-note", text: "ไม่ต้องยืนยันทางอีเมล — ระบบแจ้ง Admin ให้อัตโนมัติ บัญชีใช้งานได้เมื่อ Admin อนุมัติ" })]);
+      c.appendChild(h("h2", { html: "สมัครใช้งาน<small>ใช้อีเมลของคุณเข้าสู่ระบบ และใช้รับรหัสเมื่อลืมรหัสผ่าน</small>" }));
       c.appendChild(tabs); c.appendChild(f);
     } else if (view === "reg2" || view === "forgot2") {
       var reg = view === "reg2";
@@ -619,8 +619,8 @@
       c.appendChild(h("h2", { html: "ลืมรหัสผ่าน<small>ระบบจะส่งรหัส 6 หลักไปที่อีเมลของคุณ เพื่อยืนยันตัวตนก่อนตั้งรหัสผ่านใหม่</small>" }));
       c.appendChild(f);
     } else if (view === "pending") {
-      c.appendChild(h("h2", { html: "ยืนยันอีเมลแล้ว<small>บัญชีของคุณรอ Admin อนุมัติ เมื่ออนุมัติแล้วเข้าสู่ระบบด้วยอีเมลและรหัสผ่านที่ตั้งไว้ได้เลย</small>" }));
-      c.appendChild(h("div", { class: "za-msg ok", text: "✓ สมัครเรียบร้อย — แจ้ง Admin ของระบบเพื่ออนุมัติบัญชี " + (st.pend && st.pend.email || "") }));
+      c.appendChild(h("h2", { html: "ส่งคำขอสมัครแล้ว<small>บัญชีของคุณรอ Admin อนุมัติ เมื่ออนุมัติแล้วเข้าสู่ระบบด้วยอีเมลและรหัสผ่านที่ตั้งไว้ได้เลย</small>" }));
+      c.appendChild(h("div", { class: "za-msg ok", text: "✓ สมัครเรียบร้อย — ระบบแจ้ง Admin ทางอีเมลแล้ว · บัญชี " + (st.pend && st.pend.email || "") }));
       c.appendChild(h("button", { type: "button", class: "za-btn ghost", text: "กลับไปหน้าเข้าสู่ระบบ", onclick: function () { form("login"); } }));
     }
   }
@@ -640,8 +640,11 @@
     var p = { name: val("name"), dept: val("dept"), email: val("email").toLowerCase(), pass: raw("pw") };
     if (!p.name || !p.email || !p.pass) return msg("กรอกชื่อ อีเมล และรหัสผ่าน");
     if (p.pass !== raw("pw2")) return msg("รหัสผ่านและยืนยันรหัสผ่านไม่ตรงกัน");
-    busy(1, "กำลังส่งรหัส...");
-    call("authRegisterStart", [p.email, p.name, p.dept, p.pass]).then(function (r) { busy(0); if (!r || r.err) return msg(r && r.err || "ส่งรหัสไม่สำเร็จ"); st.pend = p; form("reg2"); }).catch(function (e) { busy(0); msg(e.message); });
+    if (p.pass.length < 8) return msg("รหัสผ่านต้องยาว 8 ตัวขึ้นไป (ตัวเลขล้วนก็ได้)");
+    busy(1, "กำลังส่งคำขอ...");
+    call("authRegisterStart", [p.email, p.name, p.dept, p.pass]).then(function (r) { busy(0); if (!r || r.err) return msg(r && r.err || "สมัครไม่สำเร็จ"); st.pend = p; ls("zqSesLast", p.email);
+      if (r.pending) return form("pending");
+      form("reg2"); }).catch(function (e) { busy(0); msg(e.message); });
   }
   function doRegVerify() {
     var cd = code(); if (cd.length !== 6) return msg("กรอกรหัส 6 หลักให้ครบ");

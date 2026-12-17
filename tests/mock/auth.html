@@ -15,7 +15,7 @@
     authWarm: function () { return { ok: 1 }; },
     authLogin: function (id, pw) { if (id === 'admin1' && pw === 'Admin2026x') { try { localStorage.setItem('zqMockAdm', '1'); } catch (e) {} return { token: TOK, expires: Date.now() + 864e5, user: adm, boot: boot(), admin: { token: 'session', user: '', name: 'A.Admin', names: ['A.Admin'] } }; }
       return pw === 'Passw0rd99' ? { token: TOK, expires: Date.now() + 864e5, user: withMenus(user), boot: boot() } : { err: 'อีเมลหรือรหัสผ่านไม่ถูกต้อง' }; },
-    authRegisterStart: function () { return { sent: true, minutes: 15 }; },
+    authRegisterStart: function (e, n, d, p) { return String(p || '').length < 8 ? { err: 'รหัสผ่านต้องยาว 8–64 ตัวอักษร (ตัวเลขล้วนก็ได้)' } : { pending: true, name: n, email: e }; },
     authRegisterVerify: function (e, c) { return c === '123456' ? { pending: true, name: 'New User' } : { err: 'รหัสไม่ถูกต้อง (เหลือ 4 ครั้ง)' }; },
     authForgotStart: function () { return { sent: true, minutes: 15 }; },
     authForgotReset: function (e, c, p) { return c === '654321' ? { token: TOK, expires: Date.now() + 864e5, user: user } : { err: 'รหัสไม่ถูกต้อง' }; },

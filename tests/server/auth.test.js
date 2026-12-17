@@ -1,4 +1,4 @@
-// Sign-in: register with an e-mail code, approval, sign in, forgot password, sessions, the api() door
+// Sign-in: register (no e-mail code — an Admin approves, the Admin e-mail is told), approval, sign in, forgot password, sessions, the api() door
 const vm=require('vm'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const ROOT=path.resolve(__dirname,'../..');
 const src=fs.readdirSync(ROOT).filter(f=>f.endsWith('.gs')).map(f=>fs.readFileSync(path.join(ROOT,f),'utf8')).join('\n');
@@ -28,23 +28,24 @@ T('private function refused',/not allowed/.test(E(()=>c.api('', 'admHash_',['a',
 T('page function needs a session',/AUTH_REQUIRED/.test(E(()=>c.api('', 'getPulse',[]))));
 c=mk();T('direct call (console) refused',/AUTH_REQUIRED/.test(E(()=>c.getPulse())));
 c=mk();T('auth functions are open',c.api('', 'authInfo',[]).on===true);
-// ── register: weak passwords ──
-T('short password',/8–64/.test(E(()=>c.api('', 'authRegisterStart',['somchai@example.co.th','Somchai','DS13','abc12']))));
-T('letters + digits',/ตัวอักษรและตัวเลข/.test(E(()=>c.api('', 'authRegisterStart',['somchai@example.co.th','Somchai','DS13','abcdefgh']))));
-T('bad e-mail',/อีเมล/.test(E(()=>c.api('', 'authRegisterStart',['somchai@','Somchai','DS13','Abcd1234x']))));
-// ── register → pending (approval on, no auto domain) ──
-let r=c.api('', 'authRegisterStart',['Somchai@Example.co.th','Somchai K.','DS13','Somchai2026']);
-T('code sent',r.sent&&mails.length===1&&mails[0].to==='somchai@example.co.th'&&/^\d{6}$/.test(lastCode()),r);
-T('resend within a minute refused',/รอ 1 นาที/.test(E(()=>c.api('', 'authRegisterStart',['somchai@example.co.th','Somchai K.','DS13','Somchai2026']))));
-T('wrong code',/ไม่ถูกต้อง/.test(E(()=>c.api('', 'authRegisterVerify',['somchai@example.co.th','000000']))));
-r=c.api('', 'authRegisterVerify',['somchai@example.co.th',lastCode(),true,'test']);
-T('needs Admin approval',r.pending===true&&sheets.Users.rows[1][3]==='pending',r);
-T('pending cannot sign in',/รอ Admin/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','Somchai2026',true]))));
+// ── register: password = length only (8–64), digits only is fine ──
+cache['adm_ADM']=JSON.stringify({u:'admin1',n:'A.Admin'});
+let r0=c.authSaveCfg('ADM',{on:true,days:30,notify:'it.admin@example.co.th'});
+T('settings: Admin e-mail for new sign-ups saved',r0.cfg.notify==='it.admin@example.co.th'&&r0.notifyTo.join()==='it.admin@example.co.th',r0.cfg);
+T('settings: bad notify address refused',/ไม่ถูกต้อง/.test(E(()=>c.authSaveCfg('ADM',{on:true,notify:'not-an-email'}))));
+T('short password',/8–64/.test(E(()=>c.api('', 'authRegisterStart',['somchai@example.co.th','Somchai','DS13','1234567']))));
+T('bad e-mail',/อีเมล/.test(E(()=>c.api('', 'authRegisterStart',['somchai@','Somchai','DS13','12345678']))));
+// ── register → pending at once, no mail to the applicant, one mail to the Admin ──
+let r=c.api('', 'authRegisterStart',['Somchai@Example.co.th','Somchai K.','DS13','20262026']);
+T('digits-only password accepted · account waits for Admin (no e-mail code)',r.pending===true&&r.email==='somchai@example.co.th'&&sheets.Users.rows[1][3]==='pending',r);
+T('Admin e-mail told about the new sign-up (name, e-mail, dept) · nothing sent to the applicant',mails.length===1&&mails[0].to==='it.admin@example.co.th'&&/ผู้สมัครใหม่รออนุมัติ: Somchai K\. \(DS13\)/.test(mails[0].subject)&&/somchai@example\.co\.th/.test(mails[0].body)&&!mails.some(m=>/somchai@/.test(m.to)),mails);
+T('same e-mail again → "waiting for Admin", no second mail',/รอ Admin อนุมัติ/.test(E(()=>c.api('', 'authRegisterStart',['somchai@example.co.th','Somchai K.','DS13','20262026'])))&&mails.length===1);
+T('pending cannot sign in',/รอ Admin/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','20262026',true]))));
 // ── Admin approves ──
 cache['adm_ADM']=JSON.stringify({u:'admin1',n:'A.Admin'});
 T('users list needs Admin',/Admin only/.test(E(()=>c.authUsers('x'))));
 r=c.authUserAction('ADM','somchai@example.co.th','approve');T('approve',r.users[0].status==='active',r);
-r=c.api('', 'authLogin',['somchai@example.co.th','Somchai2026',true,'pc']);
+r=c.api('', 'authLogin',['somchai@example.co.th','20262026',true,'pc']);
 T('sign-in answer carries the start-up data (settings, templates, schedules, pulse, versions)',!!(r.boot&&r.boot.r&&r.boot.r.getSettings&&r.boot.r.getPublicTemplates&&'getSchedules' in r.boot.r&&r.boot.r.getPulse&&r.boot.v),r.boot&&Object.keys(r.boot.r||{}));
 T('sign-in answer carries the first screen too (cases, My Day, menu badges)',['getIssues','getMyDay','getBomSummary','getNotify'].every(k=>k in r.boot.r),Object.keys(r.boot.r));
 T('sign in',r.token&&r.user.name==='Somchai K.'&&r.user.email==='somchai@example.co.th',r);
@@ -54,7 +55,7 @@ T('page function with session',(()=>{const x=mk();x.getPulse=()=>({ok:1});const 
 T('session survives a cache flush (read from the sheet)',(()=>{Object.keys(cache).filter(k=>k.startsWith('ses_')).forEach(k=>delete cache[k]);return mk().authMe(tok).user.name==='Somchai K.'})());
 // ── lockout ──
 for(let i=0;i<5;i++)c.api('', 'authLogin',['somchai@example.co.th','wrong'+i]);
-T('5 wrong passwords lock the e-mail',/5 ครั้ง/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','Somchai2026']))));
+T('5 wrong passwords lock the e-mail',/5 ครั้ง/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','20262026']))));
 // ── forgot password ──
 const n0=mails.length;r=c.api('', 'authForgotStart',['nobody@example.co.th']);T('unknown e-mail: same answer, no mail',r.sent&&mails.length===n0,r);
 skipWait();r=c.api('', 'authForgotStart',['somchai@example.co.th']);T('forgot sends a code',r.sent&&mails.length===n0+1&&/รหัสผ่านใหม่/.test(mails[mails.length-1].subject));
@@ -63,13 +64,14 @@ r=c.api('', 'authForgotReset',['somchai@example.co.th',lastCode(),'NewPass2026',
 T('reset gives a new session',!!r.token,r);
 T('old session signed out',mk().authMe(tok).none===true);
 T('lock cleared, new password works',!!c.api('', 'authLogin',['somchai@example.co.th','NewPass2026']).token);
-T('old password refused',/ไม่ถูกต้อง/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','Somchai2026']))));
-// ── auto-approve domain ──
-cache['adm_ADM']=JSON.stringify({u:'admin1',n:'A.Admin'});c.authSaveCfg('ADM',{on:true,domains:'@example.co.th',approve:true});
-skipWait();c.api('', 'authRegisterStart',['malee@example.co.th','Malee','DS11','Malee2026x']);r=c.api('', 'authRegisterVerify',['malee@example.co.th',lastCode()]);
-T('company domain is active at once',!!r.token&&r.user.status==='active',r);
-skipWait();c.api('', 'authRegisterStart',['guest@gmail.com','Guest','','Guest2026x']);r=c.api('', 'authRegisterVerify',['guest@gmail.com',lastCode()]);
-T('other domain waits for approval',r.pending===true,r);
+T('old password refused',/ไม่ถูกต้อง/.test(E(()=>c.api('', 'authLogin',['somchai@example.co.th','20262026']))));
+// ── every sign-up waits for an Admin (no auto-approved domains any more) ──
+cache['adm_ADM']=JSON.stringify({u:'admin1',n:'A.Admin'});c.authSaveCfg('ADM',{on:true,domains:'@example.co.th',approve:false,notify:''});
+T('old settings (auto domain / no approval) are ignored',c.api('', 'authInfo',[]).approve===true&&c.authUsers('ADM').cfg.domains==='');
+r=c.api('', 'authRegisterStart',['malee@example.co.th','Malee','DS11','Malee2026x']);
+T('company domain waits for approval too',r.pending===true&&!r.token,r);
+T('notify blank → the Admin e-mail in Settings (none set → no mail, no error)',mails.filter(m=>/Malee/.test(m.subject)).length===0);
+c.authUserAction('ADM','malee@example.co.th','approve');
 // ── change password / sign out ──
 const t2=c.api('', 'authLogin',['malee@example.co.th','Malee2026x',true]).token,t3=c.api('', 'authLogin',['malee@example.co.th','Malee2026x',true]).token;
 T('change password needs the old one',/เดิมไม่ถูกต้อง/.test(E(()=>c.api(t2,'authChangePassword',[t2,'nope','Malee2027x']))));
