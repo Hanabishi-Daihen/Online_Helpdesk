@@ -71,6 +71,13 @@ cs=c.getEstCodeSearch('','winding thermo');
 T('code search: words of the description',cs.codes.length===1&&cs.codes[0].code==='37000017'&&cs.codes[0].unit==='EA',cs);
 cs=c.getEstCodeSearch('','2000000');
 T('code search: start of a CODE → several CODEs, several projects',cs.codes.length===2&&cs.codes.some(x=>x.code==='20000002'&&x.projects[0].cat==='P99901'),cs);
+cs=c.getEstCodeSearch('','2000000',{proj:'PP0999'});
+T('project filter: only the CODEs issued to that project (PP0999 → P99901)',cs.codes.length===1&&cs.codes[0].code==='20000002'&&cs.codes[0].projects.every(x=>x.cat==='P99901')&&cs.proj==='PP0999'&&cs.cap===100,cs);
+cs=c.getEstCodeSearch('','2000000',{proj:'p99901'});T('project filter: a CATEGORY works too',cs.codes.length===1,cs);
+cs=c.getEstCodeSearch('','46420024',{proj:'PP1030'});T('project filter: project without the letter / unit matches its units',cs.codes.length===1&&cs.codes[0].projects[0].cat==='1030P1',cs);
+cs=c.getEstCodeSearch('','46420024',{proj:'PP2999'});T('project filter: no match → empty, total 0',cs.codes.length===0&&cs.total===0,cs);
+cs=c.getEstCodeSearch('','46420024',{dept:'CONTROL WIRING'});T('department filter on the server',cs.codes.length===1&&cs.codes[0].projects.length===1,cs);
+cs=c.getEstCodeSearch('','46420024',{dept:'NO SUCH DEPT'});T('department filter: none → empty',cs.codes.length===0,cs);
 T('code search: too short refused',/อย่างน้อย 2/.test(E(()=>c.getEstCodeSearch('','x'))));
 T('project: bad number refused',/เลขโปรเจกต์ไม่ถูกต้อง/.test(E(()=>c.getEstCost('','PP10'))));
 // unchanged file → skipped; changed → rebuilt

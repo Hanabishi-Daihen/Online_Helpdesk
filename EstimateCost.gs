@@ -387,7 +387,7 @@ function shipPost_(why) {
   return info;
 }
 
-// ── ค้นหา CODE ทุกโปรเจกต์: CODE → the projects that issued it ─────────────────
+// ── ค้นหารายการที่เบิก (was: ค้นหา CODE ทุกโปรเจกต์): CODE → the projects that issued it ─────────────────
 // Built by the Shipment sync (cidxAdd_ per line, cidxSave_ once). Sheet ShipCode in Helpdesk_Shipment:
 //   SHARD (first 2 characters of the CODE, '#D' = the CODE dictionary) | PART | gzip+base64 (≤ 45k chars)
 //   shard line: CODE \t CATEGORY \t lines \t net Q'TY (issued − returned) \t cost \t last yyyymmdd \t first yyyymmdd \t departments (|)
@@ -431,10 +431,17 @@ function cidxRead_(M, z) {
   }
   return shipUnB64_(hit);
 }
-// Admin: q = a CODE (or its start, ≥ 3 characters) or words of the description → the CODEs (≤ 30) and every project that issued them
-function getEstCodeSearch(token, q) { apiOnly_();
+// ค้นหารายการที่เบิก: q = a CODE (or its start, ≥ 3 characters) or words of the description, o = { proj, dept } filters
+// → the CODEs (≤ 30 without a filter, ≤ 100 with one) and every project (unit) that issued them.
+// proj = a project (PP1003B), a unit (PP1003B01) or a CATEGORY (1003P1); dept = one department
+function ecProjHit_(key, cat, no) {
+  if (!key) return true;
+  return String(no || '').toUpperCase().indexOf(key) === 0 || String(shipProj_(cat)).toUpperCase().indexOf(key) === 0 || String(cat).toUpperCase() === key;
+}
+function getEstCodeSearch(token, q, o) { apiOnly_();
   requirePrice_('est', token);
-  q = String(q || '').trim(); if (q.length < 2) throw new Error('พิมพ์ CODE หรือชื่อสินค้าอย่างน้อย 2 ตัวอักษร');
+  o = o || {}; q = String(q || '').trim(); if (q.length < 2) throw new Error('พิมพ์ CODE หรือชื่อสินค้าอย่างน้อย 2 ตัวอักษร');
+  var key = String(o.proj || '').trim().toUpperCase().replace(/\s+/g, '').substring(0, 20), dept = String(o.dept || '').trim(); if (dept === '*') dept = '';
   var M = cidxMeta_(); if (!M || !M.rows) return { noIdx: true };
   var Q = ordCodeKey_(q), words = q.toLowerCase().split(/\s+/).filter(Boolean), found = [];
   cidxRead_(M, '#D').split('\n').forEach(function (l) {
@@ -443,17 +450,21 @@ function getEstCodeSearch(token, q) { apiOnly_();
     if (rank >= 0) found.push({ code: c, desc: f[1] || '', unit: f[2] || '', r: rank });
   });
   found.sort(function (a, b) { return a.r - b.r || (a.code < b.code ? -1 : 1); });
-  var total = found.length, list = found.slice(0, 30), want = {}, by = {};
-  list.forEach(function (x) { want[x.code] = 1; by[x.code] = x; x.projects = []; x.n = 0; x.qty = 0; x.cost = 0; delete x.r; });
-  var shards = {}; list.forEach(function (x) { shards[cidxShard_(x.code)] = 1; });
+  var filt = !!(key || dept), cap = filt ? 100 : 30, cand = filt ? found.slice(0, 1500) : found.slice(0, cap), want = {}, by = {};
+  cand.forEach(function (x) { want[x.code] = 1; by[x.code] = x; x.projects = []; x.n = 0; x.qty = 0; x.cost = 0; delete x.r; });
+  var shards = {}; cand.forEach(function (x) { shards[cidxShard_(x.code)] = 1; });
   var m = shipMeta_(), names = m ? shipNames_(m) : {};
   Object.keys(shards).forEach(function (z) {
     cidxRead_(M, z).split('\n').forEach(function (l) {
       var f = l.split('\t'); if (!want[f[0]]) return;
-      var x = by[f[0]], nm = names[f[1]] || {}, p = { cat: f[1], no: nm.no || shipProj_(f[1]), cust: nm.cust || nm.title || '', n: +f[2], qty: +f[3], cost: +f[4], last: shipShow_(f[5]), l8: f[5], first: shipShow_(f[6]), depts: f[7] ? f[7].split('|') : [] };
+      var x = by[f[0]], nm = names[f[1]] || {}, no = nm.no || shipProj_(f[1]), dp = f[7] ? f[7].split('|') : [];
+      if (!ecProjHit_(key, f[1], no) || (dept && dp.indexOf(dept) < 0)) return;
+      var p = { cat: f[1], no: no, cust: nm.cust || nm.title || '', n: +f[2], qty: +f[3], cost: +f[4], last: shipShow_(f[5]), l8: f[5], first: shipShow_(f[6]), depts: dp };
       x.projects.push(p); x.n += p.n; x.qty += p.qty; x.cost += p.cost;
     });
   });
+  var hit = filt ? cand.filter(function (x) { return x.projects.length; }) : cand, total = filt ? hit.length : found.length, list = hit.slice(0, cap);
   list.forEach(function (x) { x.projects.sort(function (a, b) { return a.l8 < b.l8 ? 1 : a.l8 > b.l8 ? -1 : 0; }); x.qty = Math.round(x.qty * 1000) / 1000; x.cost = Math.round(x.cost * 100) / 100; });
-  return { codes: list, total: total, more: total > list.length, range: m && m.oldest ? shipShow_(m.oldest) + ' – ' + shipShow_(m.newest) : '' };
+  return { codes: list, total: total, more: total > list.length || (filt && found.length > cand.length), cap: cap, proj: key, dept: dept, range: m && m.oldest ? shipShow_(m.oldest) + ' – ' + shipShow_(m.newest) : '' };
 }
+
