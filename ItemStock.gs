@@ -437,6 +437,23 @@ function searchStock(token, q, field, loc, page, size, by, sort, costCode, act) 
 
   var vals = stockData_();
   if (!vals.length) return { total: 0, page: 1, pages: 1, rows: [], admin: admin, cost: cost, empty: true };
+  var hits = stockHits_(vals, q, field, loc, by, sort, act, cost);
+  // small result → send every match once; the browser pages locally (next page = instant)
+  var all = hits.length <= STOCK_ALL_MAX;
+  var pages = Math.max(1, Math.ceil(hits.length / size)); if (page > pages) page = pages;
+  var rows = (all ? hits : hits.slice((page - 1) * size, page * size)).map(function (h) {
+    var f = h[2].slice(0, STOCK_NCOL); while (f.length < STOCK_NCOL) f.push('');
+    if (!cost) f[STOCK_COST_COL] = '';
+    if (!admin) f[STOCK_REQ_COL] = '';
+    return f;
+  });
+  var res = { total: hits.length, page: page, pages: pages, rows: rows, admin: admin, cost: cost, all: all };
+  try { var js = JSON.stringify(res); if (js.length < 95000) cache.put(key, js, 600); } catch (e) {}
+  return res;
+}
+
+// the matching rows of a search, in screen order → [[rank, index, fields]] (shared by searchStock and exportStock)
+function stockHits_(vals, q, field, loc, by, sort, act, cost) {
   var terms = q ? q.split(' ') : [], hits = [];
   for (var i = 0; i < vals.length; i++) {
     var p = vals[i]; if (!p) continue;
@@ -464,18 +481,23 @@ function searchStock(token, q, field, loc, page, size, by, sort, costCode, act) 
       return d * dir || a[1] - b[1];
     });
   } else if (terms.length) hits.sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; });
-  // small result → send every match once; the browser pages locally (next page = instant)
-  var all = hits.length <= STOCK_ALL_MAX;
-  var pages = Math.max(1, Math.ceil(hits.length / size)); if (page > pages) page = pages;
-  var rows = (all ? hits : hits.slice((page - 1) * size, page * size)).map(function (h) {
-    var f = h[2].slice(0, STOCK_NCOL); while (f.length < STOCK_NCOL) f.push('');
-    if (!cost) f[STOCK_COST_COL] = '';
-    if (!admin) f[STOCK_REQ_COL] = '';
-    return f;
-  });
-  var res = { total: hits.length, page: page, pages: pages, rows: rows, admin: admin, cost: cost, all: all };
-  try { var js = JSON.stringify(res); if (js.length < 95000) cache.put(key, js, 600); } catch (e) {}
-  return res;
+  return hits;
+}
+
+// Admin: every row of the current search (filters + order as on screen) with LASTCOST and Requisition No,
+// for the page to save as Excel. gzip+base64 TSV of the 12 stock columns.
+var STOCK_EXPORT_MAX = 250000;
+function exportStock(token, q, field, loc, by, sort, act) { apiOnly_();
+  requireAdmin_(token);
+  q = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim().substring(0, 80);
+  field = { code: 'code', desc: 'desc' }[field] || 'all'; loc = String(loc || '').trim(); by = String(by || '').trim();
+  sort = /^(code|desc|qty|unit|loc|cost|used)_(asc|desc)$/.test(String(sort || '')) ? String(sort) : '';
+  act = act === 'on' || act === 'off' ? act : '';
+  var hits = stockHits_(stockData_(), q, field, loc, by, sort, act, true);
+  if (hits.length > STOCK_EXPORT_MAX) throw new Error('ผลค้นหามีมากเกินไป (' + hits.length.toLocaleString() + ' แถว) — เพิ่มคำค้นหรือตัวกรองก่อน Export');
+  var tsv = hits.map(function (h) { var f = h[2].slice(0, STOCK_NCOL); while (f.length < STOCK_NCOL) f.push(''); return f.join('\t'); }).join('\n');
+  audit_([['Admin', 'Export Item stock (Excel)', '', 'คำค้น: ' + (q || '(ทั้งหมด)') + (by ? ' · ผู้สั่ง ' + by : '') + (loc ? ' · คลัง ' + loc : '') + (act ? ' · สถานะ ' + act : '') + ' · ' + hits.length + ' แถว']]);
+  return { b64: Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(tsv, 'text/plain')).getBytes()), n: hits.length, at: nowStr_(), by: __admName || '' };
 }
 
 // Run ONCE from the editor (▶ Run) after saving the link, to authorize and see timing in the log.

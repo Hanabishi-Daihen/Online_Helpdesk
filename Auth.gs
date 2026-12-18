@@ -22,7 +22,7 @@ var API_FNS = (function () {
   (
   'adminActOrderApproval adminLogin backupNow bomBook getBomCloseout getCodeGroups bomExportLookup bomExportPrep bomPreview bomProjectAction bomSaveItems ' +
   'changeAdminPassword getArchiveInfo runArchive searchArchive saveSyncAlertTo newAdminSetupCode setAdminSharedOff checkDataVers checkOrderDup claimRemain closeRemainClaim createIssue deleteIssues ' +
-  'deleteKitTemplate deleteOrder deleteOrderDbRow diagnose docLookup exportBomForm exportBomShortReport exportOrder ' +
+  'deleteKitTemplate deleteOrder deleteOrderDbRow diagnose docLookup exportBomForm exportBomShortReport exportOrder exportStock ' +
   'exportRemainReport getAdminUsers getAppUrl getBom getBomOrdersAll getBomProjOrders getBomShortMailCfg getBomSummary ' +
   'getDataVers getSetLib getSetSeeds saveSetLib deleteSetLib getLugGuide saveLug deleteLug getStatSummary statRebuild getCodeStatus saveCodeStatus deleteCodeStatus getUnitCfg saveUnitCfg getEstCost getEstCodeSearch getEstMeta getShipSource saveEstCfg setShipSource syncShipNow getDocIndex getDocPaths getDocSource getEmailConfig getEmailRoster getExportPdf getFeedback getForecast ' +
   'getIssueFull getIssues getIssuesVer getItem360 getKitTemplate getKitTemplates getMany getMyDay getNotify ' +
