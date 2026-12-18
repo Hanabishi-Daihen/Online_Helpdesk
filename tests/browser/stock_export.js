@@ -27,6 +27,7 @@ const { chromium } = require('playwright');
           if (fn === 'getStockBundle') { window.__bundle.then(b64 => ok({ hash: 'ex12345678', b64, v: 3 })); return; }
           if (fn === 'getStockCosts') { setTimeout(() => ok({ cost: true, admin: true, map: {} }), 20); return; }
           if (fn === 'exportStock') { window.__ex.push(a); if (!window.__adm) { setTimeout(() => no(new Error('Admin only: สิทธิ์ Admin หมดอายุหรือยังไม่ได้ปลดล็อค')), 20); return; }
+            if (window.__many) { gz(Array.from({ length: 1200 }, (_, i) => ['C' + i, 'D', '', '1', 'PC', 'S1', '', 'DS13', '2', '', '', '1'].join('\t')).join('\n')).then(b64 => ok({ b64, n: 1200, at: '18/12/2026 10:20', by: 'A.Admin' })); return; }
             window.__full.then(b64 => ok({ b64, n: 3, at: '18/12/2026 10:15', by: 'A.Admin' })); return; }
           return inner.api(t, fn, a);
         } };
@@ -72,5 +73,11 @@ const { chromium } = require('playwright');
   check('PDF preview: title, 3 rows, price and value, Requisition No', /Item stock — ยอดคงเหลือในคลัง/.test(ph) && (ph.match(/<tr>/g) || []).length >= 4 && /฿4,320\.00/.test(ph) && /RQN26-0003/.test(ph) && /&amp; &lt;x&gt;/.test(ph), ph.slice(0, 300));
   check('PDF preview: total value of the rows', /฿8,487\.00/.test(ph));
   await pop.screenshot({ path: OUT + 'stock_export_pdf.png' });
+  // more than 300 rows → PDF holds the first 300 only, with a note to use Excel
+  await p.evaluate(() => { window.__many = true; });
+  const [pop2] = await Promise.all([ctx.waitForEvent('page', { timeout: 15000 }), p.locator('button', { hasText: '⬇ PDF' }).first().click()]);
+  await pop2.waitForTimeout(1500);
+  const ph2 = await pop2.content();
+  check('PDF: 1,200 rows from the server → 300 rows in the PDF + note to use Excel', (ph2.match(/<tr>/g) || []).length === 301 && /แสดง 300 แถวแรก/.test(ph2) && /1,200 แถว/.test(ph2), (ph2.match(/<tr>/g) || []).length);
   console.log('errors:', errs); srv.close(); await b.close(); process.exit(errs.length || fails.length ? 1 : 0);
 })();

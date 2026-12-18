@@ -1098,7 +1098,7 @@ const tot=data.reduce((a,r)=>a+(typeof r[9]==="number"?r[9]:0),0);
 return zqSkXlsx([{name:"Item stock",cols:[{h:"CODE",w:22},{h:"รายละเอียด (DESC)",w:44},{h:"COMMENT1",w:28},{h:"คงเหลือ",w:11,t:"n"},{h:"หน่วย",w:8},{h:"คลัง",w:10},{h:"ตำแหน่ง (Picking)",w:14},{h:"ผู้สั่งล่าสุด",w:12},{h:"ราคา/หน่วย (LASTCOST)",w:16,t:"m"},{h:"มูลค่าคงเหลือ",w:16,t:"m"},{h:"เลขที่เอกสารสั่งล่าสุด",w:20},{h:"ใช้ล่าสุด (LASTSHIPDT)",w:16},{h:"สถานะ CODE",w:18}],rows:data},
 {name:"ข้อมูลการ Export",filter:!1,cols:[{h:"หัวข้อ",w:26},{h:"ค่า",w:60}],rows:[["คำค้น",info.q||"(ทั้งหมด)"],["ผู้สั่งล่าสุด",info.unit||"ทั้งหมด"],["สถานะ CODE",info.act==="on"?"เฉพาะที่ใช้งานอยู่":info.act==="off"?"เฉพาะที่เลิกใช้":"ทั้งหมด"],["การเรียง",info.srt||"ตามความตรงของคำค้น"],["จำนวนแถว",String(data.length)],["มูลค่าคงเหลือรวม (บาท)",tot.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2})],["ข้อมูล Item stock อัปเดต",info.updated||""],["Export เมื่อ",info.at||""],["Export โดย",info.by?"Admin · "+info.by:"Admin"],["หมายเหตุ","มีราคาต้นทุน — ข้อมูลภายใน ห้ามส่งต่อภายนอก"]]}])},
 /* Item stock → PDF (Admin): an HTML report opened in the print preview (zqPrintReport) → "บันทึกเป็น PDF" */
-zqSkPdfMax=3000,
+zqSkPdfMax=300,
 zqStockPdf=(rows,info)=>{const e=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"})[c]),n=v=>{const x=Number(v);return v===""||v==null||!isFinite(x)?null:x},
 q3=v=>{const x=n(v);return x==null?"-":x.toLocaleString("en-US",{maximumFractionDigits:3})},m2=v=>v==null?"-":"฿"+v.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}),
 dmy=s=>/^\d{8}$/.test(s||"")?s.slice(6,8)+"/"+s.slice(4,6)+"/"+s.slice(0,4):"-",L=rows.slice(0,zqSkPdfMax);let tot=0;
