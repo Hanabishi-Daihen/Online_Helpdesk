@@ -423,21 +423,21 @@ function setStockCostCode(token, code) { apiOnly_();
 }
 
 // act: '' = all · 'on' = hide codes closed in the Official system (ACTIVE=0) · 'off' = only those
-function searchStock(token, q, field, loc, page, size, by, sort, costCode, act) { apiOnly_();
+function searchStock(token, q, field, loc, page, size, by, sort, costCode, act, bk) { apiOnly_();
   var admin = isAdmin_(token), cost = admin || priceOk_('stock', token) || stockCostOk_(costCode);
   size = Math.min(Math.max(Number(size) || 50, 10), 100); page = Math.max(1, Number(page) || 1);
   q = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim().substring(0, 80);
   field = { code: 'code', desc: 'desc' }[field] || 'all'; loc = String(loc || '').trim(); by = String(by || '').trim();
   sort = /^(code|desc|qty|unit|loc|cost|used)_(asc|desc)$/.test(String(sort || '')) ? String(sort) : '';
-  act = act === 'on' || act === 'off' ? act : '';
+  act = act === 'on' || act === 'off' ? act : ''; bk = bk === 'book' || bk === 'over' ? bk : '';
   var key = 'stk_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5,
-    [schedProp_('STOCK_HASH') || '', q, field, loc, page, size, admin ? 1 : 0, by, sort, cost ? 1 : 0, act, STOCK_FMT].join('|')));
+    [schedProp_('STOCK_HASH') || '', q, field, loc, page, size, admin ? 1 : 0, by, sort, cost ? 1 : 0, act, bk, bk ? schedProp_('BOM_VER') || '' : '', STOCK_FMT].join('|')));
   var cache = CacheService.getScriptCache(), hit = cache.get(key);
   if (hit) return JSON.parse(hit);
 
   var vals = stockData_();
   if (!vals.length) return { total: 0, page: 1, pages: 1, rows: [], admin: admin, cost: cost, empty: true };
-  var hits = stockHits_(vals, q, field, loc, by, sort, act, cost);
+  var hits = stockHits_(vals, q, field, loc, by, sort, act, cost, bk);
   // small result → send every match once; the browser pages locally (next page = instant)
   var all = hits.length <= STOCK_ALL_MAX;
   var pages = Math.max(1, Math.ceil(hits.length / size)); if (page > pages) page = pages;
@@ -453,7 +453,9 @@ function searchStock(token, q, field, loc, page, size, by, sort, costCode, act) 
 }
 
 // the matching rows of a search, in screen order → [[rank, index, fields]] (shared by searchStock and exportStock)
-function stockHits_(vals, q, field, loc, by, sort, act, cost) {
+// bk: '' = all · 'book' = CODEs reserved in Booking BOM · 'over' = reserved more than there is in stock
+function stockHits_(vals, q, field, loc, by, sort, act, cost, bk) {
+  var BK = bk ? bomBooked_() : null;
   var terms = q ? q.split(' ') : [], hits = [];
   for (var i = 0; i < vals.length; i++) {
     var p = vals[i]; if (!p) continue;
@@ -461,6 +463,7 @@ function stockHits_(vals, q, field, loc, by, sort, act, cost) {
     if (loc && f[5] !== loc) continue;
     if (by && f[7] !== by) continue;            // filter: LastOfRequest_By
     if (act && (f[STOCK_ACT_COL] === '0') !== (act === 'off')) continue;
+    if (BK) { var B = BK[ordCodeKey_(f[0])]; if (!B || (bk === 'over' && !(B.qty > B.onhand))) continue; }
     var rank = 2;
     if (terms.length) {
       var code = f[0].toLowerCase(), desc = (f[1] + ' ' + f[2]).toLowerCase();
@@ -487,16 +490,16 @@ function stockHits_(vals, q, field, loc, by, sort, act, cost) {
 // Admin: every row of the current search (filters + order as on screen) with LASTCOST and Requisition No,
 // for the page to save as Excel. gzip+base64 TSV of the 12 stock columns.
 var STOCK_EXPORT_MAX = 250000;
-function exportStock(token, q, field, loc, by, sort, act) { apiOnly_();
+function exportStock(token, q, field, loc, by, sort, act, bk) { apiOnly_();
   requireAdmin_(token);
   q = String(q || '').toLowerCase().replace(/\s+/g, ' ').trim().substring(0, 80);
   field = { code: 'code', desc: 'desc' }[field] || 'all'; loc = String(loc || '').trim(); by = String(by || '').trim();
   sort = /^(code|desc|qty|unit|loc|cost|used)_(asc|desc)$/.test(String(sort || '')) ? String(sort) : '';
-  act = act === 'on' || act === 'off' ? act : '';
-  var hits = stockHits_(stockData_(), q, field, loc, by, sort, act, true);
+  act = act === 'on' || act === 'off' ? act : ''; bk = bk === 'book' || bk === 'over' ? bk : '';
+  var hits = stockHits_(stockData_(), q, field, loc, by, sort, act, true, bk);
   if (hits.length > STOCK_EXPORT_MAX) throw new Error('ผลค้นหามีมากเกินไป (' + hits.length.toLocaleString() + ' แถว) — เพิ่มคำค้นหรือตัวกรองก่อน Export');
   var tsv = hits.map(function (h) { var f = h[2].slice(0, STOCK_NCOL); while (f.length < STOCK_NCOL) f.push(''); return f.join('\t'); }).join('\n');
-  audit_([['Admin', 'Export Item stock (Excel)', '', 'คำค้น: ' + (q || '(ทั้งหมด)') + (by ? ' · ผู้สั่ง ' + by : '') + (loc ? ' · คลัง ' + loc : '') + (act ? ' · สถานะ ' + act : '') + ' · ' + hits.length + ' แถว']]);
+  audit_([['Admin', 'Export Item stock (Excel)', '', 'คำค้น: ' + (q || '(ทั้งหมด)') + (by ? ' · ผู้สั่ง ' + by : '') + (loc ? ' · คลัง ' + loc : '') + (act ? ' · สถานะ ' + act : '') + (bk ? ' · Booking BOM ' + bk : '') + ' · ' + hits.length + ' แถว']]);
   return { b64: Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(tsv, 'text/plain')).getBytes()), n: hits.length, at: nowStr_(), by: __admName || '' };
 }
 

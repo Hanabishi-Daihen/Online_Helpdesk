@@ -475,6 +475,26 @@ function getBomSummary() { apiOnly_();
     return out;
   });
 }
+// Item stock page: what Booking BOM has reserved, per CODE (from the snapshot, cached per BOM version).
+// { at, codes: { CODE: { q: booked, on: onhand in all locations, inc: incoming PO, u: unit, d: description, miss: 1 when not in Item stock,
+//   p: [[project, qty, need date, status ok|incoming|late|short, 1 when the parts were already issued (Shipment)], …] by need date } } }
+function getBomFlags() { apiOnly_();
+  return wsCached_('bomflags', ['bom'], '', function () {
+    var s = bomSnapGet_() || {}, P = {}, out = { at: s.built || '', codes: {} };
+    (s.projects || []).forEach(function (p) {
+      if (p.status !== 'active') return;
+      var st = {}; (p.items || []).forEach(function (i) { st[ordCodeKey_(i.code)] = i.st; });
+      P[p.project] = { need: p.needDate || '', st: st, ship: p.ship && p.ship.alert ? 1 : 0 };
+    });
+    (s.codes || []).forEach(function (c) {
+      if (!(c.booked > 0)) return;
+      var o = out.codes[c.code] = { q: c.booked, on: c.onhand, inc: c.incoming, u: c.unit || '', d: c.desc || '',
+        p: (c.projects || []).map(function (x) { var p = P[x[0]] || { need: '', st: {}, ship: 0 }; return [x[0], x[1], p.need, p.st[c.code] || '', p.ship]; }) };
+      if (!c.known) o.miss = 1;
+    });
+    return out;
+  });
+}
 // Item stock rows for the calculation. Item stock has data (STOCK_META.rows > 0) but the read failed or came back
 // empty → retry straight from the sheet once, then throw instead of booking against an empty stock.
 function bomStockRows_() {

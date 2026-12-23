@@ -25,6 +25,7 @@ const { chromium } = require('playwright');
         api(t, fn, a) {
           if (fn === 'getStockMeta') { setTimeout(() => ok({ hash: 'ex12345678', rows: 3, items: 3, locations: ['STORE1', 'STORE2'], bys: [['DS13', 2], ['DS21', 1]], updated: '18/12/2026 06:00' }), 20); return; }
           if (fn === 'getStockBundle') { window.__bundle.then(b64 => ok({ hash: 'ex12345678', b64, v: 3 })); return; }
+          if (fn === 'getBomFlags') { setTimeout(() => ok({ at: 'x', codes: { '4687PP1034C01201': { q: 100, on: 180, inc: 0, u: 'Pcs.', d: 'Strip Marker', p: [['PP1034D01', 100, '01/02/2027', 'ok', 0]] } } }), 20); return; }
           if (fn === 'getStockCosts') { setTimeout(() => ok({ cost: true, admin: true, map: {} }), 20); return; }
           if (fn === 'exportStock') { window.__ex.push(a); if (!window.__adm) { setTimeout(() => no(new Error('Admin only: สิทธิ์ Admin หมดอายุหรือยังไม่ได้ปลดล็อค')), 20); return; }
             if (window.__many) { gz(Array.from({ length: 1200 }, (_, i) => ['C' + i, 'D', '', '1', 'PC', 'S1', '', 'DS13', '2', '', '', '1'].join('\t')).join('\n')).then(b64 => ok({ b64, n: 1200, at: '18/12/2026 10:20', by: 'A.Admin' })); return; }
@@ -56,10 +57,11 @@ const { chromium } = require('playwright');
   if (wb) {
     check('2 sheets: Item stock + ข้อมูลการ Export', wb.SheetNames.join('|') === 'Item stock|ข้อมูลการ Export', wb.SheetNames);
     const A = XLSX.utils.sheet_to_json(wb.Sheets['Item stock'], { header: 1, raw: true });
-    check('header row', A[0].join('|') === 'CODE|รายละเอียด (DESC)|COMMENT1|คงเหลือ|หน่วย|คลัง|ตำแหน่ง (Picking)|ผู้สั่งล่าสุด|ราคา/หน่วย (LASTCOST)|มูลค่าคงเหลือ|เลขที่เอกสารสั่งล่าสุด|ใช้ล่าสุด (LASTSHIPDT)|สถานะ CODE', A[0]);
+    check('header row', A[0].join('|') === 'CODE|รายละเอียด (DESC)|COMMENT1|คงเหลือ|หน่วย|คลัง|ตำแหน่ง (Picking)|ผู้สั่งล่าสุด|ราคา/หน่วย (LASTCOST)|มูลค่าคงเหลือ|เลขที่เอกสารสั่งล่าสุด|ใช้ล่าสุด (LASTSHIPDT)|สถานะ CODE|จองใน Booking BOM|ใช้ได้หลังหักจอง (รวมทุกคลัง)|โปรเจกต์ที่จอง', A[0]);
     check('3 data rows, text kept (& < > Thai)', A.length === 4 && A[1][1] === 'Strip Marker (RCC) Type: ZB6 & <x>' && A[3][2] === 'เทอร์มินัล', A.slice(1));
     check('numbers are numbers: qty, price, value = qty × price', A[1][3] === 180 && A[1][8] === 24 && A[1][9] === 4320 && A[2][8] === 24.5 && A[2][9] === 3087, A[1].concat(A[2]));
     check('Requisition No, date dd/mm/yyyy, status text', A[1][10] === 'RQN26-0001' && A[1][11] === '01/12/2026' && A[3][12] === 'เลิกใช้ (ACTIVE = 0)', [A[1][10], A[1][11], A[3][12]]);
+    check('Booking BOM columns: booked, free, projects; empty when not booked', A[1][13] === 100 && A[1][14] === 80 && A[1][15] === 'PP1034D01 (100)' && A[2][13] === undefined, [A[1].slice(13), A[2].slice(13)]);
     const S = wb.Sheets['Item stock'];
     check('price cell formatted #,##0.00', (S['I2'] && /#,##0\.00/.test(S['I2'].z || XLSX.SSF.get_table()[4] || '')) || (S['I2'] && S['I2'].t === 'n'), S['I2']);
     const I = XLSX.utils.sheet_to_json(wb.Sheets['ข้อมูลการ Export'], { header: 1 });

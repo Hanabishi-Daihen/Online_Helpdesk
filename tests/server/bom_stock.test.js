@@ -65,4 +65,24 @@ c.bomSnapBuild_();
  c.bomProjectAction('tok','PP1045A01','close');const v1=c.rsView_(c.rsSnap_(),true),it=v1.items.find(x=>x.key==='4556PP1045C00101')||{};
  T('Stock ช่วยใช้: after the project closes → listed as "โปรเจกต์ปิดแล้ว" with the project',(it.why||[]).indexOf('proj')>=0&&it.projClosed&&it.projClosed[0].project==='PP1045A01',it);
  T('page may call getBomCloseout',!!c.API_FNS.getBomCloseout);}
+// Item stock page: what is reserved per CODE (getBomFlags) and the filter of the search
+{const d=n=>{const t=new Date(Date.now()+n*864e5);return ('0'+t.getDate()).slice(-2)+'/'+('0'+(t.getMonth()+1)).slice(-2)+'/'+t.getFullYear()};
+ STOCK.push('77770001\tRelay\tA\t6\tPCS\tSTORE1\t\tDS13\t10\tR1\t\t1','77770001\tRelay\tA\t4\tPCS\tSTORE2\t\tDS13\t10\tR1\t\t1','77770002\tTimer\tB\t3\tPCS\tSTORE1\t\tDS13\t10\tR1\t\t1','77770003\tLamp\tC\t9\tPCS\tSTORE1\t\tDS13\t10\tR1\t\t1');
+ c.importBom('session',[{project:'PP2001D01',title:'A',rev:'A',file:'a.xlsx',items:[{code:'77770001',qty:3},{code:'77770002',qty:5},{code:'99990009',qty:1,material:'No stock part'}]},{project:'PP2002D01',title:'B',rev:'A',file:'b.xlsx',items:[{code:'77770001',qty:2}]}]);
+ book.sheets.BomProjects.rows.forEach(r=>{if(r[0]==='PP2001D01')r[5]=d(20);if(r[0]==='PP2002D01')r[5]=d(5)});
+ const fd=c.Utilities.formatDate;c.Utilities.formatDate=(t,z,f)=>f==='dd/MM/yyyy'?('0'+t.getDate()).slice(-2)+'/'+('0'+(t.getMonth()+1)).slice(-2)+'/'+t.getFullYear():fd(t,z,f);c.bomSnapBuild_();
+ c.Utilities.base64EncodeWebSafe=a=>Buffer.from(a.map(v=>v&255)).toString('base64').replace(/\+/g,'-').replace(/\//g,'_');
+ let F=c.getBomFlags(),x=F.codes['77770001']||{},y=F.codes['77770002']||{},z=F.codes['99990009']||{};
+ T('flags: booked by both projects, onhand of all locations',x.q===5&&x.on===10&&x.u==='PCS',x);
+ T('flags: projects by need date, with date and status',x.p&&x.p.map(r=>r[0]).join()==='PP2002D01,PP2001D01'&&x.p[0][1]===2&&x.p[0][2]===d(5)&&x.p[0][3]==='ok',x.p);
+ T('flags: booked more than stock',y.q===5&&y.on===3&&y.p[0][3]==='short',y);
+ T('flags: booked CODE that Item stock does not have',z.miss===1&&z.d==='No stock part'&&!x.miss,z);
+ T('flags: a CODE nobody booked is not listed',!F.codes['77770003']);
+ T('flags: no price or cost in the answer',!/cost|price|"v"/i.test(JSON.stringify(F)));
+ const sr=bk=>c.searchStock('session','7777','all','',1,50,'','','','',bk).rows.map(r=>r[0]).join();
+ T('search filter: all / booked / booked more than stock',sr('')==='77770001,77770001,77770002,77770003'&&sr('book')==='77770001,77770001,77770002'&&sr('over')==='77770002',[sr(''),sr('book'),sr('over')]);
+ T('export uses the same filter',c.exportStock('session','7777','all','','','','','over').n===1);
+ c.bomProjectAction('session','PP2002D01','close');F=c.getBomFlags();
+ T('project closed → its booking is gone from the flags',F.codes['77770001'].q===3&&F.codes['77770001'].p.length===1,F.codes['77770001']);
+ T('door: getBomFlags needs a session',!!c.API_FNS.getBomFlags&&!c.AUTH_OPEN.getBomFlags);}
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);
