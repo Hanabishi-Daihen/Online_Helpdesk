@@ -7,8 +7,8 @@ const { chromium } = require('playwright');
   const p = await ctx.newPage(), errs = [], fails = [];
   p.on('pageerror', e => errs.push(e.message));
   const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(x))); c || fails.push(n); };
-  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(8871);
-  await p.goto('http://localhost:8871/'); await p.waitForTimeout(1500);
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(9107);
+  await p.goto('http://localhost:9107/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__ex = [];
     // 12 columns: CODE DESC COMMENT1 QTY UNIT LOCATION PICKING BY LASTCOST REQNO LASTSHIPDT ACTIVE

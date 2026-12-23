@@ -24,8 +24,8 @@ const pub = JSON.parse(JSON.stringify(S, (k, v) => k && k[0] === '$' ? undefined
   const p = await b.newPage({ viewport: { width: 1440, height: 960 } }), errs = [], fails = [];
   p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(x))); c || fails.push(n); };
-  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(8851);
-  await p.goto('http://localhost:8851/'); await p.waitForTimeout(1500);
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(9106);
+  await p.goto('http://localhost:9106/'); await p.waitForTimeout(1500);
   await p.evaluate(([S, pub]) => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__rb = 0;
     Object.defineProperty(G, 'run', { configurable: true, get() {

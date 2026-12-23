@@ -22,7 +22,7 @@ var API_FNS = (function () {
   (
   'adminActOrderApproval adminLogin backupNow bomBook getBomCloseout getCodeGroups bomExportLookup bomExportPrep bomPreview bomProjectAction bomSaveItems ' +
   'changeAdminPassword getArchiveInfo runArchive searchArchive saveSyncAlertTo newAdminSetupCode setAdminSharedOff checkDataVers checkOrderDup claimRemain closeRemainClaim createIssue deleteIssues ' +
-  'deleteKitTemplate deleteOrder deleteOrderDbRow diagnose docLookup exportBomForm exportBomShortReport exportOrder exportStock ' +
+  'getLoginArt saveLoginArt clearLoginArt deleteKitTemplate deleteOrder deleteOrderDbRow diagnose docLookup exportBomForm exportBomShortReport exportOrder exportStock ' +
   'exportRemainReport getAdminUsers getAppUrl getBom getBomOrdersAll getBomProjOrders getBomShortMailCfg getBomSummary ' +
   'getDataVers getSetLib getSetSeeds saveSetLib deleteSetLib getLugGuide saveLug deleteLug getStatSummary statRebuild getCodeStatus saveCodeStatus deleteCodeStatus getUnitCfg saveUnitCfg getEstCost getEstCodeSearch getEstMeta getShipSource saveEstCfg setShipSource syncShipNow getDocIndex getDocPaths getDocSource getEmailConfig getEmailRoster getExportPdf getFeedback getForecast ' +
   'getIssueFull getIssues getIssuesVer getItem360 getKitTemplate getKitTemplates getMany getMyDay getNotify ' +
@@ -45,7 +45,7 @@ var API_FNS = (function () {
   return o;
 })();
 // callable before signing in
-var AUTH_OPEN = { authWarm: 1, authLogin: 1, authRegisterStart: 1, authRegisterVerify: 1, authForgotStart: 1, authForgotReset: 1, authMe: 1, authInfo: 1, getAppUrl: 1 };
+var AUTH_OPEN = { authWarm: 1, authLogin: 1, authRegisterStart: 1, authRegisterVerify: 1, authForgotStart: 1, authForgotReset: 1, authMe: 1, authInfo: 1, authArt: 1, getAppUrl: 1 };
 
 function api(tok, fn, args) {
   fn = String(fn || '');
@@ -206,7 +206,7 @@ function otpCheck_(kind, email, code) {
 }
 
 // ── public: before signing in ──
-function authInfo() { var c = authCfg_(); return { on: c.on, approve: true, domains: [], days: c.days }; }
+function authInfo() { var c = authCfg_(); return { on: c.on, approve: true, domains: [], days: c.days, art: artVer_() }; }
 function authAdminUser_(u) {
   var a = admUsers_().filter(function (x) { return x.u === String(u).toLowerCase(); })[0];
   return a ? { e: 'admin:' + a.u, n: a.n, d: 'Admin', st: 'active', admin: true } : null;

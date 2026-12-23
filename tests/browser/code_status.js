@@ -6,8 +6,8 @@ const { chromium } = require('playwright');
   const p = await b.newPage({ viewport: { width: 1440, height: 960 } }), errs = [], fails = [];
   p.on('pageerror', e => errs.push(e.message));
   const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(x))); c || fails.push(n); };
-  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(8855);
-  await p.goto('http://localhost:8855/'); await p.waitForTimeout(1500);
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(9101);
+  await p.goto('http://localhost:9101/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__cs = []; window.__saved = [];
     const stock = [['46001008', 'PILOT LAMP', 'APW-116DD-PW DC110V', '5', 'PC', 'STORE1', '', 'DS13', '', '0'], ['46001009', 'PILOT LAMP', 'APW-199DS DC110V', '120', 'PC', 'STORE1', '', 'DS13', '', '1'], ['42050002', 'MOTOR CIRCUIT BREAKER', 'PKZM0-10', '12', 'PCS', 'STORE1', '', 'DS13', '', '1']];

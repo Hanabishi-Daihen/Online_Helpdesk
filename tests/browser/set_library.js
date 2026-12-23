@@ -8,8 +8,8 @@ const three = (() => { try { return fs.readFileSync(require.resolve('three/build
   await p.route(/three\.js\/r128\/three\.min\.js/, r => three ? r.fulfill({ contentType: 'application/javascript', body: three }) : r.abort());
   p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   const check = (n, c, x) => { console.log((c ? 'PASS ' : 'FAIL ') + n + (c ? '' : ' → ' + JSON.stringify(x))); c || fails.push(n); };
-  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(8848);
-  await p.goto('http://localhost:8848/'); await p.waitForTimeout(1500);
+  const srv = require('http').createServer((q, r) => { r.setHeader('content-type', 'text/html; charset=utf-8'); r.end(fs.readFileSync(OUT + 'doc.html')); }).listen(9105);
+  await p.goto('http://localhost:9105/'); await p.waitForTimeout(1500);
   await p.evaluate(() => {
     const G = window.google.script, d = Object.getOwnPropertyDescriptor(G, 'run'); window.__saved = [];
     const stock = [['43401016', 'AUXILIARY RELAY', 'MY4N-GS-R DC100/110V OMRON', '48', 'PCS', 'STORE1'], ['46420024', 'SOCKET RELAY', 'PYFZ-14 (FOR MY4N)', '69', 'PCS', 'STORE1'], ['42050002', 'MOTOR CIRCUIT BREAKER', 'PKZM0-10', '15', 'PCS', 'STORE2'],

@@ -17,6 +17,8 @@ const { chromium } = require('playwright');
         api(t, fn, a) {
           if (fn === 'getUnitCfg') { setTimeout(() => ok({ cfg, def: cfg, admin: true }), 20); return; }
           if (fn === 'saveUnitCfg') { window.__unit.push(a[1]); cfg = { ...a[1], codeLen: Number(a[1].codeLen) }; setTimeout(() => ok({ cfg, def: cfg, admin: true }), 20); return; }
+          if (fn === 'getLoginArt') { setTimeout(() => ok({ on: false }), 20); return; }
+          if (fn === 'saveLoginArt') { window.__art1 = a[1]; setTimeout(() => ok({ on: true, v: 'v1', at: '23/12/2026 10:00:00', by: 'A.Admin' }), 20); return; }
           return inner.api(t, fn, a);
         } };
       return new Proxy(w, { get: (o, k) => k in o ? o[k] : inner[k] });
@@ -61,7 +63,13 @@ const { chromium } = require('playwright');
   } else console.log('  (no link menus on this test page)');
   v = await tab('ธีมและหน้าตา');
   const lookTxt = await body();
-  check('ธีมและหน้าตา: theme card without the menu visibility block', v.length === 1 && /Theme/.test(v[0]) && !/สิทธิ์การแสดงผลฟังก์ชั่น/.test(lookTxt), v);
+  check('ธีมและหน้าตา: theme card without the menu visibility block, and the login pictures card', v.length === 2 && /Theme/.test(v[0]) && /รูปโรงงาน/.test(v[1]) && !/สิทธิ์การแสดงผลฟังก์ชั่น/.test(lookTxt), v);
+  // login pictures: a wrong file is refused in the page, the pack goes to saveLoginArt, then the card says it is in use
+  const la = p.locator('[data-login-art]'), pick = (n, t) => la.locator('input[type=file]').setInputFiles({ name: n, mimeType: 'application/json', buffer: Buffer.from(t) });
+  await pick('x.json', '{"a":1}'); await p.waitForTimeout(300);
+  check('login pictures: another file refused', /ไม่ใช่ชุดภาพ/.test(await la.innerText()) && await p.evaluate(() => !window.__art1));
+  await pick('art.json', JSON.stringify({ type: 'zq-login-art', n0: '/9j/a', n1: '/9j/a', n2: '/9j/a', n3: '/9j/a' })); await p.waitForTimeout(400);
+  check('login pictures: pack sent, card shows it is in use, can be removed', await p.evaluate(() => window.__art1 && window.__art1.n3 === '/9j/a') && /ใช้รูปอยู่/.test(await la.innerText()) && await la.locator('button', { hasText: 'ลบรูป' }).count() === 1, await la.innerText());
   v = await tab('การแจ้งเตือน'); check('การแจ้งเตือน: e-mail card', v.length === 1 && /อีเมล/.test(v[0]), v);
   v = await tab('อื่น ๆ'); check('อื่น ๆ: Project 360 and connection speed', v.some(x => /Project 360/.test(x)) && v.some(x => /ความเร็ว/.test(x)), v);
   await p.screenshot({ path: OUT + 'settings_tabs.png' });
