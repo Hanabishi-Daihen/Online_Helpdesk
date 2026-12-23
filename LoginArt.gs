@@ -1,4 +1,6 @@
 /**
+ * SIGN-IN THEME — LOGIN_THEME = 'art' (the plant at dusk, default) | '3d' (the transformer simulator), chosen by an Admin for everybody
+ *
  * LOGIN PICTURE — the photograph behind the sign-in page ("เปิดไฟโรงงาน": the plant's lights come on step by step)
  * The pictures are NOT in the code (the repository may be public): an Admin uploads one pack file at
  * ตั้งค่าระบบ → ธีมและหน้าตา, it is kept in Drive (folder LoginArt, not shared) and read through authArt().
@@ -21,7 +23,14 @@ function authArt(k) {
 }
 // WebP starts "RIFF" (UklGR), JPEG FF D8 FF (/9j/)
 function artType_(b64) { return /^UklGR/.test(b64) ? 'image/webp' : /^\/9j\//.test(b64) ? 'image/jpeg' : ''; }
-function getLoginArt(token) { apiOnly_(); requireAdmin_(token); var c = artCfg_(); return { on: !!c, v: c ? c.v : '', at: c ? c.at : '', by: c ? c.by : '' }; }
+function loginTheme_() { try { return PropertiesService.getScriptProperties().getProperty('LOGIN_THEME') === '3d' ? '3d' : 'art'; } catch (e) { return 'art'; } }
+function saveLoginTheme(token, t) { apiOnly_();
+  requireAdmin_(token);
+  if (t !== 'art' && t !== '3d') throw new Error('ไม่รู้จักธีมนี้');
+  if (t !== loginTheme_()) { PropertiesService.getScriptProperties().setProperty('LOGIN_THEME', t); audit_([['Admin', 'เปลี่ยนธีมหน้า Login', '', t === '3d' ? 'หม้อแปลง 3D' : 'เปิดไฟโรงงาน']]); }
+  return getLoginArt(token);
+}
+function getLoginArt(token) { apiOnly_(); requireAdmin_(token); var c = artCfg_(); return { theme: loginTheme_(), on: !!c, v: c ? c.v : '', at: c ? c.at : '', by: c ? c.by : '' }; }
 function saveLoginArt(token, pack) { apiOnly_();
   requireAdmin_(token);
   if (!pack || pack.type !== 'zq-login-art') throw new Error('ไฟล์นี้ไม่ใช่ชุดภาพหน้า Login (ต้องเป็นไฟล์ .json ของชุดภาพ)');

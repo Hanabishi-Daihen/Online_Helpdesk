@@ -1,0 +1,171 @@
+<!-- sign-in theme "art": the plant at dusk (pictures: LoginArt.gs) -->
+<style id="zq-auth-css">
+/* ── sign-in page "เปิดไฟโรงงาน": the plant at dusk, its lights are the progress of signing in ── */
+#zq-auth{--za-bg:#070b12;--za-ink:#fff;--za-mute:#c3cfdc;--za-line:rgba(255,255,255,.24);--za-blue:#0079b9;--za-lit:#4db8ff;--za-bad:#ffb4a6;--za-ok:#9ff0c8;
+  position:fixed;inset:0;z-index:2147480000;background:var(--za-bg);color:var(--za-ink);font:16px/1.5 Anuphan,Sarabun,"Leelawadee UI",Tahoma,sans-serif;overflow:hidden;overscroll-behavior:contain;-webkit-font-smoothing:antialiased;color-scheme:dark}
+#zq-auth *{box-sizing:border-box;min-width:0}
+#zq-auth.za-out{opacity:0;transition:opacity .5s ease;pointer-events:none}
+html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth img{filter:none}   /* the app's dark mode inverts the whole page: this one is dark already */
+/* one 3:2 stage: everything on it is placed in % of the picture */
+.za-st{position:absolute;left:0;top:-9vh;width:max(112vw,168vh);aspect-ratio:3/2;transform-origin:39.5% 56%;transition:transform .6s ease;background:linear-gradient(180deg,#33354b,#141c2b 26%,#0a111c 55%,#070b12)}
+.za-st img,.za-st svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.za-st img{opacity:0;transition:opacity .8s ease}.za-st img.on{opacity:1}
+.za-dim{position:absolute;inset:0;background:#050910;opacity:0;transition:opacity .6s ease}.za-dim.on{opacity:.62}
+.za-ln{fill:none;stroke:#7fc4f2;stroke-width:1.4;stroke-linejoin:round;stroke-linecap:round;transition:opacity .8s ease}.za-ln.has{opacity:0!important}
+.za-ln g{opacity:.16;transition:opacity .8s ease}.za-st[data-l="1"] .g1,.za-st[data-l="2"] .g1,.za-st[data-l="2"] .g2,.za-st[data-l="3"] g{opacity:.85}
+.za-ln .w{stroke:#ffce85;stroke-width:3}.za-ln .y{stroke:#ffce85;stroke-width:5}
+.za-pw path{fill:none;stroke:#9fdcff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:1}.za-pw path:first-child{stroke:#39a9ff;stroke-width:12;opacity:.28}
+.za-pw.on path{transition:stroke-dashoffset 1.1s cubic-bezier(.4,0,.2,1);stroke-dashoffset:0}
+.za-sh{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(4,8,15,.84),rgba(4,8,15,.45) 34%,rgba(4,8,15,0) 58%),linear-gradient(0deg,rgba(4,8,15,.42),rgba(4,8,15,0) 26%)}
+/* places on the plant = what the system does */
+.za-pin{position:absolute;transform:translate(-50%,-100%);display:grid;justify-items:center;font-size:.875rem;font-weight:500;white-space:nowrap;transition:opacity .4s}
+.za-pin span{padding:5px 12px;border-radius:999px;background:rgba(10,18,30,.72);border:1px solid rgba(255,255,255,.28)}
+.za-pin:after{content:"";width:1px;height:var(--h);background:linear-gradient(#fff,rgba(255,255,255,.15))}
+/* brand + form */
+.za-side{position:absolute;inset:0 auto 0 0;z-index:6;width:calc(max(24px,5vw) + 424px);max-width:100%;overflow-y:auto;overscroll-behavior:contain;transition:opacity .35s ease}
+.za-in{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:24px 16px 24px max(24px,5vw)}
+.za-brand img{width:112px;height:auto;border-radius:7px;display:block}
+.za-brand h1{margin:14px 0 0;font-weight:600;font-size:clamp(1.9rem,2.9vw,2.6rem);line-height:1.12;letter-spacing:-.01em;text-wrap:balance}
+.za-brand p{margin:8px 0 0;color:var(--za-mute)}
+#zq-auth:not([data-view=login]) .za-brand h1{font-size:1.15rem;margin-top:10px}#zq-auth:not([data-view=login]) .za-brand p{display:none}
+.za-card{padding:20px;border-radius:20px;background:rgba(12,20,32,.66);border:1px solid rgba(255,255,255,.16);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);display:grid;gap:14px}
+.za-card h2{font-weight:600;font-size:1.5rem;margin:0;line-height:1.2}
+.za-card h2 small{display:block;font-weight:400;font-size:.9rem;color:var(--za-mute);margin-top:.3rem;line-height:1.5}
+.za-f{display:grid;gap:5px}
+.za-f label{font-size:.875rem;display:flex;justify-content:space-between;gap:8px}
+.za-f input{width:100%;height:48px;font:inherit;font-size:1rem;color:#fff;background:rgba(255,255,255,.08);border:1px solid var(--za-line);border-radius:12px;padding:0 14px;outline:none;transition:border-color .2s,box-shadow .2s}
+.za-f input::placeholder{color:#9fb0c1}
+.za-f input:focus{border-color:var(--za-lit);box-shadow:0 0 0 3px rgba(77,184,255,.28)}
+.za-f input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:inset 0 0 0 60px #1b2736}
+.za-pw{position:relative}.za-pw input{padding-right:4rem}
+.za-eye{all:unset;position:absolute;right:.4rem;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--za-mute);font-size:.875rem;padding:.5rem;border-radius:8px}
+.za-eye:focus-visible,.za-link:focus-visible{outline:2px solid var(--za-lit);outline-offset:1px}
+.za-caps{color:#ffce85;font-size:.85rem;display:none}.za-caps.on{display:block}
+.za-row{display:flex;justify-content:space-between;align-items:center;gap:4px 12px;flex-wrap:wrap;font-size:.9rem}
+.za-chk{display:flex;align-items:center;gap:.55rem;cursor:pointer;color:var(--za-mute)}.za-chk input{accent-color:var(--za-lit);width:18px;height:18px}
+.za-link{all:unset;color:#d5ecff;cursor:pointer;font-size:.95rem;padding:.45rem 0;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.za-link:hover{color:#fff}.za-link[disabled]{color:var(--za-mute);cursor:default;text-decoration:none}
+.za-btn{all:unset;box-sizing:border-box;width:100%;min-height:50px;display:flex;align-items:center;justify-content:center;text-align:center;border-radius:12px;font-weight:600;font-size:1.05rem;color:#fff;cursor:pointer;background:var(--za-blue);transition:background .15s}
+.za-btn:hover{background:#0a8cd1}.za-btn:focus-visible{outline:2px solid #fff;outline-offset:2px}.za-btn[disabled]{opacity:.6;cursor:wait}
+.za-btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.5)}.za-btn.ghost:hover{background:rgba(255,255,255,.1)}
+.za-msg{font-size:.95rem;line-height:1.5;display:none}
+.za-msg.err{display:block;color:var(--za-bad)}.za-msg.ok{display:block;color:var(--za-ok)}.za-msg.info{display:block;color:#d5ecff}
+.za-rules{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem;color:var(--za-mute)}
+.za-rules span:before{content:"○ "}.za-rules span.ok{color:var(--za-ok)}.za-rules span.ok:before{content:"● "}
+.za-meter{height:4px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden}.za-meter i{display:block;height:100%;width:0;transition:width .3s,background .3s}
+.za-otp{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}.za-otp input{text-align:center;font-size:1.35rem;font-weight:600;padding:0}
+.za-note{font-size:.85rem;color:var(--za-mute);line-height:1.55;margin:0}
+.za-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+/* signing in: the camera moves to the sign while the lights come on */
+.za-run .za-st{transform:scale(1.3);transition:transform 7s cubic-bezier(.16,.5,.3,1)}
+.za-run .za-side{opacity:0;pointer-events:none}.za-run .za-pin{opacity:0}
+.za-trav{position:absolute;z-index:7;left:max(24px,5vw);right:max(24px,5vw);bottom:max(28px,7vh);max-width:760px;display:grid;gap:18px;opacity:0;transition:opacity .35s ease .1s;pointer-events:none}.za-trav.on{opacity:1}
+.za-trav-hd b{display:block;font-weight:600;font-size:clamp(2.1rem,4.6vw,4rem);line-height:1.1;letter-spacing:-.015em;overflow-wrap:anywhere}.za-trav-hd b.bad{font-size:clamp(1.5rem,3vw,2.4rem);color:var(--za-bad)}
+.za-trav-hd span{display:block;margin-top:6px;color:var(--za-mute);font-size:1.05rem}
+.za-trav-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:.95rem}
+.za-trav-st span{padding-top:10px;position:relative;opacity:.6;transition:opacity .3s}.za-trav-st span:before,.za-trav-st span:after{content:"";position:absolute;left:0;top:0;height:3px;width:100%;border-radius:2px;background:rgba(255,255,255,.3)}
+.za-trav-st span:after{background:var(--za-lit);transform:scaleX(var(--p,0));transform-origin:0 50%}
+.za-trav-st span.now,.za-trav-st span.done,.za-trav-st span.bad{opacity:1}.za-trav-st span.bad:after{background:#ff6b57;transform:none}
+@media (max-width:760px){
+  .za-st{left:-52vw;top:0;width:230vw}
+  .za-sh{background:linear-gradient(0deg,#05090f 40%,rgba(5,9,15,.55) 62%,rgba(5,9,15,0) 82%)}.za-run .za-sh{background:linear-gradient(0deg,#070b12 25%,rgba(7,11,18,.6) 38%,rgba(7,11,18,0) 60%)}
+  .za-side{width:100%}.za-in{justify-content:flex-end;gap:14px;padding:16px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+  .za-brand img{width:88px}.za-brand h1{font-size:1.7rem;margin-top:10px}.za-brand p{margin-top:4px;font-size:.95rem}.za-card{padding:16px;background:rgba(10,16,26,.84)}
+  .za-pin.no{display:none}.za-trav{left:20px;right:20px}}
+@media (max-width:480px){.za-two{grid-template-columns:minmax(0,1fr)}}
+@media (max-height:700px) and (min-width:761px){.za-brand h1{font-size:1.5rem;margin-top:8px}.za-brand p{display:none}.za-in{gap:12px;padding-top:14px;padding-bottom:14px}}
+@media (prefers-reduced-motion:reduce){#zq-auth *,#zq-auth *:before,#zq-auth *:after{animation:none!important;transition:none!important}.za-run .za-st{transform:none}}
+</style>
+<script>
+/* ══ Sign-in theme "เปิดไฟโรงงาน": the plant at dusk (pictures from LoginArt.gs, kept in the browser's cache; without them the
+   plant is drawn as light lines), the form on the left. Signing in switches the plant's lights off and on again, one zone per
+   real step. Plain DOM and CSS, no library. Used by ui_auth.html (window.__zqLogin). */
+(function () {
+  "use strict";
+  window.__zqLogin = function (X) {
+  var st = X.st, h = X.h, q = X.q, form = X.form, msg = X.msg, LOGO = X.LOGO, reduced = X.reduced, call = X.call, info = X.info;
+  // the plant as lines, in the picture's own coordinates (1280 × 853): g1 yard and road · g2 production hall · g3 sign and switchyard
+  var LINES = '<svg class="za-ln" viewBox="0 0 1280 853" aria-hidden="true">' +
+    '<g class="g1"><path d="M470 815L690 715 900 612 1160 455M255 660L275 460 318 310M0 610L300 470M560 853L1280 520"/><path class="y" d="M570 765h.1M690 715h.1M800 655h.1M900 612h.1M1000 560h.1M1090 505h.1M262 560h.1M275 460h.1M318 310h.1"/></g>' +
+    '<g class="g2"><path d="M307 346L840 248 1056 298 497 455ZM307 346L312 470 497 606V455M497 606L622 560M1056 298L1050 350M742 430L855 480 1115 386 1009 350ZM855 480V582L1106 452 1115 386M372 374L913 260M622 500L712 552 850 535M552 662L722 597 640 560 490 612ZM552 662V712L712 640"/>' +
+    '<path class="w" d="M313 404L491 514M502 512L740 439M408 356L506 412M469 343L572 395M527 332L633 381M581 321L688 367M627 312L735 355M678 302L789 342M722 293L834 331M764 284L876 320M804 277L916 310M840 268L954 301M876 261L989 292"/></g>' +
+    '<g class="g3"><path d="M506 470L567 454V487L506 500ZM314 655L352 640 410 700 366 712ZM366 712V765L412 745V700M488 615V700M520 640V730M431 640V740M488 630L431 655M520 655L431 690"/></g></svg>';
+  var POWER = "M405 668L497 607V456L1056 299 840 247 307 346 497 456", PINS = [[52, 34, 52, "ตารางงานการผลิต", ""], [71, 58, 46, "ติดตามใบสั่งและของเข้า", " no"], [46, 72, 34, "แจ้งปัญหาหน้างาน", " no"]];
+  function show(note) {
+    if (st.el) { st.el.classList.remove("za-out"); note && msg(note, "info"); return; }
+    var el = st.el = h("div", { id: "zq-auth", role: "dialog", "aria-modal": "true", "aria-label": "เข้าสู่ระบบ DAIHEN Online Helpdesk" });
+    st.stage = h("div", { class: "za-st", "data-l": "3", html: LINES + '<div class="za-pics"></div><div class="za-dim"></div><svg class="za-pw" viewBox="0 0 1280 853" aria-hidden="true"><path pathLength="1" d="' + POWER + '"/><path pathLength="1" d="' + POWER + '"/></svg>' });
+    PINS.forEach(function (p) { st.stage.appendChild(h("div", { class: "za-pin" + p[4], "aria-hidden": "true", style: "left:" + p[0] + "%;top:" + p[1] + "%;--h:" + p[2] + "px" }, [h("span", { text: p[3] })])); });
+    st.card = h("div", { class: "za-card" });
+    el.appendChild(st.stage); el.appendChild(h("div", { class: "za-sh" }));
+    el.appendChild(h("div", { class: "za-side" }, [h("div", { class: "za-in" }, [
+      h("div", { class: "za-brand" }, [h("img", { src: LOGO, alt: "DAIHEN" }), h("h1", { text: "Online Helpdesk & Schedule Portal" }), h("p", { text: "แจ้งปัญหา ตารางงานผลิต ใบสั่ง และติดตามของเข้า" })]), st.card])]));
+    document.body.appendChild(el);
+    el.addEventListener("input", function () { if (!X.tv() && st.lv < 3) lights(3); });   // after a refused password the plant stays dark until the person types again
+    form("login"); lights(3); note && msg(note, "info");
+    if (!coarse()) setTimeout(function () { var b = q(".za-card input"); b && (b.value ? q("#za-pw") || b : b).focus({ preventScroll: true }); }, 80);   // on a phone the keyboard would cover the page
+    info().then(artLoad);
+  }
+  function coarse() { try { return matchMedia("(pointer: coarse)").matches; } catch (e) { return false; } }
+  function hide() {
+    var el = st.el;
+    el.classList.add("za-out");
+    setTimeout(function () { if (!el.classList.contains("za-out")) return; el.remove(); if (st.el === el) st.el = st.stage = st.card = null; }, 550);
+  }
+  /* lights: 0 all off · 1 yard and road · 2 + production hall · 3 + sign and switchyard */
+  function lights(n) {
+    st.lv = n; var S = st.stage; if (!S) return; S.setAttribute("data-l", n);
+    var P = S.querySelectorAll(".za-pics img"), have = {};
+    [].forEach.call(P, function (i) { var k = +i.getAttribute("data-n"); have[k] = 1; i.classList.toggle("on", k <= n || (k === 3 && !st.dark)); });
+    S.querySelector(".za-dim").classList.toggle("on", !!have[3] && !st.dark && n < 3);   // the darker pictures are still on their way: dim the lit one
+    if (n < 3) S.querySelector(".za-pw").classList.remove("on");
+  }
+  /* the pictures: the lit plant first, then the three darker ones; kept in the browser (Cache API) per version */
+  function artGet(v, k) {
+    if (st.art[k]) return Promise.resolve(st.art[k]);
+    var U = "https://zq-login-art.invalid/", url = U + v + "/" + k, C = null;
+    var box = Promise.resolve().then(function () { return caches.open("zqLoginArt"); }).then(function (c) { C = c; return c.match(url); }).then(function (r) { return r ? r.text() : ""; }).catch(function () { return ""; });
+    return box.then(function (d) {
+      if (/^data:image\//.test(d)) return d;
+      return call("authArt", [k]).then(function (r) {
+        d = r && /^data:image\//.test(r.d || "") ? r.d : ""; if (!d) throw new Error("no picture");
+        if (C) C.keys().then(function (a) { a.forEach(function (q0) { if (q0.url.indexOf(U + v + "/") !== 0) C.delete(q0); }); return C.put(url, new Response(d)); }).catch(function () {});
+        return d;
+      });
+    }).then(function (d) { return (st.art[k] = d); });
+  }
+  function artAdd(k, d) {
+    var S = st.stage; if (!S) return; var n = +k.charAt(1), box = S.querySelector(".za-pics"), i = h("img", { alt: "", "data-n": n });
+    if (box.querySelector('[data-n="' + n + '"]')) return;
+    i.src = d;
+    return (i.decode ? i.decode() : Promise.resolve()).then(function () {
+      if (st.stage !== S) return; var after = [].filter.call(box.children, function (x) { return +x.getAttribute("data-n") > n; })[0]; box.insertBefore(i, after || null); void i.offsetWidth;
+      if (box.children.length === 4) st.dark = 1; lights(st.lv); if (n === 3) S.querySelector(".za-ln").classList.add("has");
+    });
+  }
+  function artLoad() {
+    var v = st.info && st.info.art, S = st.stage; if (!v || !S) return; st.dark = 0;
+    var one = function (k) { return artGet(v, k).then(function (d) { return st.stage === S ? artAdd(k, d) : 0; }); };
+    one("n3").then(function () { return Promise.all(["n0", "n1", "n2"].map(one)); }).catch(function () {});   // no picture → the lines stay
+  }
+
+  /* signing in = switching the plant on: 1 yard and road · 2 production hall · 3 sign, switchyard and power line */
+  var STEPS = [["ตรวจรหัสผ่าน", "เปิดไฟถนนและลานโรงงาน"], ["รับข้อมูลหน้าแรก", "เปิดไฟอาคารผลิต"], ["เปิดหน้าแรก", "เปิดป้ายและลานหม้อแปลง"]];
+  function build(T) {
+    T.chips = STEPS.map(function (s) { return h("span", { text: s[0] }); }); T.b = h("b", { text: STEPS[0][0] }); T.s2 = h("span", { text: STEPS[0][1] }); T.L = 0;
+    T.lay = h("div", { class: "za-trav", role: "status", "aria-live": "polite" }, [h("div", { class: "za-trav-hd" }, [T.b, T.s2]), h("div", { class: "za-trav-st" }, T.chips)]);
+    st.el.classList.add("za-run"); lights(0);
+  }
+  function frame(T) {
+    var bad = T.ph === "trip", end = T.end, p = bad ? 0 : T.p, L = bad ? 0 : end ? 3 : T.step >= 1 ? 2 : T.t > .35 ? 1 : 0;
+    if (L !== T.L) { T.L = L; lights(L); if (L === 3 && st.stage) st.stage.querySelector(".za-pw").classList.add("on"); }
+    T.chips.forEach(function (c, i) { c.className = bad && i === 0 ? "bad" : p >= i + 1 ? "done" : Math.floor(p) === i ? "now" : ""; c.style.setProperty("--p", Math.max(0, Math.min(1, p - i)).toFixed(3)); });
+    var tx = bad ? (T.trip || "เข้าสู่ระบบไม่สำเร็จ") : end ? "ยินดีต้อนรับ" + (T.name ? " " + T.name : "") : STEPS[T.step][0], s2 = bad ? "ยังไม่ได้เข้าสู่ระบบ" : STEPS[end ? 2 : T.step][1];
+    if (T.b.textContent !== tx) T.b.textContent = tx; T.b.className = bad ? "bad" : ""; if (T.s2.textContent !== s2) T.s2.textContent = s2;
+  }
+  st.art = {}; st.lv = 3;
+  return { tabs: false, show: show, hide: hide, home: function () { form("login"); lights(3); }, build: build, frame: frame, trip: function () { lights(0); },
+    cancel: function () { st.el && st.el.classList.remove("za-run"); }, time: { min: 1.2, arrive: 1.25, trip: 1.3 } };
+  };
+})();
+</script>

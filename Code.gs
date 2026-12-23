@@ -47,13 +47,14 @@ function doGet(e) { trustEntry_();
 }
 
 // The page is kept in parts: index.html is the shell, each <!--@include ui_x--> line is replaced by the file ui_x.html
-// (plain text, no templating — the browser gets exactly the one page it always did). Parts: ui_auth (sign-in),
+// (plain text, no templating — the browser gets exactly the one page it always did). Parts: ui_login_art / ui_login_3d (sign-in theme), ui_auth (sign-in),
 // ui_core, ui_stock, ui_bom, ui_settings, ui_order, ui_stockalert (the app script), ui_css, ui_schedpdf.
 // Read raw (createTemplateFromFile + getRawContent, never evaluated): a part is a piece of a <script>, not a page,
 // so createHtmlOutputFromFile would reject it as "malformed HTML". Only the joined page is checked, as before.
 function uiRaw_(name) { return HtmlService.createTemplateFromFile(name).getRawContent(); }
 function uiPage_() {
-  return uiRaw_('index').replace(/<!--@include ([\w-]+)-->/g, function (m, name) { return uiRaw_(name); });
+  var login = loginTheme_() === '3d' ? 'ui_login_3d' : 'ui_login_art';   // the sign-in theme chosen by the Admin (LoginArt.gs): only that one is sent
+  return uiRaw_('index').replace(/<!--@include ([\w-]+)-->/g, function (m, name) { return uiRaw_(name === 'ui_login_art' ? login : name); });
 }
 
 // ── helpers ─────────────────────────────────────────────────────────

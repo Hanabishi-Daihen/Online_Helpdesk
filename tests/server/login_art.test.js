@@ -25,7 +25,8 @@ T('only the four names, never a Drive id', ctx.authArt('F1') === null && ctx.aut
 const r2 = ctx.saveLoginArt('t', pack(9));
 T('new pack: new version, the old files go to the trash', r2.v !== v1 && ['F1', 'F2', 'F3', 'F4'].every(f => files[f].trashed) && !files.F5.trashed);
 files.F8.trashed = true; T('file deleted in Drive → no picture, no error', ctx.authArt('n3') === null);
-isAdm = false; T('upload / remove / status are Admin only', ['saveLoginArt', 'clearLoginArt', 'getLoginArt'].every(f => /Admin only/.test(E(() => ctx[f]('t', pack(1))))));
+T('theme: the plant by default; 3D and back; anything else refused', ctx.loginTheme_() === 'art' && ctx.saveLoginTheme('t', '3d').theme === '3d' && ctx.loginTheme_() === '3d' && /ไม่รู้จัก/.test(E(() => ctx.saveLoginTheme('t', 'x'))) && ctx.saveLoginTheme('t', 'art').theme === 'art');
+isAdm = false; T('upload / remove / status are Admin only', ['saveLoginArt', 'clearLoginArt', 'getLoginArt', 'saveLoginTheme'].every(f => /Admin only/.test(E(() => ctx[f]('t', pack(1))))));
 isAdm = true; T('removed: back to the drawn plant', ctx.clearLoginArt('t').on === false && ctx.authInfo().art === '' && files.F5.trashed);
-T('doors: authArt open before sign-in, the rest needs a session', ctx.AUTH_OPEN.authArt === 1 && !ctx.API_FNS.authArt && ['saveLoginArt', 'clearLoginArt', 'getLoginArt'].every(f => ctx.API_FNS[f] && !ctx.AUTH_OPEN[f]));
+T('doors: authArt open before sign-in, the rest needs a session', ctx.AUTH_OPEN.authArt === 1 && !ctx.API_FNS.authArt && ['saveLoginArt', 'clearLoginArt', 'getLoginArt', 'saveLoginTheme'].every(f => ctx.API_FNS[f] && !ctx.AUTH_OPEN[f]));
 console.log(ok + ' passed, ' + bad + ' failed'); process.exit(bad ? 1 : 0);
