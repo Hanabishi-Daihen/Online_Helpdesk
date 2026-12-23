@@ -62,7 +62,7 @@ const outside = [];
   check('remembered session: no sign-in page after reload', await A.count() === 0);
   // Admin role from the account
   await p.evaluate(() => { localStorage.removeItem('zqSes'); sessionStorage.removeItem('zqSes'); }); await p.reload(); await p.waitForTimeout(1500);
-  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(3200);
+  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
   const side2 = await p.locator('aside').innerText();
   check('Admin account: Admin mode on, no unlock button', /A\.Admin/.test(side2) && /ADMIN/.test(side2) && !/ปลดล็อค/.test(side2), side2.slice(0, 120) + ' … ' + side2.slice(-120));
   await p.reload(); await p.waitForTimeout(2000);
@@ -74,13 +74,33 @@ const outside = [];
   check('sign out: app URL opened in the top window, the sign-in page shown', /signed-out/.test(p.url()) && await A.count() === 1 && await A.getAttribute('data-view') === 'login' && await p.locator('#za-id').isVisible() && await p.evaluate(() => !localStorage.getItem('zqSes')), p.url());
   // when the top window cannot be opened: the sign-in page comes up in place and Admin mode is dropped
   await p.goto('http://localhost:8832/'); await p.waitForTimeout(1200); 
-  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(3200);
+  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
   await p.evaluate(() => { window.zqApp = window.zqApp || {}; window.zqApp.url = ''; if (window.__ZQ_BOOT__ && window.__ZQ_BOOT__.r) window.__ZQ_BOOT__.r.getAppUrl = ''; });
   await p.click('#zq-me'); await p.click('#zq-me-p button:has-text("ออกจากระบบ")'); await p.waitForTimeout(1500);
   check('sign out without top window: back to the sign-in page, Admin mode off', await A.count() === 1 && await A.getAttribute('data-view') === 'login' && await p.locator('#za-id').isVisible() && !/ADMIN/.test(await p.locator('aside:not(.za-cap)').innerText()));
   
-  await p.fill('#za-id', 'somchai@example.co.th'); await p.fill('#za-pw', 'Passw0rd99'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(3400);
+  await p.fill('#za-id', 'somchai@example.co.th'); await p.fill('#za-pw', 'Passw0rd99'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
   const sb3 = await p.locator('aside:not(.za-cap)').innerText().catch(e => 'ERR ' + e.message); check('next sign-in after that works', await A.count() === 0 && /S\.Somchai/.test(sb3), [await A.count(), sb3.slice(-120)]);
+  // signed out on this page, then in again: the steps are shown to the end both times (same account: in place; another account: before the page opens anew)
+  const again = async (id, pw) => {
+    await p.click('#zq-me'); await p.click('#zq-me-p button:has-text("ออกจากระบบ")'); await p.waitForSelector('#za-id, #za-go', { state: 'visible', timeout: 8000 });
+    if (await p.locator('#za-go').isVisible().catch(() => false)) { await p.click('#za-go'); await p.waitForTimeout(500); }
+    await p.evaluate(() => { window.__seen = []; const t0 = performance.now(); (function f() { const b = document.querySelector('.za-trav-hd b'), a = document.querySelector('#zq-auth'); if (b) { const x = window.__seen, t = b.textContent; if (!x.length || x[x.length - 1][0] !== t) x.push([t, Math.round(performance.now() - t0)]); } if (a || !window.__seen.length) requestAnimationFrame(f); else window.__seen.push(['closed', Math.round(performance.now() - t0)]); })(); });
+    await p.fill('#za-id', id); await p.fill('#za-pw', pw); await p.click('.za-card .za-btn[type=submit]');
+    await p.waitForFunction(() => window.__seen.length && window.__seen[window.__seen.length - 1][0] === 'closed', null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(300);
+    return p.evaluate(() => window.__seen);
+  };
+  const full = L => L.length === 5 && /ยินดีต้อนรับ/.test(L[3][0]) && L[4][0] === 'closed' && L[4][1] - L[3][1] > 900;
+  const s1 = await again('somchai@example.co.th', 'Passw0rd99'); check('sign out, same account in again: every step shown up to the welcome', full(s1), s1);
+  const s2 = await again('admin1', 'Admin2026x'); check('sign out, another account in: every step shown too', full(s2) && await A.count() === 0, s2);
+  // a slow server (Apps Script needs some seconds for the password): the page never stands still
+  const w = await b.newContext({ viewport: { width: 1200, height: 800 } }); await w.route(/fonts\./, r => r.abort());
+  const pw = await w.newPage(); pw.on('pageerror', e => errs.push('slow: ' + e.message)); await pw.addInitScript(a => { window.__art = a; localStorage.setItem('zqMockLoginDelay', '5000'); }, art);
+  await pw.goto('http://localhost:8832/'); await pw.waitForTimeout(1200); await pw.fill('#za-id', 'somchai@example.co.th'); await pw.fill('#za-pw', 'Passw0rd99'); await pw.click('.za-card .za-btn[type=submit]');
+  const look = () => pw.evaluate(() => { const g = (s, k) => getComputedStyle(document.querySelector(s))[k]; return { live: !!document.querySelector('.za-st.za-live'), step: document.querySelector('.za-trav-hd b').textContent, bar: +document.querySelector('.za-trav-st span').style.getPropertyValue('--p'), pulse: g('.za-lv .b', 'strokeDashoffset'), lamp: g('.za-lv circle', 'opacity'), cam: g('.za-st', 'transform') }; });
+  await pw.waitForTimeout(2500); const w1 = await look(); await pw.waitForTimeout(1200); const w2 = await look();
+  check('waiting for the password check: pulse, yard lamps, camera and bar all keep moving', w1.live && w2.live && w1.step === w2.step && w2.bar > w1.bar + .05 && w2.bar < 1 && w1.pulse !== w2.pulse && w1.lamp !== w2.lamp && w1.cam !== w2.cam, [w1, w2]);
+  await w.close();
   // phone
   const m = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await m.route(/fonts\./, r => r.abort());
   const pm = await m.newPage(); pm.on('pageerror', e => errs.push('phone: ' + e.message)); await pm.addInitScript(a => { window.__art = a; }, art);
@@ -99,7 +119,7 @@ const outside = [];
   const pn = await n.newPage(); pn.on('pageerror', e => errs.push('nopic: ' + e.message));
   await pn.goto('http://localhost:8832/'); await pn.waitForTimeout(1200);
   check('no picture pack: the plant as lines, no authArt call', await pn.locator('.za-pics img').count() === 0 && await pn.locator('.za-ln:not(.has)').count() === 1 && (await calls(pn)).indexOf('authArt') < 0);
-  await pn.fill('#za-id', 'somchai@example.co.th'); await pn.fill('#za-pw', 'Passw0rd99'); await pn.click('.za-card .za-btn[type=submit]'); await pn.waitForTimeout(3200);
+  await pn.fill('#za-id', 'somchai@example.co.th'); await pn.fill('#za-pw', 'Passw0rd99'); await pn.click('.za-card .za-btn[type=submit]'); await pn.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await pn.waitForTimeout(400);
   check('no picture pack: sign-in works', await pn.locator('#zq-auth').count() === 0);
   await pn.waitForTimeout(800); const log2 = await pn.evaluate(() => window.__apiLog || []), sent2 = log2.map(x => x[0] + (x[2] ? '[' + x[2] + ']' : ''));
   check('start-up data and the first screen came with the sign-in answer: no separate settings / templates / pulse / cases / badge calls', !sent2.some(f => /getSettings|getPublicTemplates|getPulse|getIssues|getBomSummary|getNotify|getOrderAgeSummary|getOrderTrackSummary/.test(f)) && sent2.length > 1, sent2);

@@ -57,14 +57,25 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
 .za-note{font-size:.85rem;color:var(--za-mute);line-height:1.55;margin:0}
 .za-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 /* signing in: the camera moves to the sign while the lights come on */
-.za-run .za-st{transform:scale(1.3);transition:transform 7s cubic-bezier(.16,.5,.3,1)}
+.za-run .za-st{transform:scale(1.3);transition:transform 12s cubic-bezier(.2,.45,.6,1)}
+/* each zone lights up from the sign to the far end; while the server is working a light runs along the yard lamps and a pulse along the power line */
+.za-run .za-st img.on:not([data-n="0"]){transition:opacity .2s ease;-webkit-mask:linear-gradient(90deg,#000 44%,transparent 56%) 0 0/250% 100%;mask:linear-gradient(90deg,#000 44%,transparent 56%) 0 0/250% 100%;animation:zaWipe 1.5s cubic-bezier(.35,.1,.35,1) both}
+@keyframes zaWipe{from{-webkit-mask-position:100% 0;mask-position:100% 0}to{-webkit-mask-position:0 0;mask-position:0 0}}
+.za-lv g{opacity:0;transition:opacity .5s ease}.za-live .za-lv g{opacity:1}
+.za-lv circle{opacity:.1;transform-box:fill-box;transform-origin:center}.za-live .za-lv circle{animation:zaLamp 2.1s ease-in-out infinite both}
+@keyframes zaLamp{0%,55%,100%{opacity:.1;transform:scale(.7)}18%{opacity:1;transform:scale(1.15)}}
+.za-lv path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke:#d6f0ff;stroke-width:3;stroke-dasharray:.1 .9;stroke-dashoffset:.1}.za-lv .a{stroke:#39a9ff;stroke-width:12;opacity:.4}
+.za-live .za-lv path{animation:zaPulse 2.6s linear infinite}
+@keyframes zaPulse{from{stroke-dashoffset:.1}to{stroke-dashoffset:-.9}}
 .za-run .za-side{opacity:0;pointer-events:none}.za-run .za-pin{opacity:0}
 .za-trav{position:absolute;z-index:7;left:max(24px,5vw);right:max(24px,5vw);bottom:max(28px,7vh);max-width:760px;display:grid;gap:18px;opacity:0;transition:opacity .35s ease .1s;pointer-events:none}.za-trav.on{opacity:1}
-.za-trav-hd b{display:block;font-weight:600;font-size:clamp(2.1rem,4.6vw,4rem);line-height:1.1;letter-spacing:-.015em;overflow-wrap:anywhere}.za-trav-hd b.bad{font-size:clamp(1.5rem,3vw,2.4rem);color:var(--za-bad)}
+.za-trav-hd b{display:block;font-weight:600;font-size:clamp(2.1rem,min(4.6vw,7vh),4rem);line-height:1.1;letter-spacing:-.015em;overflow-wrap:anywhere}.za-trav-hd b.bad{font-size:clamp(1.5rem,3vw,2.4rem);color:var(--za-bad)}
 .za-trav-hd span{display:block;margin-top:6px;color:var(--za-mute);font-size:1.05rem}
 .za-trav-st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;font-size:.95rem}
 .za-trav-st span{padding-top:10px;position:relative;opacity:.6;transition:opacity .3s}.za-trav-st span:before,.za-trav-st span:after{content:"";position:absolute;left:0;top:0;height:3px;width:100%;border-radius:2px;background:rgba(255,255,255,.3)}
 .za-trav-st span:after{background:var(--za-lit);transform:scaleX(var(--p,0));transform-origin:0 50%}
+.za-trav-st span.now:after{background:linear-gradient(90deg,var(--za-lit) 35%,#e8f6ff 50%,var(--za-lit) 65%) 0 0/300% 100%;animation:zaBar 1.3s linear infinite}
+@keyframes zaBar{from{background-position:100% 0}to{background-position:0 0}}
 .za-trav-st span.now,.za-trav-st span.done,.za-trav-st span.bad{opacity:1}.za-trav-st span.bad:after{background:#ff6b57;transform:none}
 @media (max-width:760px){
   .za-st{left:-52vw;top:0;width:230vw}
@@ -91,10 +102,17 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
     '<path class="w" d="M313 404L491 514M502 512L740 439M408 356L506 412M469 343L572 395M527 332L633 381M581 321L688 367M627 312L735 355M678 302L789 342M722 293L834 331M764 284L876 320M804 277L916 310M840 268L954 301M876 261L989 292"/></g>' +
     '<g class="g3"><path d="M506 470L567 454V487L506 500ZM314 655L352 640 410 700 366 712ZM366 712V765L412 745V700M488 615V700M520 640V730M431 640V740M488 630L431 655M520 655L431 690"/></g></svg>';
   var POWER = "M405 668L497 607V456L1056 299 840 247 307 346 497 456", PINS = [[52, 34, 52, "ตารางงานการผลิต", ""], [71, 58, 46, "ติดตามใบสั่งและของเข้า", " no"], [46, 72, 34, "แจ้งปัญหาหน้างาน", " no"]];
+  // yard lamps [x, y], in the order the light runs along them while the password is checked
+  var LAMPS = [[570, 740], [690, 690], [800, 630], [900, 587], [1000, 535], [1090, 480], [262, 546], [275, 446], [318, 296]];
+  function live() {
+    var one = function (c) { return '<path class="' + c + '" pathLength="1" d="' + POWER + '"/>'; };
+    return '<svg class="za-lv" viewBox="0 0 1280 853" aria-hidden="true"><defs><radialGradient id="za-lg"><stop offset="0" stop-color="#fff3d6"/><stop offset=".12" stop-color="#ffd99a" stop-opacity=".85"/><stop offset=".4" stop-color="#ffb95e" stop-opacity=".25"/><stop offset="1" stop-color="#ffb95e" stop-opacity="0"/></radialGradient></defs>' +
+      '<g class="lm">' + LAMPS.map(function (l, i) { return '<circle cx="' + l[0] + '" cy="' + l[1] + '" r="34" fill="url(#za-lg)" style="animation-delay:' + (i * .16).toFixed(2) + 's"/>'; }).join("") + '</g><g class="pl">' + one("a") + one("b") + '</g></svg>';
+  }
   function show(note) {
     if (st.el) { st.el.classList.remove("za-out"); note && msg(note, "info"); return; }
     var el = st.el = h("div", { id: "zq-auth", role: "dialog", "aria-modal": "true", "aria-label": "เข้าสู่ระบบ DAIHEN Online Helpdesk" });
-    st.stage = h("div", { class: "za-st", "data-l": "3", html: LINES + '<div class="za-pics"></div><div class="za-dim"></div><svg class="za-pw" viewBox="0 0 1280 853" aria-hidden="true"><path pathLength="1" d="' + POWER + '"/><path pathLength="1" d="' + POWER + '"/></svg>' });
+    st.stage = h("div", { class: "za-st", "data-l": "3", html: LINES + '<div class="za-pics"></div><div class="za-dim"></div><svg class="za-pw" viewBox="0 0 1280 853" aria-hidden="true"><path pathLength="1" d="' + POWER + '"/><path pathLength="1" d="' + POWER + '"/></svg>' + live() });
     PINS.forEach(function (p) { st.stage.appendChild(h("div", { class: "za-pin" + p[4], "aria-hidden": "true", style: "left:" + p[0] + "%;top:" + p[1] + "%;--h:" + p[2] + "px" }, [h("span", { text: p[3] })])); });
     st.card = h("div", { class: "za-card" });
     el.appendChild(st.stage); el.appendChild(h("div", { class: "za-sh" }));
@@ -158,14 +176,15 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
   }
   function frame(T) {
     var bad = T.ph === "trip", end = T.end, p = bad ? 0 : T.p, L = bad ? 0 : end ? 3 : T.step >= 1 ? 2 : T.t > .35 ? 1 : 0;
+    st.stage && st.stage.classList.toggle("za-live", !bad && !end);
     if (L !== T.L) { T.L = L; lights(L); if (L === 3 && st.stage) st.stage.querySelector(".za-pw").classList.add("on"); }
     T.chips.forEach(function (c, i) { c.className = bad && i === 0 ? "bad" : p >= i + 1 ? "done" : Math.floor(p) === i ? "now" : ""; c.style.setProperty("--p", Math.max(0, Math.min(1, p - i)).toFixed(3)); });
-    var tx = bad ? (T.trip || "เข้าสู่ระบบไม่สำเร็จ") : end ? "ยินดีต้อนรับ" + (T.name ? " " + T.name : "") : STEPS[T.step][0], s2 = bad ? "ยังไม่ได้เข้าสู่ระบบ" : STEPS[end ? 2 : T.step][1];
+    var tx = bad ? (T.trip || "เข้าสู่ระบบไม่สำเร็จ") : end ? "ยินดีต้อนรับ" + (T.name ? " " + T.name : "") : STEPS[T.step][0], s2 = bad ? "ยังไม่ได้เข้าสู่ระบบ" : !T.step && T.t > 8 ? "เซิร์ฟเวอร์ตอบช้ากว่าปกติ กรุณารอสักครู่" : STEPS[end ? 2 : T.step][1];
     if (T.b.textContent !== tx) T.b.textContent = tx; T.b.className = bad ? "bad" : ""; if (T.s2.textContent !== s2) T.s2.textContent = s2;
   }
   st.art = {}; st.lv = 3;
   return { tabs: false, show: show, hide: hide, home: function () { form("login"); lights(3); }, build: build, frame: frame, trip: function () { lights(0); },
-    cancel: function () { st.el && st.el.classList.remove("za-run"); }, time: { min: 1.2, arrive: 1.25, trip: 1.3 } };
+    cancel: function () { st.el && st.el.classList.remove("za-run"); st.stage && st.stage.classList.remove("za-live"); }, time: { min: 1.2, s2: 1.5, s3: .5, arrive: 1.6, trip: 1.3 } };
   };
 })();
 </script>

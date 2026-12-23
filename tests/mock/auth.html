@@ -31,7 +31,7 @@
       withFailureHandler: function (f) { bad = f; inner.withFailureHandler(f); return w; },
       api: function (tok, fn, args) {
         (window.__apiLog = window.__apiLog || []).push([fn, !!tok, fn === 'getMany' && args && args[0] ? args[0].map(function (c) { return c[0]; }).join('+') : '']);
-        if (F[fn]) { var ms = 30; try { if (fn === 'authMe') ms = +localStorage.getItem('zqMockMeDelay') || 30; } catch (e) {} setTimeout(function () { try { ok(F[fn].apply(null, args || [])); } catch (e) { bad(e); } }, ms); return; }
+        if (F[fn]) { var ms = 30; try { if (fn === 'authMe') ms = +localStorage.getItem('zqMockMeDelay') || 30; if (fn === 'authLogin') ms = +localStorage.getItem('zqMockLoginDelay') || 30; } catch (e) {} setTimeout(function () { try { ok(F[fn].apply(null, args || [])); } catch (e) { bad(e); } }, ms); return; }
         if (tok !== TOK && fn !== 'getAppUrl') { setTimeout(function () { bad(new Error('AUTH_REQUIRED: test')); }, 30); return; }
         return inner.api(tok, fn, args);
       }

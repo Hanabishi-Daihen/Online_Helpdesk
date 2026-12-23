@@ -66,14 +66,15 @@
     st.heldAt = Date.now();                                                     // only the calls released now use it (zqBootLate)
     window.__ZQ_BOOT__ = { t: Date.now(), r: R, v: bt.v || B.v || null };
   }
+  function same(u) { return u ? JSON.stringify([u.email, u.name, u.dept, u.admin, u.role, u.menus, u.price]) : "?"; }   // same person with the same rights
   function done(r, remember) {
     st.tok = r.token; st.lost = false; seed(r.boot);
     ls(K, null); ls(K, null, 1); ls(K, r.token, !remember);
     setUser(r.user);
     try { if (r.user && r.user.name && !localStorage.getItem("zqOrDes")) localStorage.setItem("zqOrDes", r.user.name); } catch (e) {}
-    if (st.out) { travCancel(); topGo(function () { st.out = false; admin(r.admin); hide(); var W = st.waiters; st.waiters = []; W.forEach(function (f) { f(); }); }); return; }   // signed out earlier on this page: start clean
-    admin(r.admin);
-    var W = st.waiters; st.waiters = []; W.forEach(function (f) { f(); });   // the app loads behind the ride
+    var enter = function () { admin(r.admin); var W = st.waiters; st.waiters = []; W.forEach(function (f) { f(); }); };
+    if (st.out && st.out !== same(r.user)) return travOk(r.user && r.user.name, function () { topGo(function () { st.out = ""; enter(); hide(); }); });   // another account signed out on this page: its data must go, so the page is opened anew, after the steps have been shown
+    st.out = ""; enter();                                                       // the app loads behind the ride
     travOk(r.user && r.user.name, hide);
   }
   /* Apps Script runs the page in nested iframes: location.reload() only reloads the inner frame and leaves a white page.
@@ -85,9 +86,9 @@
     setTimeout(fallback, u ? 1500 : 0);                                         // still here → the navigation did not happen
   }
   function logout(all) {
-    var t = st.tok, p = document.getElementById("zq-me-p"); p && p.classList.remove("on");
+    var t = st.tok, who = same(st.user), p = document.getElementById("zq-me-p"); p && p.classList.remove("on");
     ls(K, null); ls(K, null, 1); ls("zqSesUser", null); ls("zqSesUser", null, 1); st.tok = ""; st.user = null; window.__zqAuthAdmin = null;
-    var fin = false, go = function () { if (fin) return; fin = true; emit("zq-auth-out"); topGo(function () { st.out = true; show(); SK.home(); }); };
+    var fin = false, go = function () { if (fin) return; fin = true; emit("zq-auth-out"); topGo(function () { st.out = who; show(); SK.home(); }); };
     setTimeout(go, 2500);                                                       // don't wait long for the server
     return call("authLogout", [t, !!all]).catch(function () {}).then(go);
   }
@@ -111,7 +112,7 @@
     SK.show(note, direct);
     if (!st.warmed) { st.warmed = 1; call("authWarm", []).catch(function () {}); }   // the server fills its caches while the person types (no data comes back)
   }
-  function hide() { if (st.el) SK.hide(); }
+  function hide() { if (!st.el) return; SK.hide(); var T = TV; T && setTimeout(function () { if (TV === T) { TV = null; T.lay.remove(); } }, 700); }
 
   /* ── forms ── */
   function msg(t, k) { var m = st.card && st.card.querySelector(".za-msg"); if (!m) return; m.className = "za-msg" + (t ? " " + (k || "err") : ""); m.textContent = t || ""; }
@@ -262,7 +263,8 @@
 
   /* ══ signing in, step by step. The steps are the real ones: 1 the password is being checked · 2 the app's first data
      requests · 3 the page opens. The theme draws them: build(T) makes T.lay, frame(T, now, dt) is called on every frame
-     (T.ph run / trip / arrive / done · T.step 0–2 · T.p 0–3 progress). SK.time = { min, arrive, trip } in seconds ════════ */
+     (T.ph run / trip / arrive / done · T.step 0–2 · T.p 0–3 progress). SK.time = { min, s2, s3, arrive, trip } in seconds:
+     s2 / s3 = the least time steps 2 and 3 are shown, so that the drawing can be seen ════════ */
   var TV = null;
   function travStart() {
     if (!st.el) return; travCancel();
@@ -282,10 +284,10 @@
   function travTick(T, dt) {
     T.st += dt;
     if (T.ph === "run" && T.step === 1) {                       // password accepted → wait for the first screen's requests (sent in the first 0.4 s) to finish, at most 4 s
-      if ((T.st > .45 && (window.__zqNetE || 0) <= 0) || T.st > 4) { T.step = 2; T.st = 0; }   // background prefetch / usage log / pulse do not hold the page
-    } else if (T.ph === "run" && T.step === 2 && T.st > .3 && T.t > SK.time.min) { T.ph = "arrive"; T.at = 0; }
-    else if (T.ph === "arrive") { T.at += dt; if (T.at > (T.RM ? .3 : SK.time.arrive) && T.fin) { var f = T.fin; T.fin = null; T.ph = "done"; f(); setTimeout(function () { if (TV === T) { TV = null; T.lay.remove(); } }, 700); } }
-    T.end = T.ph === "arrive" || T.ph === "done"; T.p = T.end ? 3 : T.ph === "trip" ? .95 : T.step + .9 * (1 - Math.exp(-T.st / .7));
+      if ((T.st > (T.RM ? .45 : SK.time.s2) && (window.__zqNetE || 0) <= 0) || T.st > 4) { T.step = 2; T.st = 0; }   // background prefetch / usage log / pulse do not hold the page
+    } else if (T.ph === "run" && T.step === 2 && T.st > (T.RM ? .3 : SK.time.s3) && T.t > SK.time.min) { T.ph = "arrive"; T.at = 0; }
+    else if (T.ph === "arrive") { T.at += dt; if (T.at > (T.RM ? .3 : SK.time.arrive) && T.fin) { var f = T.fin; T.fin = null; T.ph = "done"; f(); } }
+    T.end = T.ph === "arrive" || T.ph === "done"; T.p = T.end ? 3 : T.ph === "trip" ? .95 : T.step + .92 * (1 - Math.exp(-T.st / (T.step ? .7 : 2.4)));   // the server needs some seconds for the password: the bar keeps moving
   }
 
   /* ── account panel (opened from the sidebar card): change password, sign out ── */

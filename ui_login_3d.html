@@ -875,7 +875,7 @@
       dispose: function () { try { removeEventListener("resize", size); el.removeEventListener("wheel", onWheel); scene.traverse(function (o) { if (o.geometry) o.geometry.dispose(); if (o.material) { o.material.map && o.material.map.dispose(); o.material.dispose(); } }); env && env.dispose(); pm.dispose(); R.dispose(); R.forceContextLoss && R.forceContextLoss(); } catch (e) {} }
     };
   }
-  return { tabs: true, show: show, hide: hide, home: function () { form("login"); mode("intro"); }, build: build, frame: frame, trip: trip, time: { min: 1.1, arrive: 1.05, trip: 1.5 },
+  return { tabs: true, show: show, hide: hide, home: function () { form("login"); mode("intro"); }, build: build, frame: frame, trip: trip, time: { min: 1.1, s2: .9, s3: .6, arrive: 1.05, trip: 1.5 },
     api: { speed: function () { return st.ctl ? 1 + st.ctl.boost : 1; }, progress: function () { return st.ctl ? st.ctl.t : 0; },
       view: function () { var C = st.ctl; return C ? { k: C.V.k, ex: C.V.ex, xr: C.V.xr, lb: C.V.lb, tt: C.V.tt, play: C.play, user: C.user, n: C.m.n, lv: C.m.lv, to: C.m.to, s: C.m.s } : null; } } };
   };

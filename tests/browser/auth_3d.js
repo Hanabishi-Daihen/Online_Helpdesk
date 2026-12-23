@@ -80,13 +80,25 @@ const cdn = r => { const u = r.request().url(); for (const [re, p] of MAP) { con
   check('sign out: app URL opened in the top window, the first page (START HERE) shown', /signed-out/.test(p.url()) && await A.count() === 1 && await A.getAttribute('data-mode') === 'intro' && await p.locator('#za-go').isVisible() && await p.evaluate(() => !localStorage.getItem('zqSes')), p.url());
   // when the top window cannot be opened: the sign-in page comes up in place and Admin mode is dropped
   await p.goto('http://localhost:9108/'); await p.waitForTimeout(1200); await p.click('#za-go'); await p.waitForTimeout(500);
-  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(3200);
+  await p.fill('#za-id', 'admin1'); await p.fill('#za-pw', 'Admin2026x'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
   await p.evaluate(() => { window.zqApp = window.zqApp || {}; window.zqApp.url = ''; if (window.__ZQ_BOOT__ && window.__ZQ_BOOT__.r) window.__ZQ_BOOT__.r.getAppUrl = ''; });
   await p.click('#zq-me'); await p.click('#zq-me-p button:has-text("ออกจากระบบ")'); await p.waitForTimeout(1500);
   check('sign out without top window: back to the first page (START HERE · เข้าสู่ระบบ), Admin mode off', await A.count() === 1 && await A.getAttribute('data-mode') === 'intro' && await p.locator('#za-go').isVisible() && !/ADMIN/.test(await p.locator('aside:not(.za-cap)').innerText()));
   await p.click('#za-go'); await p.waitForTimeout(500);
-  await p.fill('#za-id', 'somchai@example.co.th'); await p.fill('#za-pw', 'Passw0rd99'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForTimeout(3400);
+  await p.fill('#za-id', 'somchai@example.co.th'); await p.fill('#za-pw', 'Passw0rd99'); await p.click('.za-card .za-btn[type=submit]'); await p.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(400);
   const sb3 = await p.locator('aside:not(.za-cap)').innerText().catch(e => 'ERR ' + e.message); check('next sign-in after that works', await A.count() === 0 && /S\.Somchai/.test(sb3), [await A.count(), sb3.slice(-120)]);
+  // signed out on this page, then in again: the steps are shown to the end both times (same account: in place; another account: before the page opens anew)
+  const again = async (id, pw) => {
+    await p.click('#zq-me'); await p.click('#zq-me-p button:has-text("ออกจากระบบ")'); await p.waitForSelector('#za-id, #za-go', { state: 'visible', timeout: 8000 });
+    if (await p.locator('#za-go').isVisible().catch(() => false)) { await p.click('#za-go'); await p.waitForTimeout(500); }
+    await p.evaluate(() => { window.__seen = []; const t0 = performance.now(); (function f() { const b = document.querySelector('.za-trav-hd b'), a = document.querySelector('#zq-auth'); if (b) { const x = window.__seen, t = b.textContent; if (!x.length || x[x.length - 1][0] !== t) x.push([t, Math.round(performance.now() - t0)]); } if (a || !window.__seen.length) requestAnimationFrame(f); else window.__seen.push(['closed', Math.round(performance.now() - t0)]); })(); });
+    await p.fill('#za-id', id); await p.fill('#za-pw', pw); await p.click('.za-card .za-btn[type=submit]');
+    await p.waitForFunction(() => window.__seen.length && window.__seen[window.__seen.length - 1][0] === 'closed', null, { timeout: 20000 }).catch(() => {}); await p.waitForTimeout(300);
+    return p.evaluate(() => window.__seen);
+  };
+  const full = L => L.length === 5 && /ยินดีต้อนรับ/.test(L[3][0]) && L[4][0] === 'closed' && L[4][1] - L[3][1] > 900;
+  const s1 = await again('somchai@example.co.th', 'Passw0rd99'); check('sign out, same account in again: every step shown up to the welcome', full(s1), s1);
+  const s2 = await again('admin1', 'Admin2026x'); check('sign out, another account in: every step shown too', full(s2) && await A.count() === 0, s2);
   // phone
   const m = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }); await m.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com/, cdn);
   const pm = await m.newPage(); pm.on('pageerror', e => errs.push('phone: ' + e.message));
@@ -104,7 +116,7 @@ const cdn = r => { const u = r.request().url(); for (const [re, p] of MAP) { con
   const n = await b.newContext({ viewport: { width: 1200, height: 800 } }); await n.route(/cdnjs|jsdelivr|unpkg|fonts\./, r => r.abort());
   const pn = await n.newPage(); pn.on('pageerror', e => errs.push('nocdn: ' + e.message));
   await pn.goto('http://localhost:9108/'); await pn.waitForTimeout(1500); check('CDN blocked: the console still reads the model (no 3D)', /^\d+\.\d$/.test(await pn.locator('[data-v="mva"]').innerText()) && await pn.locator('.za-cv.on').count() === 0, await pn.locator('[data-v="mva"]').innerText()); await pn.click('#za-go'); await pn.waitForTimeout(800);
-  await pn.fill('#za-id', 'somchai@example.co.th'); await pn.fill('#za-pw', 'Passw0rd99'); await pn.click('.za-card .za-btn[type=submit]'); await pn.waitForTimeout(3200);
+  await pn.fill('#za-id', 'somchai@example.co.th'); await pn.fill('#za-pw', 'Passw0rd99'); await pn.click('.za-card .za-btn[type=submit]'); await pn.waitForFunction(() => !document.querySelector('#zq-auth'), null, { timeout: 15000 }).catch(() => {}); await pn.waitForTimeout(400);
   check('CDN blocked: sign-in still works', await pn.locator('#zq-auth').count() === 0);
   await pn.waitForTimeout(800); const log2 = await pn.evaluate(() => window.__apiLog || []), sent2 = log2.map(x => x[0] + (x[2] ? '[' + x[2] + ']' : ''));
   check('start-up data and the first screen came with the sign-in answer: no separate settings / templates / pulse / cases / badge calls', !sent2.some(f => /getSettings|getPublicTemplates|getPulse|getIssues|getBomSummary|getNotify|getOrderAgeSummary|getOrderTrackSummary/.test(f)) && sent2.length > 1, sent2);
