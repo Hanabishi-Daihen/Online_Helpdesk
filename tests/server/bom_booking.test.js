@@ -70,5 +70,33 @@ T('By Project: edit up to free → saved',(items().PP1039D01.find(x=>x.code==='4
 T('By Project: wrong CODE removed → listed, and free again for another project',!items().PP1039D01.some(x=>x.code==='4556PP1034C00701')&&r.changes.some(x=>/−4556PP1034C00701/.test(x))&&!E(()=>c.bomBook('session',{project:'PP1050B01',mode:'add',items:[{code:'4556PP1034C00701',qty:3}]})),r.changes)}
 {const x=c.bomExportPrep('session','PP1050B01','project'),R=x.rows.filter(r=>r.code==='4556PP1034C00701');
 T('Export By Project: booked By Project CODE of another project number joins, booked qty only, split by location',R.length===2&&R[0].qty===2&&R[1].qty===1&&R.every(r=>r.booked===1),x.rows)}
+// Export By Project: PR quantities, what Shipment says was issued already, CODEs ordered but not in Item stock, earlier ใบเบิก
+{const pend=(code,pr,po,st,due,by,qty)=>{const f=Array(15).fill('');f[0]=code;f[1]=pr;f[2]=po;f[4]=st;f[5]='Card Holder';f[9]=due;f[12]=by;f[13]=String(qty);f[14]='Pcs';return f};
+ const old=c.stockData_;c.stockData_=()=>old().concat(['3694PP1050C00601\tCard Holder 80x15\t\t0\tPcs\tSTORE1\t\tDS13','3694PP1050C00602\tCard Holder 60x15\t\t0\tPcs\tSTORE1\t\tDS13','3694PP1050C00603\tCard Holder 50x20\t\t5\tPcs\tSTORE1\t\tDS13']);
+ const PO=[pend('3694PP1050C00601','RQN26-1','PO26-1','Issued','08/12/2026','DS13',3),pend('3694PP1050C00601','RQN26-2','','Requested','','DS13',1),pend('3694PP1050C00601','RQN26-3','','Cancelled','','DS13',9),pend('3694PP1050C00601','RQN26-4','','Requested','','DS21',50),
+  pend('3694PP1050C00602','RQN26-1','PO26-1','Received','01/12/2026','DS13',8),pend('3694PP1050C00699','RQN26-5','','Requested','','DS13',2),pend('42040008','RQN26-9','','Requested','','DS13',7)];
+ c.wsPendingRows_=m=>PO.filter(f=>m(c.ordCodeKey_(f[0]),f));
+ const sl=(code,d8,qty,dept,doc,cost)=>[code,'x',d8,doc||'MF253P/1',dept||'CONTROL WIRING','WH1',qty,'PC',10,cost==null?-10*qty:cost,'U'];
+ c.shipMeta_=()=>({ver:'1',newest:'20261220',idx:{'1050P1':[2],'1050P2':[3],'1051P1':[4]}});
+ const LN={'1050P1':[sl('3694PP1050C00602','20261210',6),sl('3694PP1050C00602','20261212',3),sl('3694PP1050C00602','20261213',1,'','',10),sl('42040008','20261210',2),sl('9999PP1050C00001','20261201',1),sl('9999PP1050C00001','20261202',1,'','',10)],
+  '1050P2':[sl('3694PP1050C00603','20261211',4,'ASSEMBLY')],'1051P1':[sl('3694PP1050C00601','20261211',4)]};
+ c.shipLines_=(m,cat)=>LN[cat]||[];
+ let x=c.bomExportPrep('session','PP1050B01','project'),q=x.prq;
+ T('PR qty: lines of DS13 added up, cancelled and other units left out',q['3694PP1050C00601'].q===4&&q['3694PP1050C00601'].pr==='RQN26-1, RQN26-2',q['3694PP1050C00601']);
+ T('PR state: the least advanced line; received = done',q['3694PP1050C00601'].st==='pr'&&q['3694PP1050C00602'].st==='done'&&q['3694PP1050C00602'].q===8,q);
+ T('PR: no 8-digit CODE in a By Project form',!q['42040008']);
+ T('ordered but not in Item stock → offered with the rest',(x.excluded.find(e=>e.code==='3694PP1050C00699')||{}).why==='มี PR แต่ไม่พบใน Item stock',x.excluded);
+ const I=x.iss.by;
+ T('issued: net of returns, last date, unit and department',I['3694PP1050C00602'].q===8&&I['3694PP1050C00602'].last==='12/12/2026'&&/PP105001 · CONTROL WIRING/.test(I['3694PP1050C00602'].to)&&x.iss.to==='20/12/2026',x.iss);
+ T('issued to another unit or department of the same project number counts',I['3694PP1050C00603'].q===4&&/PP105002 · ASSEMBLY/.test(I['3694PP1050C00603'].to),I);
+ T('issued and returned in full → no warning · another project number → not counted',!I['9999PP1050C00001']&&!I['3694PP1050C00601'],I);
+ T('no prices in what the preview gets',!/"cost"/.test(JSON.stringify([x.prq,x.iss])));
+ c.shipLines_=()=>{throw new Error('sheet busy')};c.errLog_=()=>{};x=c.bomExportPrep('session','PP1050B01','project');
+ T('Shipment read fails → the preview still opens with the PR quantities',x.rows.length>0&&x.prq['3694PP1050C00601'].q===4);
+ c.shipMeta_=()=>null;x=c.bomExportPrep('session','PP1050B01','project');T('no Shipment data → said so',x.iss.ok===false);
+ c.writeText_=(s,r,col,v)=>{s.rows[r-1]=v.slice()};c.dataBump_=()=>{};
+ c.bomExpLog_({time:'04/12/2026 08:35:31',project:'PP1050B01',kind:'project',docNo:'MF253P',items:1,qty:4,by:'Admin',codes:'3694PP1050C00601=4'});
+ x=c.bomExportPrep('session','PP1050B01','project');T('earlier ใบเบิก of the same kind: CODE, qty, when',x.exd['3694PP1050C00601']&&x.exd['3694PP1050C00601'].q===4&&/^04\/12\/2026/.test(x.exd['3694PP1050C00601'].t),x.exd);
+ T('…not mixed with By Stock',!c.bomExportPrep('session','PP1050B01','stock').exd['3694PP1050C00601']);c.stockData_=old}
 T('page may call both (allow-list)',!!c.API_FNS.bomBook&&!!c.API_FNS.bomSaveItems);
 console.log(ok+' passed, '+bad+' failed');process.exit(bad?1:0);

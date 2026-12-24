@@ -13,7 +13,7 @@
  * ═════════════════════════════════════════════════════════════════════
  */
 var BOM_EXP_SHEET = 'BomExports';
-var BOM_EXP_HEADER = ['TIME', 'PROJECT', 'KIND', 'DOC_NO', 'ITEMS', 'QTY', 'PDF', 'XLSX', 'BY', 'CLOSED'];
+var BOM_EXP_HEADER = ['TIME', 'PROJECT', 'KIND', 'DOC_NO', 'ITEMS', 'QTY', 'PDF', 'XLSX', 'BY', 'CLOSED', 'CODES'];
 // template rows after the Rev row is inserted on top:
 // 1 Rev · 2–6 heading · 7 table header · 8–30 items (23) · 31 gap · 32–36 signatures · then spacer + footer
 var BOM_FORM = { ROW0: 8, TPL_ROWS: 23, MAX_ROWS: 300, COLS: 9, RATIO: 1.43, REV_H: 24, FOOT_H: 28 };
@@ -76,7 +76,7 @@ function bomTplId_(kind) {
 function bomExpLast_() { try { return JSON.parse(schedProp_('BOM_EXP_LAST') || '{}') || {}; } catch (e) { return {}; } }
 function bomExpLog_(rec) {
   var s = bomSheet_(BOM_EXP_SHEET, BOM_EXP_HEADER);
-  writeText_(s, s.getLastRow() + 1, 1, [rec.time, rec.project, rec.kind, rec.docNo, String(rec.items), String(rec.qty), rec.pdf || '', rec.xlsx || '', rec.by, rec.closed ? 'Y' : '']);
+  writeText_(s, s.getLastRow() + 1, 1, [rec.time, rec.project, rec.kind, rec.docNo, String(rec.items), String(rec.qty), rec.pdf || '', rec.xlsx || '', rec.by, rec.closed ? 'Y' : '', rec.codes || '']);
   var m = bomExpLast_(), L = m[rec.project] || [];
   L.unshift({ t: rec.time, k: rec.kind, n: rec.items, pdf: rec.pdf || '', xlsx: rec.xlsx || '' });
   m[rec.project] = L.slice(0, 3);
@@ -86,16 +86,63 @@ function bomExpLog_(rec) {
   dataBump_('BOM_EXP_VER');
 }
 
+// CODEs of the last ใบเบิก of this kind → { t: time, n: exports, by: { CODE: qty } } (recorded since the CODES column exists)
+function bomExpCodes_(key, kind) {
+  var s = ss_().getSheetByName(BOM_EXP_SHEET), out = {};
+  if (!s || s.getLastRow() < 2) return out;
+  s.getRange(2, 1, s.getLastRow() - 1, BOM_EXP_HEADER.length).getDisplayValues().forEach(function (r) {
+    if (r[1] !== key || r[2] !== kind || !r[10]) return;
+    r[10].split(';').forEach(function (x) { var i = x.lastIndexOf('='); if (i < 1) return; var k = x.substring(0, i), o = out[k] || (out[k] = { n: 0 }); o.n++; o.t = r[0]; o.q = Number(x.substring(i + 1)) || 0; });
+  });
+  return out;
+}
+// PR / PO of By Project CODEs (Pending Order), cancelled lines left out; lines of the ordering unit first, others only when it has none
+// → { CODE: { q: PR qty, u: unit, name, pr, po, st: pr|po|done (the least advanced line), due, by } }
+function bomExpPr_(match) {
+  var me = String(bomCfg_().orderBy || BOM_DEF.orderBy).trim().toUpperCase(), L = {}, out = {}, rank = { pr: 0, po: 1, done: 2 };
+  wsPendingRows_(match).forEach(function (f) {
+    var st0 = String(f[4] || ''), q = Number(f[13]) || 0; if (/cancel|ยกเลิก/i.test(st0) || !(q > 0)) return;
+    var by = String(f[12] || '').trim(), k = ordCodeKey_(f[0]);
+    (L[k] = L[k] || []).push({ code: f[0], q: q, u: f[14] || '', name: f[5] || '', pr: f[1] || '', po: f[2] || '', due: f[9] || f[7] || '', by: by, mine: by.toUpperCase() === me,
+      st: ORD_PO_DONE.test(st0) ? 'done' : String(f[2] || '').trim() ? 'po' : 'pr' });
+  });
+  Object.keys(L).forEach(function (k) {
+    var A = L[k].filter(function (x) { return x.mine; }); if (!A.length) A = L[k];
+    var w = A.slice().sort(function (a, b) { return rank[a.st] - rank[b.st]; })[0], u = function (n) { var m = {}; return A.map(function (x) { return x[n]; }).filter(function (x) { return x && !m[x] && (m[x] = 1); }).join(', '); };
+    out[k] = { code: w.code, q: Math.round(A.reduce(function (s, x) { return s + x.q; }, 0) * 1000) / 1000, u: w.u, name: w.name, pr: u('pr'), po: u('po'), st: w.st, due: w.st === 'done' ? '' : w.due, by: w.by };
+  });
+  return out;
+}
+// issued already (Shipment, every department, every unit of the project number; returns taken off)
+// → { ok, to: newest date in Shipment, by: { CODE: { q, last, to: 'PP104501 · CONTROL WIRING', doc } } }
+function bomExpIssued_(key, want) {
+  var m = shipMeta_(), out = { ok: !!m, to: '', by: {} }; if (!m) return out;
+  out.to = m.newest ? shipShow_(m.newest) : '';
+  var cat = shipCat_(key), b = /^(\d{4}P)\d+$/.exec(cat) || /^(P\d{3})\d{2}$/.exec(cat); if (!b) return out;
+  Object.keys(m.idx || {}).filter(function (c) { return c.indexOf(b[1]) === 0; }).forEach(function (c) {
+    shipLines_(m, c).forEach(function (f) {
+      var k = ordCodeKey_(f[0]); if (!want(k, c === cat)) return;
+      var q = Math.abs(Number(f[6]) || 0) * (Number(f[9]) > 0 ? -1 : 1), o = out.by[k] || (out.by[k] = { q: 0, d: '', w: {}, docs: {} });
+      o.q += q; if (q > 0) { o.w[shipProj_(c) + (f[4] ? ' · ' + f[4] : '')] = 1; if (f[3]) o.docs[f[3]] = 1; if (String(f[2]) > o.d) o.d = String(f[2]); }
+    });
+  });
+  Object.keys(out.by).forEach(function (k) {
+    var o = out.by[k], q = Math.round(o.q * 1000) / 1000; if (!(q > 0)) { delete out.by[k]; return; }
+    out.by[k] = { q: q, last: shipShow_(o.d), to: Object.keys(o.w).slice(0, 4).join(', '), doc: Object.keys(o.docs).slice(0, 4).join(', ') };
+  });
+  return out;
+}
+
 // ── public: rows for the preview ────────────────────────────────────
 // kind = 'stock' | 'project' · prefix = override for By Project (default from the project number)
 function bomExportPrep(token, project, kind, prefix) { apiOnly_();
   var t0 = Date.now(), key = bomKey_(project); kind = bomKind_(kind);
   var p = bomProjects_().filter(function (x) { return x.project === key; })[0];
   if (!p) throw new Error('ไม่พบโปรเจกต์ ' + key);
-  var rows = [], excluded = [], pre = '';
+  var rows = [], excluded = [], pre = '', snapSp = null;
   if (kind === 'stock') {
     var items = bomItems_()[key] || [], snapIt = {};
-    try { ((bomSnapGet_() || {}).projects || []).forEach(function (x) { if (x.project === key) x.items.forEach(function (i) { snapIt[ordCodeKey_(i.code)] = i; }); }); } catch (e) { errLog_(e, 'BomExport:98'); }
+    try { ((bomSnapGet_() || {}).projects || []).forEach(function (x) { if (x.project === key) snapSp = x; if (x.project === key) x.items.forEach(function (i) { snapIt[ordCodeKey_(i.code)] = i; }); }); } catch (e) { errLog_(e, 'BomExport:98'); }
     var want = {}; items.forEach(function (it) { want[ordCodeKey_(it.code)] = 1; });
     var st = bomStockIdx_(function (k) { return want[k]; });
     items.forEach(function (it) {
@@ -132,9 +179,26 @@ function bomExportPrep(token, project, kind, prefix) { apiOnly_();
       });
     });
   }
+  // PR quantities (By Project) and what was issued before: a failed read leaves the preview usable without them
+  var prq = {}, iss = { ok: false, to: '', by: {} }, exd = {}, share = [], inList = {};
+  rows.concat(excluded).forEach(function (r) { inList[ordCodeKey_(r.code)] = 1; });
+  if (kind === 'project') {
+    var own = function (k) { return k.indexOf(pre) >= 0 && !bomIs8_(k); };
+    try { prq = bomExpPr_(own); } catch (e) { errLog_(e, 'bomExportPrep pr'); }
+    Object.keys(prq).sort().forEach(function (k) {                      // ordered, but Item stock has no such CODE yet
+      if (!inList[k]) excluded.push({ code: prq[k].code, material: prq[k].name, qty: 0, store: '', pk: '', unit: prq[k].u, onhand: 0, locs: [], known: false, by: prq[k].by, why: 'มี PR แต่ไม่พบใน Item stock' });
+    });
+    try { iss = bomExpIssued_(key, function (k, same) { return own(k) || (same && inList[k]); }); } catch (e) { errLog_(e, 'bomExportPrep ship'); }
+    share = bomProjects_().filter(function (x) { return x.project !== key && x.status === 'active' && bomProjPrefix_(x.project) === pre; }).map(function (x) { return x.project; });
+  } else {
+    // stock CODEs: only what Booking BOM matched to this very project since its BOM was imported (BomShip.gs)
+    var sh = p.status === 'active' && snapSp ? snapSp.ship : null;
+    if (sh) { iss.ok = true; iss.to = sh.last; Object.keys(sh.by || {}).forEach(function (k) { if (sh.by[k] > 0 && inList[k]) iss.by[k] = { q: sh.by[k], last: '', to: '', doc: '' }; }); }
+  }
+  try { exd = bomExpCodes_(key, kind); } catch (e) { errLog_(e, 'bomExportPrep log'); }
   perf_('bomExportPrep', t0);
   return { project: key, title: p.title, rev: p.rev, status: p.status, kind: kind, prefix: pre, docNo: BOM_KIND[kind].doc,
-    date: Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy'), rows: rows, excluded: excluded,
+    date: Utilities.formatDate(new Date(), 'Asia/Bangkok', 'dd/MM/yyyy'), rows: rows, excluded: excluded, prq: prq, iss: iss, exd: exd, share: share,
     stockTime: (stockInfo_() || {}).time || '', last: bomExpLast_()[key] || [], admin: isAdmin_(token) };
 }
 // public: search Item stock to add a row in the preview (CODE prefix or words in the description)
@@ -190,6 +254,7 @@ function exportBomForm(token, req) { apiOnly_();
   var qty = Math.round(rows.reduce(function (s, r) { return s + r.qty; }, 0) * 1000) / 1000, now = nowStr_(), closed = false;
   withLock_(function () {
     bomExpLog_({ time: now, project: key, kind: kind, docNo: o.docNo, items: rows.length, qty: qty, by: admin ? 'Admin' : 'User', closed: !!req.close,
+      codes: rows.map(function (r) { return ordCodeKey_(r.code).replace(/[=;]/g, '') + '=' + r.qty; }).join(';').substring(0, 45000),
       pdf: (files.filter(function (f) { return f.fmt === 'pdf'; })[0] || {}).url, xlsx: (files.filter(function (f) { return f.fmt === 'xlsx'; })[0] || {}).url });
     if (req.close) {
       var cur = bomProjects_().filter(function (x) { return x.project === key; })[0];
