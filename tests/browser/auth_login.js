@@ -93,6 +93,20 @@ const outside = [];
   const full = L => L.length === 5 && /ยินดีต้อนรับ/.test(L[3][0]) && L[4][0] === 'closed' && L[4][1] - L[3][1] > 900;
   const s1 = await again('somchai@example.co.th', 'Passw0rd99'); check('sign out, same account in again: every step shown up to the welcome', full(s1), s1);
   const s2 = await again('admin1', 'Admin2026x'); check('sign out, another account in: every step shown too', full(s2) && await A.count() === 0, s2);
+  // before signing in the plant is alive: moving canvas, the places light up in turn, pointing at one picks it; it rests while signing in
+  const al = await b.newContext({ viewport: { width: 1280, height: 760 } }); await al.route(/fonts\./, r => r.abort());
+  const pa = await al.newPage(); pa.on('pageerror', e => errs.push('alive: ' + e.message)); await pa.addInitScript(a => { window.__art = a; localStorage.setItem('zqMockLoginDelay', '1500'); }, art);
+  await pa.goto('http://localhost:8832/'); await pa.waitForTimeout(1500);
+  const pix = () => pa.evaluate(() => { const c = document.querySelector('.za-am'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0, h = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) { n++; h = (h * 31 + d[i] + i) % 1e9; } return [n, h]; });
+  const a1 = await pix(); await pa.waitForTimeout(400); const a2 = await pix();
+  check('idle page: lights move over the plant', a1[0] > 2000 && a1[1] !== a2[1], [a1, a2]);
+  check('idle page: the waiting pulse of the sign-in is not visible', await pa.evaluate(() => [].every.call(document.querySelectorAll('.za-lv g'), g => getComputedStyle(g).opacity === '0')));
+  const seenOn = await pa.waitForFunction(() => { const p = document.querySelector('.za-pin.on'); return p && p.textContent; }, null, { timeout: 12000 }).then(x => x.jsonValue()).catch(() => ''); check('the places light up in turn, with what they are for', /ตารางงานการผลิต.*โปรเจกต์/.test(seenOn), seenOn);
+  await pa.locator('.za-pin span', { hasText: 'แจ้งปัญหาหน้างาน' }).hover(); await pa.waitForTimeout(300); check('pointing at a label picks that place', await pa.locator('.za-pin.on').count() === 1 && /แจ้งปัญหาหน้างาน/.test(await pa.locator('.za-pin.on').innerText()));
+  const box = await pa.evaluate(() => { const r = document.querySelector('.za-st').getBoundingClientRect(); return [r.left, r.top, r.right - innerWidth, r.bottom - innerHeight].map(Math.round); }); check('the picture still fills the window', box[0] <= 0 && box[1] <= 0 && box[2] >= 0 && box[3] >= 0, box);
+  await pa.fill('#za-id', 'somchai@example.co.th'); await pa.fill('#za-pw', 'Passw0rd99'); await pa.click('.za-card .za-btn[type=submit]'); await pa.waitForTimeout(900);
+  check('signing in: the idle lights step back', await pa.locator('.za-am').evaluate(e => +getComputedStyle(e).opacity) < .05 && await pa.locator('.za-pin.on').count() === 0);
+  await al.close();
   // a slow server (Apps Script needs some seconds for the password): the page never stands still
   const w = await b.newContext({ viewport: { width: 1200, height: 800 } }); await w.route(/fonts\./, r => r.abort());
   const pw = await w.newPage(); pw.on('pageerror', e => errs.push('slow: ' + e.message)); await pw.addInitScript(a => { window.__art = a; localStorage.setItem('zqMockLoginDelay', '5000'); }, art);
@@ -111,7 +125,7 @@ const outside = [];
   // reduced motion: no camera move, buttons work
   const rm = await b.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }); await rm.route(/fonts\./, r => r.abort());
   const pr = await rm.newPage(); pr.on('pageerror', e => errs.push('reduced: ' + e.message)); await pr.goto('http://localhost:8832/'); await pr.waitForTimeout(1200);
-  await pr.evaluate(() => document.getElementById('zq-auth').classList.add('za-run')); check('reduced motion: no camera move', await pr.locator('.za-st').evaluate(e => getComputedStyle(e).transform) === 'none'); await pr.evaluate(() => document.getElementById('zq-auth').classList.remove('za-run'));
+  await pr.evaluate(() => document.getElementById('zq-auth').classList.add('za-run')); check('reduced motion: no idle lights', await pr.locator('.za-am, .za-mist').count() === 0); check('reduced motion: no camera move', await pr.locator('.za-st').evaluate(e => getComputedStyle(e).transform) === 'none'); await pr.evaluate(() => document.getElementById('zq-auth').classList.remove('za-run'));
   await pr.click('.za-card >> text=ลืมรหัสผ่าน?'); await pr.waitForTimeout(200);
   check('forgot password opens that form', await pr.locator('#zq-auth').getAttribute('data-view') === 'forgot' && await pr.locator('#za-email').isVisible() && await pr.locator('#za-pw').count() === 0);
   // no pictures uploaded yet: the drawn plant, nothing asked from the server, sign-in works
