@@ -6,8 +6,10 @@
 #zq-auth *{box-sizing:border-box;min-width:0}
 #zq-auth.za-out{opacity:0;transition:opacity .5s ease;pointer-events:none}
 html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth img{filter:none}   /* the app's dark mode inverts the whole page: this one is dark already */
-/* one 3:2 stage: everything on it is placed in % of the picture */
-.za-st{position:absolute;left:0;top:-9vh;width:max(112vw,168vh);aspect-ratio:3/2;transform-origin:39.5% 56%;transition:transform .6s ease;background:linear-gradient(180deg,#33354b,#141c2b 26%,#0a111c 55%,#070b12)}
+/* one 3:2 stage: everything on it is placed in % of the picture. Its size follows the window's height, so the whole plant shows
+   under the browser's tabs and bars too; on a wide window it stands on the right and melts into the dark behind the form */
+.za-st{--w:max(155vh,min(86vw,176vh));position:absolute;left:max(-1.2vw,calc(101.2vw - var(--w)));top:calc((100vh - var(--w)*2/3)*.35);width:var(--w);aspect-ratio:3/2;transform-origin:39.5% 56%;transition:transform .6s ease;background:linear-gradient(180deg,#33354b,#141c2b 26%,#0a111c 55%,#070b12)}
+.za-st:after{content:"";position:absolute;inset:-2px auto -2px -2px;width:34%;pointer-events:none;background:linear-gradient(90deg,var(--za-bg),rgba(7,11,18,.86) 22%,rgba(7,11,18,.4) 62%,rgba(7,11,18,0))}
 .za-st img,.za-st svg{position:absolute;inset:0;width:100%;height:100%;display:block}
 .za-st img{opacity:0;transition:opacity .8s ease}.za-st img.on{opacity:1}
 .za-dim{position:absolute;inset:0;background:#050910;opacity:0;transition:opacity .6s ease}.za-dim.on{opacity:.62}
@@ -23,12 +25,10 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
 .za-pin small{display:block;font-size:.8rem;font-weight:400;color:var(--za-mute);max-height:0;opacity:0;overflow:hidden;transition:max-height .5s ease,opacity .4s}
 .za-pin.on{z-index:3}.za-pin.on span{background:rgba(6,34,58,.86);border-color:var(--za-lit);box-shadow:0 0 22px rgba(77,184,255,.38)}.za-pin.on small{max-height:1.6em;opacity:1}
 .za-pin.on:after{background:linear-gradient(var(--za-lit),rgba(77,184,255,.2))}
-/* the living plant before signing in: one canvas in the picture's coordinates + drifting mist; both step back while signing in */
+/* the living plant before signing in: one canvas in the picture's coordinates (steps back while signing in) and clouds drawn by the graphics card */
 .za-am{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .5s ease}
-.za-mist{position:absolute;left:-30%;top:0;width:160%;height:46%;pointer-events:none;opacity:.5;background:radial-gradient(38% 46% at 22% 44%,rgba(196,205,232,.3),transparent 70%),radial-gradient(30% 34% at 58% 30%,rgba(214,206,226,.26),transparent 70%),radial-gradient(34% 40% at 86% 52%,rgba(186,200,230,.24),transparent 70%);animation:zaMist 46s ease-in-out infinite alternate;transition:opacity .6s}
-@keyframes zaMist{from{transform:translateX(-7%)}to{transform:translateX(9%)}}
-.za-run .za-am,.za-st:not([data-l="3"]) .za-am{opacity:0}.za-run .za-mist{animation-play-state:paused}
-.za-pin:after{content:"";width:1px;height:var(--h);background:linear-gradient(#fff,rgba(255,255,255,.15))}
+.za-sky{position:absolute;left:0;top:0;width:100%;height:46.893%;pointer-events:none;transition:opacity .9s ease}.za-st:not([data-l="3"]) .za-sky{opacity:.5}
+.za-run .za-am,.za-st:not([data-l="3"]) .za-am{opacity:0}.za-pin:after{content:"";width:1px;height:var(--h);background:linear-gradient(#fff,rgba(255,255,255,.15))}
 /* brand + form */
 .za-side{position:absolute;inset:0 auto 0 0;z-index:6;width:calc(max(24px,5vw) + 424px);max-width:100%;overflow-y:auto;overscroll-behavior:contain;transition:opacity .35s ease}
 .za-in{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:20px;padding:24px 16px 24px max(24px,5vw)}
@@ -86,7 +86,7 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
 @keyframes zaBar{from{background-position:100% 0}to{background-position:0 0}}
 .za-trav-st span.now,.za-trav-st span.done,.za-trav-st span.bad{opacity:1}.za-trav-st span.bad:after{background:#ff6b57;transform:none}
 @media (max-width:760px){
-  .za-st{left:-52vw;top:0;width:230vw}
+  .za-st{left:-52vw;top:0;width:230vw}.za-st:after{content:none}
   .za-sh{background:linear-gradient(0deg,#05090f 40%,rgba(5,9,15,.55) 62%,rgba(5,9,15,0) 82%)}.za-run .za-sh{background:linear-gradient(0deg,#070b12 25%,rgba(7,11,18,.6) 38%,rgba(7,11,18,0) 60%)}
   .za-side{width:100%}.za-in{justify-content:flex-end;gap:14px;padding:16px max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
   .za-brand img{width:88px}.za-brand h1{font-size:1.7rem;margin-top:10px}.za-brand p{margin-top:4px;font-size:.95rem}.za-card{padding:16px;background:rgba(10,16,26,.84)}
@@ -136,7 +136,7 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
   /* ── the living plant (before signing in) ──────────────────────────────────────────────────────────
      every 19 s: a light scans the plant and shows its structure, then the three places light up one after the other
      (pointing at a label picks that one). All the time: production light along the skylights, trucks on the road, glints on
-     the water, current from the switchyard. The picture follows the mouse a little. Nothing here comes from the server.
+     the water, clouds, current from the switchyard. The picture follows the mouse a little. Nothing here comes from the server.
      Off with "reduce motion"; draws less, then stops, on a computer that cannot keep up; idle in a hidden tab. */
   var SKY = [[313, 404, 491, 514], [408, 356, 506, 412], [469, 343, 572, 395], [527, 332, 633, 381], [581, 321, 688, 367], [627, 312, 735, 355], [678, 302, 789, 342], [722, 293, 834, 331], [764, 284, 876, 320], [804, 277, 916, 310], [840, 268, 954, 301], [876, 261, 989, 292]],
     ROAD = [[440, 829], [470, 815], [690, 715], [900, 612], [1160, 455], [1240, 408]], LANE = [[318, 300], [275, 460], [255, 660]],
@@ -147,10 +147,44 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
     var d = u * L; for (i = 1; i < P.length - 1 && d > D[i]; i++) d -= D[i];
     var k = Math.min(1, d / D[i]), a = P[i - 1], b = P[i]; return { x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, dx: (b[0] - a[0]) / D[i], dy: (b[1] - a[1]) / D[i] };
   }
+  /* clouds: six rows of cumulus, small near the horizon and large towards the camera, lit from the upper right, drifting behind the
+     plant. A small WebGL picture (clouds are soft) of the upper 400 of the picture's 853 rows, scaled up, about 22 times a second;
+     no WebGL → no clouds, everything else stays. */
+  var SKY_GLSL = "precision highp float;uniform float t;uniform vec2 r;" +
+    "float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}" +
+    "float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+1.),f.x),f.y);}" +
+    "float fb(vec2 p){float s=0.,a=.5;mat2 m=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){s+=a*n(p);p=m*p;a*=.5;}return s;}" +
+    // one row: q.x along it, q.y 0 = base, 1 = top; how high it is comes from slow noise, the puffs from noise bent by noise
+    "float bank(vec2 q,float sd,float w){float top=smoothstep(.46,.86,fb(vec2(q.x*.55+sd,sd*3.1+w*.25)))*1.25;" +
+    "float f=fb(vec2(q.x*2.1+sd*7.,q.y*2.3-w)+.55*fb(vec2(q.x*4.3,q.y*4.+w*1.3+sd)));" +
+    "return smoothstep(.03,.42,(top-q.y+(f-.5)*1.05)*smoothstep(-.55,.05,q.y+(f-.5)*.7));}" +
+    // the upper edge of the plant: clouds stay behind it
+    "float edge(float x){return x<307.?372.:x<840.?mix(346.,248.,(x-307.)/533.):x<1056.?mix(248.,298.,(x-840.)/216.):x<1130.?mix(298.,400.,(x-1056.)/74.):400.;}" +
+    "void main(){vec2 p=vec2(gl_FragCoord.x/r.x*1280.,(1.-gl_FragCoord.y/r.y)*400.);float m=smoothstep(1.,-9.,p.y-edge(p.x));vec3 c=vec3(0.);float a=0.;" +
+    "if(m>0.)for(int i=5;i>=0;i--){float f=float(i)/5.,b=mix(26.,236.,f*f*.75+f*.25),z=mix(30.,118.,f);" +
+    "vec2 q=vec2((p.x-700.)/z/1.6-t*mix(.028,.048,f),(b-p.y)/z);if(q.y<-1.||q.y>1.9)continue;" +
+    "float w=t*.022,sd=float(i)*13.7+2.,d=bank(q,sd,w);if(d<.004)continue;" +
+    "float l=clamp(1.12-bank(q+vec2(.13,.16),sd,w)*.55-bank(q+vec2(.32,.36),sd,w)*.45,0.,1.);" +
+    "vec3 u=mix(vec3(.30,.32,.43),vec3(.97,.88,.90),pow(l,.85));u=mix(u,vec3(.36,.38,.50),smoothstep(.45,-.35,q.y)*.55);u=mix(vec3(.70,.66,.75),u,mix(.35,1.,f));" +
+    "float s=d*mix(.55,.78,f);c+=(1.-a)*s*u;a+=(1.-a)*s;}" +
+    "gl_FragColor=vec4(c,a)*m;}";
+  function clouds() {
+    try {
+      var c = h("canvas", { class: "za-sky", "aria-hidden": "true" }), g = c.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, powerPreference: "low-power" }); if (!g) return null;
+      c.width = coarse() ? 420 : 640; c.height = Math.round(c.width * 400 / 1280);
+      var P = g.createProgram(), ok = true, lost = false;
+      [[g.VERTEX_SHADER, "attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}"], [g.FRAGMENT_SHADER, SKY_GLSL]].forEach(function (d) { var s = g.createShader(d[0]); g.shaderSource(s, d[1]); g.compileShader(s); ok = ok && g.getShaderParameter(s, g.COMPILE_STATUS); g.attachShader(P, s); });
+      g.linkProgram(P); if (!ok || !g.getProgramParameter(P, g.LINK_STATUS)) return null; g.useProgram(P);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW);  g.vertexAttribPointer(g.getAttribLocation(P, "a"), 2, g.FLOAT, false, 0, 0); g.enableVertexAttribArray(g.getAttribLocation(P, "a"));
+      var ut = g.getUniformLocation(P, "t"); g.uniform2f(g.getUniformLocation(P, "r"), c.width, c.height); g.viewport(0, 0, c.width, c.height);
+      c.addEventListener("webglcontextlost", function () { lost = true; c.style.display = "none"; });
+      var t0 = null, at = 0; return { cv: c, draw: function (s) { if (lost || s - at < .045) return; at = s; if (t0 == null) t0 = s; g.uniform1f(ut, 90 + (s - t0)); g.drawArrays(g.TRIANGLES, 0, 3); } };
+    } catch (e) { return null; }
+  }
   function alive() {
     if (reduced() || !window.Path2D) return;
     var S = st.stage, el = st.el, cv = h("canvas", { class: "za-am", "aria-hidden": "true" }), x = cv.getContext("2d"); if (!x) return;
-    var before = S.querySelector(".za-pw"), pins = S.querySelectorAll(".za-pin"); S.insertBefore(h("div", { class: "za-mist", "aria-hidden": "true" }), before); S.insertBefore(cv, before);
+    var before = S.querySelector(".za-pw"), pins = S.querySelectorAll(".za-pin"); var sky = clouds(); sky && S.insertBefore(sky.cv, before); S.insertBefore(cv, before);
     var phone = coarse(), K = phone ? 1 : Math.min(1.5, Math.max(1, S.offsetWidth * (window.devicePixelRatio || 1) / 1280)); cv.width = 1280 * K; cv.height = 853 * K;
     var frame3d = new Path2D((LINES.match(/ d="[^"]+"/g) || []).filter(function (s, i) { return i !== 1 && i !== 3; }).map(function (s) { return s.slice(4, -1); }).join("")), zones = ZONES.map(function (d) { return new Path2D(d); });
     var FEED = [[405, 668], [497, 607], [497, 456], [1056, 299], [840, 247], [307, 346], [497, 456]];
@@ -189,9 +223,10 @@ html.zq-dark #zq-auth{filter:invert(1) hue-rotate(180deg)}html.zq-dark #zq-auth 
     requestAnimationFrame(function f(now) {
       if (st.stage !== S || !S.isConnected) return; requestAnimationFrame(f);
       if (!last) { last = t0 = now; } var dt = now - last; last = now;
+      if (sky && level < 2 && (!level || odd)) sky.draw(now / 1000);
       if (X.tv() || st.lv < 3) { t0 = now - 3600; act = -2; [].forEach.call(pins, function (p) { p.classList.remove("on"); }); return; }   // signing in has its own light; afterwards go on quietly
       px += (mx - px) * Math.min(1, dt / 500); py += (my - py) * Math.min(1, dt / 500);
-      var t = (now - t0) / 1000; S.style.translate = phone ? (Math.sin(t / 9) * 1.4).toFixed(2) + "vw 0" : (-1.1 - px * .75 + Math.sin(t / 11) * .3).toFixed(3) + "vw " + (-py * .8 + Math.sin(t / 8) * .35).toFixed(3) + "vh";
+      var t = (now - t0) / 1000; S.style.translate = phone ? (Math.sin(t / 9) * 1.4).toFixed(2) + "vw 0" : (-px * .75 + Math.sin(t / 11) * .3).toFixed(3) + "vw " + (-py * .55 + Math.sin(t / 8) * .25).toFixed(3) + "vh";
       var c = t % LOOP, n = pick; if (n < 0) TOUR.forEach(function (a, i) { if (c >= a && c < a + 4.3 && pins[i].offsetParent) n = i; });   // on a phone only the first label is there
       if (n !== act) { act = n; [].forEach.call(pins, function (p, i) { p.classList.toggle("on", i === n); }); }
       // keep up or do less: 1 = every other frame and no glints, 2 = the canvas rests (the labels go on)

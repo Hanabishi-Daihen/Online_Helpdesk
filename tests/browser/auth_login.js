@@ -101,12 +101,19 @@ const outside = [];
   const a1 = await pix(); await pa.waitForTimeout(400); const a2 = await pix();
   check('idle page: lights move over the plant', a1[0] > 2000 && a1[1] !== a2[1], [a1, a2]);
   check('idle page: the waiting pulse of the sign-in is not visible', await pa.evaluate(() => [].every.call(document.querySelectorAll('.za-lv g'), g => getComputedStyle(g).opacity === '0')));
+  const cl = await pa.evaluate(async () => { const c = document.querySelector('.za-sky'); if (!c) return null; const snap = () => new Promise(ok => requestAnimationFrame(() => setTimeout(async () => { const b = await createImageBitmap(c), k = document.createElement('canvas'); k.width = 64; k.height = 20; const x = k.getContext('2d'); x.drawImage(b, 0, 0, 64, 20); ok([].join.call(x.getImageData(0, 0, 64, 20).data)); }))); const r = c.getBoundingClientRect(), s = document.querySelector('.za-st').getBoundingClientRect(); return { h: Math.round(r.height / s.height * 853), gl: !!c.getContext('webgl') }; });
+  check('clouds: drawn over the upper part of the picture (where the browser has WebGL)', cl === null || cl.gl && cl.h === 400, cl);
   const seenOn = await pa.waitForFunction(() => { const p = document.querySelector('.za-pin.on'); return p && p.textContent; }, null, { timeout: 12000 }).then(x => x.jsonValue()).catch(() => ''); check('the places light up in turn, with what they are for', /ตารางงานการผลิต.*โปรเจกต์/.test(seenOn), seenOn);
   await pa.locator('.za-pin span', { hasText: 'แจ้งปัญหาหน้างาน' }).hover(); await pa.waitForTimeout(300); check('pointing at a label picks that place', await pa.locator('.za-pin.on').count() === 1 && /แจ้งปัญหาหน้างาน/.test(await pa.locator('.za-pin.on').innerText()));
-  const box = await pa.evaluate(() => { const r = document.querySelector('.za-st').getBoundingClientRect(); return [r.left, r.top, r.right - innerWidth, r.bottom - innerHeight].map(Math.round); }); check('the picture still fills the window', box[0] <= 0 && box[1] <= 0 && box[2] >= 0 && box[3] >= 0, box);
+  const box = await pa.evaluate(() => { const r = document.querySelector('.za-st').getBoundingClientRect(); return [r.left / innerWidth, r.top, r.right - innerWidth, r.bottom - innerHeight].map(v => Math.round(v * 100) / 100); }); check('the picture still fills the window (its left edge melts into the dark behind the form)', box[0] < .2 && box[1] <= 0 && box[2] >= 0 && box[3] >= 0, box);
   await pa.fill('#za-id', 'somchai@example.co.th'); await pa.fill('#za-pw', 'Passw0rd99'); await pa.click('.za-card .za-btn[type=submit]'); await pa.waitForTimeout(900);
   check('signing in: the idle lights step back', await pa.locator('.za-am').evaluate(e => +getComputedStyle(e).opacity) < .05 && await pa.locator('.za-pin.on').count() === 0);
   await al.close();
+  for (const [w0, h0] of [[1908, 910], [1536, 700], [1366, 625], [1280, 680], [2560, 1250], [3440, 1300]]) {
+    const c0 = await b.newContext({ viewport: { width: w0, height: h0 } }); await c0.route(/fonts\./, r => r.abort()); const p0 = await c0.newPage(); await p0.goto('http://localhost:8832/'); await p0.waitForTimeout(700);
+    const v = await p0.evaluate(() => { const r = document.querySelector('.za-st').getBoundingClientRect(), k = r.width / 1280, f = document.querySelector('.za-card').getBoundingClientRect(), X = x => r.left + x * k, Y = y => r.top + y * k; return { roof: Y(248), bottom: innerHeight - Y(714), right: innerWidth - X(1115), sign: X(506) - f.right, cover: [r.top <= 0, r.right >= innerWidth, r.bottom >= innerHeight], pins: [].every.call(document.querySelectorAll('.za-pin'), p => { const q = p.getBoundingClientRect(); return q.top >= 0 && q.bottom <= innerHeight && q.right <= innerWidth && q.left > f.right; }) }; });
+    check('window ' + w0 + '×' + h0 + ': the whole plant and its labels are in view beside the form', v.roof > 40 && v.bottom > 0 && v.right > 0 && v.sign > 0 && v.pins && v.cover.every(Boolean), v); await c0.close();
+  }
   // a slow server (Apps Script needs some seconds for the password): the page never stands still
   const w = await b.newContext({ viewport: { width: 1200, height: 800 } }); await w.route(/fonts\./, r => r.abort());
   const pw = await w.newPage(); pw.on('pageerror', e => errs.push('slow: ' + e.message)); await pw.addInitScript(a => { window.__art = a; localStorage.setItem('zqMockLoginDelay', '5000'); }, art);
@@ -125,7 +132,7 @@ const outside = [];
   // reduced motion: no camera move, buttons work
   const rm = await b.newContext({ viewport: { width: 1200, height: 800 }, reducedMotion: 'reduce' }); await rm.route(/fonts\./, r => r.abort());
   const pr = await rm.newPage(); pr.on('pageerror', e => errs.push('reduced: ' + e.message)); await pr.goto('http://localhost:8832/'); await pr.waitForTimeout(1200);
-  await pr.evaluate(() => document.getElementById('zq-auth').classList.add('za-run')); check('reduced motion: no idle lights', await pr.locator('.za-am, .za-mist').count() === 0); check('reduced motion: no camera move', await pr.locator('.za-st').evaluate(e => getComputedStyle(e).transform) === 'none'); await pr.evaluate(() => document.getElementById('zq-auth').classList.remove('za-run'));
+  await pr.evaluate(() => document.getElementById('zq-auth').classList.add('za-run')); check('reduced motion: no idle lights', await pr.locator('.za-am, .za-sky').count() === 0); check('reduced motion: no camera move', await pr.locator('.za-st').evaluate(e => getComputedStyle(e).transform) === 'none'); await pr.evaluate(() => document.getElementById('zq-auth').classList.remove('za-run'));
   await pr.click('.za-card >> text=ลืมรหัสผ่าน?'); await pr.waitForTimeout(200);
   check('forgot password opens that form', await pr.locator('#zq-auth').getAttribute('data-view') === 'forgot' && await pr.locator('#za-email').isVisible() && await pr.locator('#za-pw').count() === 0);
   // no pictures uploaded yet: the drawn plant, nothing asked from the server, sign-in works
